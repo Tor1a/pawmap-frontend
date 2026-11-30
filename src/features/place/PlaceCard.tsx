@@ -1,0 +1,25 @@
+import type { Place } from '../../shared/api'
+import { categoryLabel, PET_TYPE_LABEL } from './labels'
+
+type Props = {
+  place: Place
+  selected: boolean
+  onSelect: (id: number) => void
+}
+
+export function PlaceCard({ place, selected, onSelect }: Props) {
+  return (
+    <button type="button" className="place-card" aria-current={selected || undefined} onClick={() => onSelect(place.id)}>
+      <span className="place-card__category">{categoryLabel(place.category)}</span>
+      <span className="place-card__name">{place.name}</span>
+      {place.address && <span className="place-card__address">{place.address}</span>}
+      <span className="place-card__pets">
+        {place.allowedPets.map((pet) => (
+          <span key={pet} className="pet-badge">
+            {PET_TYPE_LABEL[pet]}
+          </span>
+        ))}
+      </span>
+    </button>
+  )
+}

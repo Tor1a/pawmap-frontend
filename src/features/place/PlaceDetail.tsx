@@ -1,0 +1,41 @@
+import { ApiError } from '../../shared/api'
+import { categoryLabel, PET_TYPE_LABEL } from './labels'
+import { usePlaceDetail } from './usePlaceDetail'
+
+type Props = {
+  placeId: number
+  onClose: () => void
+}
+
+export function PlaceDetail({ placeId, onClose }: Props) {
+  const { data: place, isPending, error } = usePlaceDetail(placeId)
+
+  return (
+    <section className="place-detail" aria-label="장소 상세">
+      <button type="button" className="place-detail__close" onClick={onClose} aria-label="상세 닫기">
+        ✕
+      </button>
+      {isPending ? (
+        <p role="status">상세 정보를 불러오는 중…</p>
+      ) : error ? (
+        <p role="alert">
+          {error instanceof ApiError && error.status === 404
+            ? '장소를 찾을 수 없습니다.'
+            : '상세 정보를 불러오지 못했습니다.'}
+        </p>
+      ) : place ? (
+        <>
+          <p className="place-detail__category">{categoryLabel(place.category)}</p>
+          <h2 className="place-detail__name">{place.name}</h2>
+          {place.address && <p className="place-detail__address">{place.address}</p>}
+          <dl className="place-detail__meta">
+            <dt>동반 가능</dt>
+            <dd>{place.allowedPets.map((pet) => PET_TYPE_LABEL[pet]).join(', ')}</dd>
+          </dl>
+        </>
+      ) : (
+        <p role="alert">장소를 찾을 수 없습니다.</p>
+      )}
+    </section>
+  )
+}
