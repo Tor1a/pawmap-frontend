@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Place } from '../generated/pawmap'
+import type { Place, ProblemDetail } from '../generated/pawmap'
 
 const BASE = 'http://localhost/api/places'
 
@@ -7,6 +7,12 @@ async function getPlaces(query: string): Promise<Place[]> {
   const res = await fetch(`${BASE}?${query}`)
   expect(res.status).toBe(200)
   return res.json()
+}
+
+async function expectProblem(res: Response, status: number) {
+  expect(res.status).toBe(status)
+  expect(res.headers.get('content-type')).toContain('application/problem+json')
+  expect((await res.json()) as ProblemDetail).toMatchObject({ status, title: expect.any(String) })
 }
 
 describe('목업 핸들러 GET /api/places', () => {
@@ -30,9 +36,32 @@ describe('목업 핸들러 GET /api/places', () => {
     expect(cats.map((p) => p.id).sort((a, b) => a - b)).toEqual([1, 4, 6, 7, 9])
   })
 
-  it('lat/lng가 없거나 petType이 잘못되면 400', async () => {
-    expect((await fetch(`${BASE}?lat=37.5`)).status).toBe(400)
-    expect((await fetch(`${BASE}?lat=37.5&lng=127&petType=BIRD`)).status).toBe(400)
+  it.each([
+    'lat=37.5',
+    'lng=127',
+    'lat=&lng=127',
+    'lat=abc&lng=127',
+    'lat=90.1&lng=127',
+    'lat=-90.1&lng=127',
+    'lat=37.5&lng=180.1',
+    'lat=37.5&lng=-180.1',
+    'lat=37.5&lng=127&radius=0',
+    'lat=37.5&lng=127&radius=-1',
+    'lat=37.5&lng=127&radius=1.5',
+    'lat=37.5&lng=127&radius=abc',
+    'lat=37.5&lng=127&radius=2147483648',
+    'lat=37.5&lng=127&petType=BIRD',
+  ])('명세에 맞지 않는 요청은 400 ProblemDetail: %s', async (query) => {
+    await expectProblem(await fetch(`${BASE}?${query}`), 400)
+  })
+
+  it.each([
+    'lat=90&lng=180',
+    'lat=-90&lng=-180',
+    'lat=37.5&lng=127&radius=1',
+    'lat=37.5&lng=127&radius=2147483647',
+  ])('허용 범위의 경계값은 200: %s', async (query) => {
+    await getPlaces(query)
   })
 })
 
@@ -43,7 +72,11 @@ describe('목업 핸들러 GET /api/places/{id}', () => {
     expect(((await res.json()) as Place).name).toBe('고양이 서재 카페')
   })
 
-  it('없는 id는 404', async () => {
-    expect((await fetch(`${BASE}/999`)).status).toBe(404)
+  it.each(['999', '9223372036854775807'])('없는 id는 404 ProblemDetail: %s', async (id) => {
+    await expectProblem(await fetch(`${BASE}/${id}`), 404)
+  })
+
+  it.each(['abc', '1.5', '9223372036854775808'])('int64가 아닌 id는 400 ProblemDetail: %s', async (id) => {
+    await expectProblem(await fetch(`${BASE}/${id}`), 400)
   })
 })

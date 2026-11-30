@@ -1,35 +1,74 @@
 import { delay, http, HttpResponse } from 'msw'
 import { DEFAULT_RADIUS_M, distanceMeters } from '../../lib/geo'
-import { PetType, type Place } from '../generated/pawmap'
+import { PetType, type Place, type ProblemDetail } from '../generated/pawmap'
 import { MOCK_PLACES } from './data'
+
+const INT32_MAX = 2_147_483_647
+const INT64_MIN = -(2n ** 63n)
+const INT64_MAX = 2n ** 63n - 1n
+
+/** 명세의 오류 응답 (RFC 9457 Problem Details). */
+function problem(request: Request, status: 400 | 404, detail: string) {
+  const body: ProblemDetail = {
+    type: 'about:blank',
+    title: status === 400 ? 'Bad Request' : 'Not Found',
+    status,
+    detail,
+    instance: new URL(request.url).pathname,
+  }
+  return HttpResponse.json(body, { status, headers: { 'Content-Type': 'application/problem+json' } })
+}
+
+/** min~max 범위의 숫자면 그 값을, 없거나 잘못된 값이면 null을 돌려준다. */
+function parseNumber(value: string | null, min: number, max: number): number | null {
+  if (value === null || value.trim() === '') return null
+  const parsed = Number(value)
+  return parsed >= min && parsed <= max ? parsed : null
+}
+
+function isInt64(value: string): boolean {
+  if (!/^-?\d+$/.test(value)) return false
+  const parsed = BigInt(value)
+  return parsed >= INT64_MIN && parsed <= INT64_MAX
+}
+
+function isPetType(value: string): value is PetType {
+  return Object.values<string>(PetType).includes(value)
+}
 
 // openapi.yaml의 /api/places, /api/places/{id} 동작을 흉내 내는 목업 핸들러.
 export const handlers = [
   http.get('*/api/places', async ({ request }) => {
-    const url = new URL(request.url)
-    const lat = Number(url.searchParams.get('lat'))
-    const lng = Number(url.searchParams.get('lng'))
-    if (!url.searchParams.has('lat') || !url.searchParams.has('lng') || Number.isNaN(lat) || Number.isNaN(lng)) {
-      return new HttpResponse(null, { status: 400 })
+    const query = new URL(request.url).searchParams
+    const lat = parseNumber(query.get('lat'), -90, 90)
+    const lng = parseNumber(query.get('lng'), -180, 180)
+    const radius = parseNumber(query.get('radius') ?? String(DEFAULT_RADIUS_M), 1, INT32_MAX)
+    const petType = query.get('petType')
+
+    if (lat === null) return problem(request, 400, 'lat은 -90 이상 90 이하의 숫자여야 합니다.')
+    if (lng === null) return problem(request, 400, 'lng는 -180 이상 180 이하의 숫자여야 합니다.')
+    if (radius === null || !Number.isInteger(radius)) {
+      return problem(request, 400, `radius는 1 이상 ${INT32_MAX} 이하의 정수여야 합니다.`)
     }
-    const radius = Number(url.searchParams.get('radius') ?? DEFAULT_RADIUS_M)
-    const petType = url.searchParams.get('petType')
-    if (petType !== null && !Object.values(PetType).includes(petType as PetType)) {
-      return new HttpResponse(null, { status: 400 })
+    if (petType !== null && !isPetType(petType)) {
+      return problem(request, 400, 'petType은 DOG 또는 CAT이어야 합니다.')
     }
 
     const result = MOCK_PLACES.filter((p) => distanceMeters({ lat, lng }, p) <= radius)
-      .filter((p) => petType === null || p.allowedPets.includes(petType as PetType))
+      .filter((p) => petType === null || p.allowedPets.includes(petType))
       .sort((a, b) => distanceMeters({ lat, lng }, a) - distanceMeters({ lat, lng }, b))
 
     await delay(150)
     return HttpResponse.json<Place[]>(result)
   }),
 
-  http.get('*/api/places/:id', async ({ params }) => {
-    const place = MOCK_PLACES.find((p) => p.id === Number(params.id))
+  http.get('*/api/places/:id', async ({ request, params }) => {
+    const id = String(params.id)
+    if (!isInt64(id)) return problem(request, 400, 'id는 int64 범위의 정수여야 합니다.')
+
+    const place = MOCK_PLACES.find((p) => BigInt(p.id) === BigInt(id))
     await delay(100)
-    if (!place) return new HttpResponse(null, { status: 404 })
+    if (!place) return problem(request, 404, '장소를 찾을 수 없습니다.')
     return HttpResponse.json<Place>(place)
   }),
 ]

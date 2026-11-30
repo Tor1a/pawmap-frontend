@@ -39,10 +39,43 @@ export interface Place {
   allowedPets: PetType[];
 }
 
+/**
+ * RFC 9457 Problem Details
+ */
+export interface ProblemDetail {
+  type?: string;
+  title?: string;
+  status?: number;
+  detail?: string;
+  instance?: string;
+}
+
+/**
+ * 잘못된 요청 (필수 파라미터 누락, 범위·형식 위반, 정의되지 않은 enum 값)
+ */
+export type BadRequestResponse = ProblemDetail;
+
+/**
+ * Not Found
+ */
+export type NotFoundResponse = ProblemDetail;
+
 export type GetApiPlacesParams = {
+  /**
+   * @minimum -90
+   * @maximum 90
+   */
   lat: number;
+  /**
+   * @minimum -180
+   * @maximum 180
+   */
   lng: number;
-  /** 미터 단위 */
+  /**
+   * 미터 단위
+   * @minimum 1
+   * @maximum 2147483647
+   */
   radius?: number;
   petType?: PetType;
 };
@@ -71,12 +104,19 @@ export type getApiPlacesResponse200 = {
   status: 200
 }
 
+export type getApiPlacesResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
 export type getApiPlacesResponseSuccess = (getApiPlacesResponse200) & {
   headers: Headers;
 };
-;
+export type getApiPlacesResponseError = (getApiPlacesResponse400) & {
+  headers: Headers;
+};
 
-export type getApiPlacesResponse = (getApiPlacesResponseSuccess)
+export type getApiPlacesResponse = (getApiPlacesResponseSuccess | getApiPlacesResponseError)
 
 export const getGetApiPlacesUrl = (params: GetApiPlacesParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -118,7 +158,7 @@ export const getGetApiPlacesQueryKey = (params?: GetApiPlacesParams,) => {
     }
 
 
-export const getGetApiPlacesQueryOptions = <TData = Awaited<ReturnType<typeof getApiPlaces>>, TError = unknown>(params: GetApiPlacesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlaces>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getGetApiPlacesQueryOptions = <TData = Awaited<ReturnType<typeof getApiPlaces>>, TError = BadRequestResponse>(params: GetApiPlacesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlaces>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -137,11 +177,11 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetApiPlacesQueryResult = NonNullable<Awaited<ReturnType<typeof getApiPlaces>>>
-export type GetApiPlacesQueryError = unknown
+export type GetApiPlacesQueryError = BadRequestResponse
 
 
 /** @summary 반려동물 동반 가능 장소 목록 */
-export function useGetApiPlaces<TData = Awaited<ReturnType<typeof getApiPlaces>>, TError = unknown>(
+export function useGetApiPlaces<TData = Awaited<ReturnType<typeof getApiPlaces>>, TError = BadRequestResponse>(
  params: GetApiPlacesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlaces>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getApiPlaces>>,
@@ -152,7 +192,7 @@ export function useGetApiPlaces<TData = Awaited<ReturnType<typeof getApiPlaces>>
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary 반려동물 동반 가능 장소 목록 */
-export function useGetApiPlaces<TData = Awaited<ReturnType<typeof getApiPlaces>>, TError = unknown>(
+export function useGetApiPlaces<TData = Awaited<ReturnType<typeof getApiPlaces>>, TError = BadRequestResponse>(
  params: GetApiPlacesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlaces>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getApiPlaces>>,
@@ -163,12 +203,12 @@ export function useGetApiPlaces<TData = Awaited<ReturnType<typeof getApiPlaces>>
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary 반려동물 동반 가능 장소 목록 */
-export function useGetApiPlaces<TData = Awaited<ReturnType<typeof getApiPlaces>>, TError = unknown>(
+export function useGetApiPlaces<TData = Awaited<ReturnType<typeof getApiPlaces>>, TError = BadRequestResponse>(
  params: GetApiPlacesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlaces>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary 반려동물 동반 가능 장소 목록 */
-export function useGetApiPlaces<TData = Awaited<ReturnType<typeof getApiPlaces>>, TError = unknown>(
+export function useGetApiPlaces<TData = Awaited<ReturnType<typeof getApiPlaces>>, TError = BadRequestResponse>(
  params: GetApiPlacesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlaces>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
@@ -191,15 +231,20 @@ export type getApiPlacesIdResponse200 = {
   status: 200
 }
 
+export type getApiPlacesIdResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
 export type getApiPlacesIdResponse404 = {
-  data: void
+  data: NotFoundResponse
   status: 404
 }
 
 export type getApiPlacesIdResponseSuccess = (getApiPlacesIdResponse200) & {
   headers: Headers;
 };
-export type getApiPlacesIdResponseError = (getApiPlacesIdResponse404) & {
+export type getApiPlacesIdResponseError = (getApiPlacesIdResponse400 | getApiPlacesIdResponse404) & {
   headers: Headers;
 };
 
@@ -238,7 +283,7 @@ export const getGetApiPlacesIdQueryKey = (id: number,) => {
     }
 
 
-export const getGetApiPlacesIdQueryOptions = <TData = Awaited<ReturnType<typeof getApiPlacesId>>, TError = void>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlacesId>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getGetApiPlacesIdQueryOptions = <TData = Awaited<ReturnType<typeof getApiPlacesId>>, TError = BadRequestResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlacesId>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -257,11 +302,11 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetApiPlacesIdQueryResult = NonNullable<Awaited<ReturnType<typeof getApiPlacesId>>>
-export type GetApiPlacesIdQueryError = void
+export type GetApiPlacesIdQueryError = BadRequestResponse | NotFoundResponse
 
 
 /** @summary 장소 상세 */
-export function useGetApiPlacesId<TData = Awaited<ReturnType<typeof getApiPlacesId>>, TError = void>(
+export function useGetApiPlacesId<TData = Awaited<ReturnType<typeof getApiPlacesId>>, TError = BadRequestResponse | NotFoundResponse>(
  id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlacesId>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getApiPlacesId>>,
@@ -272,7 +317,7 @@ export function useGetApiPlacesId<TData = Awaited<ReturnType<typeof getApiPlaces
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary 장소 상세 */
-export function useGetApiPlacesId<TData = Awaited<ReturnType<typeof getApiPlacesId>>, TError = void>(
+export function useGetApiPlacesId<TData = Awaited<ReturnType<typeof getApiPlacesId>>, TError = BadRequestResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlacesId>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getApiPlacesId>>,
@@ -283,12 +328,12 @@ export function useGetApiPlacesId<TData = Awaited<ReturnType<typeof getApiPlaces
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary 장소 상세 */
-export function useGetApiPlacesId<TData = Awaited<ReturnType<typeof getApiPlacesId>>, TError = void>(
+export function useGetApiPlacesId<TData = Awaited<ReturnType<typeof getApiPlacesId>>, TError = BadRequestResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlacesId>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary 장소 상세 */
-export function useGetApiPlacesId<TData = Awaited<ReturnType<typeof getApiPlacesId>>, TError = void>(
+export function useGetApiPlacesId<TData = Awaited<ReturnType<typeof getApiPlacesId>>, TError = BadRequestResponse | NotFoundResponse>(
  id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlacesId>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
