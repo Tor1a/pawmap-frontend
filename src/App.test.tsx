@@ -1,16 +1,23 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http } from 'msw'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { useMapStore } from './features/map/useMapStore'
 import { server } from './shared/api/mocks/server'
 import { stubGeolocation } from './test/geolocation'
 import { renderWithQuery } from './test/render'
 
-// 카카오맵 SDK는 jsdom에서 로드할 수 없으므로 마커 대신 전달된 장소 수만 보여준다.
+// 카카오맵 SDK는 jsdom에서 로드할 수 없으므로 전달된 장소 수와 마커 선택용 버튼만 보여준다.
 vi.mock('./features/map/KakaoMap', () => ({
-  KakaoMap: ({ places }: { places: unknown[] }) => <div data-testid="map">markers:{places.length}</div>,
+  KakaoMap: ({ places, onSelectPlace }: { places: unknown[]; onSelectPlace: (id: number) => void }) => (
+    <div>
+      <div data-testid="map">markers:{places.length}</div>
+      <button type="button" onClick={() => onSelectPlace(7)}>
+        지도 마커 선택
+      </button>
+    </div>
+  ),
 }))
 
 async function findList() {
@@ -128,5 +135,112 @@ describe('App (내 주변 장소)', () => {
 
     gate.release()
     await waitFor(() => expect(cardNames()[0]).toContain('서촌 냥이 게스트하우스'))
+  })
+})
+
+describe('App 장소 선택 시 스크롤', () => {
+  const CARD_HEIGHT = 120
+  let listHeight = 300
+  let notifyResize: () => void = () => {}
+
+  // jsdom은 레이아웃을 계산하지 않으므로, 목록 영역과 카드 위치를 스크롤 값에 맞춰 흉내 낸다.
+  beforeEach(() => {
+    listHeight = 300
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          notifyResize = callback
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.matches('[data-testid="list-scroll"]')) return new DOMRect(0, 0, 380, listHeight)
+      if (this.matches('.place-card')) {
+        const index = [...document.querySelectorAll('.place-card')].indexOf(this)
+        const scrollTop = screen.getByTestId('list-scroll').scrollTop
+        return new DOMRect(0, index * CARD_HEIGHT - scrollTop, 380, CARD_HEIGHT)
+      }
+      return new DOMRect()
+    })
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  function expectSelectedCardVisible(name: RegExp) {
+    const card = within(screen.getByRole('list', { name: '장소 목록' })).getByRole('button', { name })
+    expect(card).toHaveAttribute('aria-current', 'true')
+    const { top, bottom } = card.getBoundingClientRect()
+    expect(top).toBeGreaterThanOrEqual(0)
+    expect(bottom).toBeLessThanOrEqual(listHeight)
+  }
+
+  it('본문 전체가 스크롤되는 화면(모바일)에서는 고를 때마다 맨 위로 옮긴다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    const card = within(await findList()).getByRole('button', { name: /고양이 서재 카페/ })
+    const body = screen.getByTestId('panel-scroll')
+
+    for (const target of [card, card, screen.getByRole('button', { name: '지도 마커 선택' })]) {
+      body.scrollTop = 120
+      await user.click(target)
+      expect(body.scrollTop).toBe(0)
+    }
+  })
+
+  it('목록만 스크롤되는 화면(PC)에서는 목록 순서가 그대로여도 고른 카드가 보인다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    const list = await findList()
+    const scroller = screen.getByTestId('list-scroll')
+
+    // 목록 맨 아래 카드
+    scroller.scrollTop = 9 * CARD_HEIGHT - listHeight
+    const last = within(list).getByRole('button', { name: /서촌 냥이 게스트하우스/ })
+    await user.click(last)
+    expectSelectedCardVisible(/서촌 냥이 게스트하우스/)
+
+    // 스크롤을 옮긴 뒤 같은 카드를 다시 고른 경우
+    scroller.scrollTop = 0
+    await user.click(last)
+    expectSelectedCardVisible(/서촌 냥이 게스트하우스/)
+
+    // 화면 밖 카드를 마커로 고른 경우 (광화문 테라스 다이닝은 세 번째 카드)
+    scroller.scrollTop = 9 * CARD_HEIGHT - listHeight
+    await user.click(screen.getByRole('button', { name: '지도 마커 선택' }))
+    expectSelectedCardVisible(/광화문 테라스 다이닝/)
+  })
+
+  it('이미 보이는 카드를 고르면 목록을 움직이지 않는다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    const list = await findList()
+    const scroller = screen.getByTestId('list-scroll')
+
+    scroller.scrollTop = 2 * CARD_HEIGHT
+    await user.click(within(list).getByRole('button', { name: /광화문 테라스 다이닝/ }))
+    expect(scroller.scrollTop).toBe(2 * CARD_HEIGHT)
+  })
+
+  it('재조회로 순서가 바뀌거나 상세가 커져 목록이 줄어도 고른 카드가 보인다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    const list = await findList()
+    const scroller = screen.getByTestId('list-scroll')
+    scroller.scrollTop = 9 * CARD_HEIGHT - listHeight
+    await user.click(within(list).getByRole('button', { name: /서촌 냥이 게스트하우스/ }))
+
+    listHeight = 180
+    act(() => notifyResize())
+    expectSelectedCardVisible(/서촌 냥이 게스트하우스/)
+
+    act(() => useMapStore.getState().setCenter(SEOCHON))
+    await waitFor(() => expect(cardNames()[0]).toContain('서촌 냥이 게스트하우스'))
+    expectSelectedCardVisible(/서촌 냥이 게스트하우스/)
   })
 })
