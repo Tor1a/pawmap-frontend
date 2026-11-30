@@ -28,6 +28,22 @@
   color: var(--muted);
 }
 
+/* 기본(PC): 상세는 고정하고 목록만 스크롤한다. */
+.sidebar__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sidebar__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  /* 순서가 바뀔 때 브라우저의 스크롤 보정이 useSelectionScroll과 충돌하지 않게 한다. */
+  overflow-anchor: none;
+}
+
 .pet-filter {
   display: flex;
   gap: 8px;
@@ -47,10 +63,8 @@
 }
 
 .place-list {
-  flex: 1;
   margin: 0;
   padding: 12px;
-  overflow-y: auto;
   list-style: none;
 }
 
@@ -120,11 +134,19 @@
 
 .place-detail__close {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   border: none;
   background: none;
   color: var(--muted);
+}
+
+/* 긴 카테고리 이름이 닫기 버튼과 겹치지 않게 한다. */
+.place-detail__category {
+  padding-right: 32px;
 }
 
 .place-detail__name {
@@ -181,5 +203,17 @@
     grid-row: 2;
     border-right: none;
     border-top: 1px solid var(--border);
+  }
+}
+
+/* 모바일이나 낮은 화면(휴대폰 가로 등): 목록이 좁아지지 않도록 상세와 목록을 함께 스크롤한다. */
+@media (max-width: 720px), (max-height: 600px) {
+  .sidebar__body {
+    display: block;
+    overflow-y: auto;
+  }
+
+  .sidebar__list {
+    overflow-y: visible;
   }
 }
