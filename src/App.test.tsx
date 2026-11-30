@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { useMapStore } from './features/map/useMapStore'
 import { server } from './shared/api/mocks/server'
+import { stubGeolocation } from './test/geolocation'
 import { renderWithQuery } from './test/render'
 
 // 카카오맵 SDK는 jsdom에서 로드할 수 없으므로 마커 대신 전달된 장소 수만 보여준다.
@@ -79,6 +80,24 @@ describe('App (내 주변 장소)', () => {
 
     await user.click(screen.getByRole('button', { name: '상세 닫기' }))
     expect(screen.queryByRole('region', { name: '장소 상세' })).not.toBeInTheDocument()
+  })
+
+  it('위치 응답을 기다리는 동안 장소를 고르면 늦게 온 위치로 지도를 옮기지 않는다', async () => {
+    const geo = stubGeolocation()
+    try {
+      const user = userEvent.setup()
+      renderWithQuery(<App />)
+      const list = await findList()
+      const before = useMapStore.getState().center
+
+      await user.click(within(list).getByRole('button', { name: /고양이 서재 카페/ }))
+      act(() => geo.succeed(35.1, 129.1))
+
+      expect(useMapStore.getState().center).toEqual(before)
+      expect(screen.getByText('지도에서 보고 있는 위치 주변')).toBeInTheDocument()
+    } finally {
+      geo.restore()
+    }
   })
 
   it('필터를 바꾸면 새 결과가 오기 전에도 이전 필터의 장소를 보여주지 않는다', async () => {

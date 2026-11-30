@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Place } from '../../shared/api'
 import { KakaoMap } from './KakaoMap'
+import { useMapStore } from './useMapStore'
 
 // react-kakao-maps-sdk 대역. 실제 라이브러리와 같은 제약을 흉내 낸다.
 // - Map: 생성 시 onCreate로 지도 객체를 넘긴다.
@@ -10,11 +11,13 @@ import { KakaoMap } from './KakaoMap'
 const sdk = vi.hoisted(() => ({
   loading: true,
   panTo: vi.fn(),
+  mapProps: {} as Record<string, (map: unknown) => void>,
 }))
 
 vi.mock('react-kakao-maps-sdk', () => ({
   useKakaoLoader: () => [sdk.loading, undefined],
-  Map: ({ children, onCreate }: { children: ReactNode; onCreate?: (map: unknown) => void }) => {
+  Map: ({ children, onCreate, ...props }: { children: ReactNode; onCreate?: (map: unknown) => void }) => {
+    sdk.mapProps = props as typeof sdk.mapProps
     useEffect(() => {
       onCreate?.({ panTo: sdk.panTo })
     }, [onCreate])
@@ -44,6 +47,7 @@ const isSelectedImage = (title: string) =>
   screen.getByTestId(`marker-${title}`).getAttribute('data-image') !== 'default'
 
 beforeEach(() => {
+  useMapStore.setState(useMapStore.getInitialState(), true)
   vi.stubEnv('VITE_KAKAO_MAP_APP_KEY', 'test-key')
   vi.stubGlobal('kakao', {
     maps: { LatLng: function (lat: number, lng: number) { return { lat, lng } } },
@@ -92,5 +96,23 @@ describe('KakaoMap 선택 장소로 이동', () => {
     act(() => select(1)) // SDK 로드 완료 → 지도 생성
     expect(sdk.panTo).toHaveBeenCalledTimes(1)
     expect(sdk.panTo).toHaveBeenLastCalledWith(expect.objectContaining({ lat: 37.1, lng: 127.1 }))
+  })
+})
+
+describe('KakaoMap 사용자 탐색 감지', () => {
+  const map = { getCenter: () => ({ getLat: () => 37.5, getLng: () => 127 }) }
+
+  it.each(['onDragStart', 'onZoomStart'])('%s가 발생하면 탐색한 것으로 표시한다', (event) => {
+    renderMap(null)
+    expect(useMapStore.getState().explored).toBe(false)
+    act(() => sdk.mapProps[event]?.(map))
+    expect(useMapStore.getState().explored).toBe(true)
+  })
+
+  it('지도 생성 직후에도 발생하는 onIdle은 탐색으로 보지 않는다', () => {
+    renderMap(null)
+    act(() => sdk.mapProps.onIdle(map))
+    expect(useMapStore.getState().center).toEqual({ lat: 37.5, lng: 127 })
+    expect(useMapStore.getState().explored).toBe(false)
   })
 })

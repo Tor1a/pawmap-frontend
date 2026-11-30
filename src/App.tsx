@@ -13,6 +13,7 @@ const LOCATION_HINT = {
   pending: '현재 위치를 확인하는 중…',
   granted: '현재 위치 주변',
   fallback: '현재 위치를 쓸 수 없어 서울시청 주변을 보여줘요',
+  skipped: '지도에서 보고 있는 위치 주변',
 } as const
 
 // 지도(features/map)와 장소(features/place)를 조립하는 화면.
@@ -20,10 +21,16 @@ const LOCATION_HINT = {
 function App() {
   const locationStatus = useCurrentLocation()
   const center = useMapStore((s) => s.center)
+  const markExplored = useMapStore((s) => s.markExplored)
   const [petType, setPetType] = useState<PetType | undefined>(undefined)
   const [selectedPlaceId, setSelectedPlaceId] = useState<number | null>(null)
 
   const places = usePlaces({ center, petType })
+
+  const selectPlace = (id: number) => {
+    markExplored()
+    setSelectedPlaceId(id)
+  }
 
   return (
     <div className="layout">
@@ -42,11 +49,11 @@ function App() {
           isError={places.isError}
           onRetry={() => void places.refetch()}
           selectedPlaceId={selectedPlaceId}
-          onSelect={setSelectedPlaceId}
+          onSelect={selectPlace}
         />
       </aside>
       <main className="map-area">
-        <KakaoMap places={places.data ?? []} selectedPlaceId={selectedPlaceId} onSelectPlace={setSelectedPlaceId} />
+        <KakaoMap places={places.data ?? []} selectedPlaceId={selectedPlaceId} onSelectPlace={selectPlace} />
       </main>
     </div>
   )

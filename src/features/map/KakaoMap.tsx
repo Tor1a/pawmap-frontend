@@ -30,6 +30,7 @@ function LoadedKakaoMap({ places, selectedPlaceId, onSelectPlace, appKey }: Prop
   const [loading, error] = useKakaoLoader({ appkey: appKey })
   const center = useMapStore((s) => s.center)
   const setCenter = useMapStore((s) => s.setCenter)
+  const markExplored = useMapStore((s) => s.markExplored)
   // ref는 지도 생성 시점에 effect를 다시 실행시키지 못하므로 onCreate로 받은 지도를 state에 둔다.
   const [map, setMap] = useState<kakao.maps.Map | null>(null)
 
@@ -55,6 +56,9 @@ function LoadedKakaoMap({ places, selectedPlaceId, onSelectPlace, appKey }: Prop
       level={5}
       className="map"
       onCreate={setMap}
+      // onIdle은 지도 생성이나 코드로 옮긴 뒤에도 발생하므로, 탐색 여부는 사용자 조작으로만 판단한다.
+      onDragStart={markExplored}
+      onZoomStart={markExplored}
       onIdle={(m) => {
         const c = m.getCenter()
         setCenter({ lat: c.getLat(), lng: c.getLng() })
