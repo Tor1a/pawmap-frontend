@@ -26,6 +26,12 @@ function parseNumber(value: string | null, min: number, max: number): number | n
   return parsed >= min && parsed <= max ? parsed : null
 }
 
+/** 백엔드(Integer.parseInt)처럼 정수 형식만 받는다. 1.0, 1e3, 0x10은 허용하지 않는다. */
+function parseRadius(value: string | null): number | null {
+  if (value === null) return DEFAULT_RADIUS_M
+  return /^[+-]?\d+$/.test(value) ? parseNumber(value, 1, INT32_MAX) : null
+}
+
 function isInt64(value: string): boolean {
   if (!/^-?\d+$/.test(value)) return false
   const parsed = BigInt(value)
@@ -42,12 +48,12 @@ export const handlers = [
     const query = new URL(request.url).searchParams
     const lat = parseNumber(query.get('lat'), -90, 90)
     const lng = parseNumber(query.get('lng'), -180, 180)
-    const radius = parseNumber(query.get('radius') ?? String(DEFAULT_RADIUS_M), 1, INT32_MAX)
+    const radius = parseRadius(query.get('radius'))
     const petType = query.get('petType')
 
     if (lat === null) return problem(request, 400, 'lat은 -90 이상 90 이하의 숫자여야 합니다.')
     if (lng === null) return problem(request, 400, 'lng는 -180 이상 180 이하의 숫자여야 합니다.')
-    if (radius === null || !Number.isInteger(radius)) {
+    if (radius === null) {
       return problem(request, 400, `radius는 1 이상 ${INT32_MAX} 이하의 정수여야 합니다.`)
     }
     if (petType !== null && !isPetType(petType)) {

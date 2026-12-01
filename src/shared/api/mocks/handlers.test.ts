@@ -62,6 +62,11 @@ describe('목업 핸들러 GET /api/places', () => {
     'lat=37.5&lng=127&radius=-1',
     'lat=37.5&lng=127&radius=1.5',
     'lat=37.5&lng=127&radius=abc',
+    'lat=37.5&lng=127&radius=',
+    'lat=37.5&lng=127&radius=1.0',
+    'lat=37.5&lng=127&radius=1e3',
+    'lat=37.5&lng=127&radius=0x10',
+    'lat=37.5&lng=127&radius=%201000',
     'lat=37.5&lng=127&radius=2147483648',
     'lat=37.5&lng=127&petType=BIRD',
   ])('명세에 맞지 않는 요청은 400 ProblemDetail: %s', async (query) => {
@@ -73,7 +78,10 @@ describe('목업 핸들러 GET /api/places', () => {
     'lat=-90&lng=-180',
     'lat=37.5&lng=127&radius=1',
     'lat=37.5&lng=127&radius=2147483647',
-  ])('허용 범위의 경계값은 200: %s', async (query) => {
+    // 백엔드의 Integer.parseInt가 허용하는 형식
+    'lat=37.5&lng=127&radius=0100',
+    'lat=37.5&lng=127&radius=%2B100',
+  ])('허용되는 경계값과 형식은 200: %s', async (query) => {
     await getPlaces(query)
   })
 })
