@@ -35,13 +35,20 @@ function App() {
     scrollOnSelect(id)
   }
 
+  // 상세에 표시된 장소가 새 필터에 맞지 않을 수 있으므로 선택을 해제한다.
+  const changePetType = (next: PetType | undefined) => {
+    if (next === petType) return
+    setPetType(next)
+    setSelectedPlaceId(null)
+  }
+
   return (
     <div className="layout">
       <aside className="sidebar">
         <header className="sidebar__header">
           <h1>내 주변 반려동물 동반 장소</h1>
           <p className="sidebar__hint">{LOCATION_HINT[locationStatus]}</p>
-          <PetTypeFilter value={petType} onChange={setPetType} />
+          <PetTypeFilter value={petType} onChange={changePetType} />
         </header>
         <div ref={bodyRef} className="sidebar__body" data-testid="panel-scroll">
           {selectedPlaceId !== null && (
