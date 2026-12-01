@@ -56,7 +56,8 @@ export const handlers = [
 
     const result = MOCK_PLACES.filter((p) => distanceMeters({ lat, lng }, p) <= radius)
       .filter((p) => petType === null || p.allowedPets.includes(petType))
-      .sort((a, b) => distanceMeters({ lat, lng }, a) - distanceMeters({ lat, lng }, b))
+      // 백엔드와 같은 순서: 가까운 순, 거리가 같으면 id순
+      .sort((a, b) => distanceMeters({ lat, lng }, a) - distanceMeters({ lat, lng }, b) || a.id - b.id)
 
     await delay(150)
     return HttpResponse.json<Place[]>(result)

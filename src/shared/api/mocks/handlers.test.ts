@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Place, ProblemDetail } from '../generated/pawmap'
+import { MOCK_PLACES } from './data'
 
 const BASE = 'http://localhost/api/places'
 
@@ -28,6 +29,18 @@ describe('목업 핸들러 GET /api/places', () => {
   it('radius 파라미터를 반영한다', async () => {
     const places = await getPlaces('lat=37.5665&lng=126.978&radius=10000')
     expect(places).toHaveLength(12)
+  })
+
+  it('거리가 같으면 데이터 순서와 관계없이 id순으로 돌려준다', async () => {
+    const tied: Omit<Place, 'id' | 'name'> = { category: 'CAFE', lat: 10, lng: 10, allowedPets: ['DOG'] }
+    const originalLength = MOCK_PLACES.length
+    MOCK_PLACES.push({ ...tied, id: 102, name: 'B' }, { ...tied, id: 101, name: 'A' })
+    try {
+      const places = await getPlaces('lat=10&lng=10')
+      expect(places.map((p) => p.id)).toEqual([101, 102])
+    } finally {
+      MOCK_PLACES.length = originalLength
+    }
   })
 
   it('petType으로 필터링한다', async () => {
