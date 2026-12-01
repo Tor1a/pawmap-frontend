@@ -89,6 +89,20 @@ describe('App (내 주변 장소)', () => {
     expect(screen.queryByRole('region', { name: '장소 상세' })).not.toBeInTheDocument()
   })
 
+  it('필터를 바꾸면 열려 있던 상세를 닫고, 같은 필터를 다시 누르면 유지한다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    const list = await findList()
+    await user.click(within(list).getByRole('button', { name: /덕수궁 돌담 산책로/ }))
+    expect(await screen.findByRole('heading', { name: '덕수궁 돌담 산책로' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '전체' }))
+    expect(screen.getByRole('region', { name: '장소 상세' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '고양이' }))
+    expect(screen.queryByRole('region', { name: '장소 상세' })).not.toBeInTheDocument()
+  })
+
   it('위치 응답을 기다리는 동안 장소를 고르면 늦게 온 위치로 지도를 옮기지 않는다', async () => {
     const geo = stubGeolocation()
     try {
