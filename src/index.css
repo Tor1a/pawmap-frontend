@@ -31,3 +31,22 @@ button {
   color: inherit;
   cursor: pointer;
 }
+
+.mock-start-error {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 32px 20px;
+  overflow-wrap: anywhere;
+}
+
+.mock-start-error h1 {
+  font-size: 1.25rem;
+}
+
+.mock-start-error p {
+  white-space: pre-wrap;
+}
+
+.mock-start-error ul {
+  padding-left: 20px;
+}
