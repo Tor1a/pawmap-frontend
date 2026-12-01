@@ -14,5 +14,6 @@ const CATEGORY_LABEL: Record<string, string> = {
 
 /** category는 명세상 자유 문자열이므로 모르는 값은 그대로 보여준다. */
 export function categoryLabel(category: string): string {
-  return CATEGORY_LABEL[category] ?? category
+  // 'constructor'처럼 객체가 상속한 속성 이름이 와도 등록된 값만 사용한다.
+  return Object.hasOwn(CATEGORY_LABEL, category) ? CATEGORY_LABEL[category] : category
 }
