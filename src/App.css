@@ -1,184 +1,219 @@
-.counter {
-  font-size: 16px;
-  padding: 5px 10px;
-  border-radius: 5px;
-  color: var(--accent);
-  background: var(--accent-bg);
-  border: 2px solid transparent;
-  transition: border-color 0.3s;
-  margin-bottom: 24px;
-
-  &:hover {
-    border-color: var(--accent-border);
-  }
-  &:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
+.layout {
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  height: 100%;
 }
 
-.hero {
-  position: relative;
-
-  .base,
-  .framework,
-  .vite {
-    inset-inline: 0;
-    margin: 0 auto;
-  }
-
-  .base {
-    width: 170px;
-    position: relative;
-    z-index: 0;
-  }
-
-  .framework,
-  .vite {
-    position: absolute;
-  }
-
-  .framework {
-    z-index: 1;
-    top: 34px;
-    height: 28px;
-    transform: perspective(2000px) rotateZ(300deg) rotateX(44deg) rotateY(39deg)
-      scale(1.4);
-  }
-
-  .vite {
-    z-index: 0;
-    top: 107px;
-    height: 26px;
-    width: auto;
-    transform: perspective(2000px) rotateZ(300deg) rotateX(40deg) rotateY(39deg)
-      scale(0.8);
-  }
-}
-
-#center {
+.sidebar {
   display: flex;
   flex-direction: column;
-  gap: 25px;
-  place-content: center;
-  place-items: center;
-  flex-grow: 1;
-
-  @media (max-width: 1024px) {
-    padding: 32px 20px 24px;
-    gap: 18px;
-  }
-}
-
-#next-steps {
-  display: flex;
-  border-top: 1px solid var(--border);
-  text-align: left;
-
-  & > div {
-    flex: 1 1 0;
-    padding: 32px;
-    @media (max-width: 1024px) {
-      padding: 24px 20px;
-    }
-  }
-
-  .icon {
-    margin-bottom: 16px;
-    width: 22px;
-    height: 22px;
-  }
-
-  @media (max-width: 1024px) {
-    flex-direction: column;
-    text-align: center;
-  }
-}
-
-#docs {
+  min-height: 0;
   border-right: 1px solid var(--border);
-
-  @media (max-width: 1024px) {
-    border-right: none;
-    border-bottom: 1px solid var(--border);
-  }
+  background: var(--bg);
 }
 
-#next-steps ul {
-  list-style: none;
-  padding: 0;
+.sidebar__header {
+  padding: 20px 20px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sidebar__header h1 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.sidebar__hint {
+  margin: 4px 0 12px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+/* 기본(PC): 상세는 고정하고 목록만 스크롤한다. */
+.sidebar__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sidebar__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  /* 순서가 바뀔 때 브라우저의 스크롤 보정이 useSelectionScroll과 충돌하지 않게 한다. */
+  overflow-anchor: none;
+}
+
+.pet-filter {
   display: flex;
   gap: 8px;
-  margin: 32px 0 0;
-
-  .logo {
-    height: 18px;
-  }
-
-  a {
-    color: var(--text-h);
-    font-size: 16px;
-    border-radius: 6px;
-    background: var(--social-bg);
-    display: flex;
-    padding: 6px 12px;
-    align-items: center;
-    gap: 8px;
-    text-decoration: none;
-    transition: box-shadow 0.3s;
-
-    &:hover {
-      box-shadow: var(--shadow);
-    }
-    .button-icon {
-      height: 18px;
-      width: 18px;
-    }
-  }
-
-  @media (max-width: 1024px) {
-    margin-top: 20px;
-    flex-wrap: wrap;
-    justify-content: center;
-
-    li {
-      flex: 1 1 calc(50% - 8px);
-    }
-
-    a {
-      width: 100%;
-      justify-content: center;
-      box-sizing: border-box;
-    }
-  }
 }
 
-#spacer {
-  height: 88px;
-  border-top: 1px solid var(--border);
-  @media (max-width: 1024px) {
-    height: 48px;
-  }
+.pet-filter__option {
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
 }
 
-.ticks {
-  position: relative;
+.pet-filter__option[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.place-list {
+  margin: 0;
+  padding: 12px;
+  list-style: none;
+}
+
+.place-list li + li {
+  margin-top: 8px;
+}
+
+.place-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: left;
+}
 
-  &::before,
-  &::after {
-    content: '';
-    position: absolute;
-    top: -4.5px;
-    border: 5px solid transparent;
+.place-card:hover,
+.place-card[aria-current='true'] {
+  border-color: var(--accent);
+}
+
+.place-card[aria-current='true'] {
+  background: var(--accent-soft);
+}
+
+.place-card__category,
+.place-detail__category {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.place-card__name {
+  font-weight: 600;
+}
+
+.place-card__address,
+.place-detail__address {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.place-card__pets {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.pet-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #f3ece5;
+  font-size: 0.75rem;
+}
+
+.place-detail {
+  position: relative;
+  margin: 12px 12px 0;
+  padding: 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.place-detail__close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+}
+
+/* 긴 카테고리 이름이 닫기 버튼과 겹치지 않게 한다. */
+.place-detail__category {
+  padding-right: 32px;
+}
+
+.place-detail__name {
+  margin: 2px 0 4px;
+  font-size: 1.1rem;
+}
+
+.place-detail__meta {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 0;
+  font-size: 0.85rem;
+}
+
+.place-detail__meta dd {
+  margin: 0;
+}
+
+.list-message {
+  padding: 24px 20px;
+  color: var(--muted);
+}
+
+.map-area {
+  position: relative;
+  min-height: 0;
+}
+
+.map {
+  width: 100%;
+  height: 100%;
+}
+
+.map-message {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 24px;
+  color: var(--muted);
+  text-align: center;
+}
+
+@media (max-width: 720px) {
+  .layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: 45vh 1fr;
   }
 
-  &::before {
-    left: 0;
-    border-left-color: var(--border);
+  .map-area {
+    grid-row: 1;
   }
-  &::after {
-    right: 0;
-    border-right-color: var(--border);
+
+  .sidebar {
+    grid-row: 2;
+    border-right: none;
+    border-top: 1px solid var(--border);
+  }
+}
+
+/* 모바일이나 낮은 화면(휴대폰 가로 등): 목록이 좁아지지 않도록 상세와 목록을 함께 스크롤한다. */
+@media (max-width: 720px), (max-height: 600px) {
+  .sidebar__body {
+    display: block;
+    overflow-y: auto;
+  }
+
+  .sidebar__list {
+    overflow-y: visible;
   }
 }
