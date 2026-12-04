@@ -1,5 +1,6 @@
 import { ApiError } from '../../shared/api'
 import { categoryLabel, PET_TYPE_LABEL } from './labels'
+import { PetPolicyList } from './PetPolicyList'
 import { usePlaceDetail } from './usePlaceDetail'
 
 type Props = {
@@ -25,13 +26,17 @@ export function PlaceDetail({ placeId, onClose }: Props) {
         </p>
       ) : place ? (
         <>
-          <p className="place-detail__category">{categoryLabel(place.category)}</p>
+          <p className="place-detail__category">
+            {categoryLabel(place.category)}
+            {place.petDedicated && <span className="dedicated-badge">반려동물 전용</span>}
+          </p>
           <h2 className="place-detail__name">{place.name}</h2>
           {place.address && <p className="place-detail__address">{place.address}</p>}
           <dl className="place-detail__meta">
             <dt>동반 가능</dt>
             <dd>{place.allowedPets.map((pet) => PET_TYPE_LABEL[pet]).join(', ')}</dd>
           </dl>
+          <PetPolicyList policies={place.petPolicies} />
         </>
       ) : (
         <p role="alert">장소를 찾을 수 없습니다.</p>

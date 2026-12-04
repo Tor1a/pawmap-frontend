@@ -1,8 +1,14 @@
-import type { PetType } from '../../shared/api'
+import type { PetPolicyScope, PetType } from '../../shared/api'
 
 export const PET_TYPE_LABEL: Record<PetType, string> = {
   DOG: '강아지',
   CAT: '고양이',
+}
+
+export const PET_POLICY_SCOPE_LABEL: Record<PetPolicyScope, string> = {
+  ALL_AREAS: '전 구역',
+  PARTIAL: '일부 구역',
+  UNKNOWN: '알 수 없음',
 }
 
 const CATEGORY_LABEL: Record<string, string> = {
