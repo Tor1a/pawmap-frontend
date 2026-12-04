@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { useGetApiPlaces } from './generated/pawmap'
-import { server } from './mocks/server'
+import { server } from '../../test/server'
 import { createQueryClient } from './queryClient'
 
 function Places() {
