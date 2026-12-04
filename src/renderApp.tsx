@@ -1,7 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import { createQueryClient } from './shared/api/queryClient'
 import { MockStartError } from './shared/ui/MockStartError'
 
 /** 준비 작업(목업 시작)이 끝나면 앱을, 실패하면 빈 화면 대신 원인과 해결 방법을 렌더링한다. */
@@ -16,7 +17,7 @@ export async function renderApp(container: HTMLElement, prepare: () => Promise<v
   }
   root.render(
     <StrictMode>
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={createQueryClient()}>
         <App />
       </QueryClientProvider>
     </StrictMode>,
