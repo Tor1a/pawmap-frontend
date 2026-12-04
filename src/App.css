@@ -130,6 +130,10 @@
   border: 1px solid var(--accent);
   border-radius: var(--radius);
   background: var(--surface);
+  /* PC: 동반 근거가 길어도 목록이 남도록 상세 높이를 제한하고 안에서 스크롤한다. */
+  flex-shrink: 0;
+  max-height: 55%;
+  overflow-y: auto;
 }
 
 .place-detail__close {
@@ -163,6 +167,78 @@
 
 .place-detail__meta dd {
   margin: 0;
+}
+
+.dedicated-badge {
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  font-size: 0.7rem;
+}
+
+.pet-policies {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.pet-policies__title {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+}
+
+.pet-policies__empty {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.pet-policies__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pet-policy {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.85rem;
+}
+
+.pet-policy__source {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
+.pet-policy__date {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.pet-policy__fields {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 0;
+}
+
+.pet-policy__fields dt {
+  color: var(--muted);
+}
+
+.pet-policy__fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 .list-message {
@@ -214,6 +290,12 @@
   }
 
   .sidebar__list {
+    overflow-y: visible;
+  }
+
+  /* 사이드바 본문 전체가 스크롤되므로 상세는 내용만큼 늘어난다. */
+  .place-detail {
+    max-height: none;
     overflow-y: visible;
   }
 }

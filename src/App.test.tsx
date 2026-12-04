@@ -83,7 +83,10 @@ describe('App (내 주변 장소)', () => {
 
     const detail = await screen.findByRole('region', { name: '장소 상세' })
     expect(await within(detail).findByRole('heading', { name: '테스트 장소 04' })).toBeInTheDocument()
-    expect(within(detail).getByText('고양이')).toBeInTheDocument()
+    // 요약 줄(동반 가능)과 출처가 붙은 동반 근거를 함께 보여준다.
+    expect(within(detail).getByText('동반 가능').nextElementSibling).toHaveTextContent('고양이')
+    const evidence = within(detail).getByRole('region', { name: '동반 근거' })
+    expect(within(evidence).getByText('출처: 테스트 출처 KTO')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '상세 닫기' }))
     expect(screen.queryByRole('region', { name: '장소 상세' })).not.toBeInTheDocument()
