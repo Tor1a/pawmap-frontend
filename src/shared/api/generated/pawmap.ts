@@ -28,15 +28,64 @@ export const PetType = {
   CAT: 'CAT',
 } as const;
 
+/**
+ * KTO: 한국관광공사, KCISA: 한국문화정보원
+ */
+export type PetPolicySource = typeof PetPolicySource[keyof typeof PetPolicySource];
+
+
+export const PetPolicySource = {
+  KTO: 'KTO',
+  KCISA: 'KCISA',
+} as const;
+
+/**
+ * 동반 가능 구역. ALL_AREAS: 전 구역, PARTIAL: 일부 구역, UNKNOWN: 알 수 없음
+ */
+export type PetPolicyScope = typeof PetPolicyScope[keyof typeof PetPolicyScope];
+
+
+export const PetPolicyScope = {
+  ALL_AREAS: 'ALL_AREAS',
+  PARTIAL: 'PARTIAL',
+  UNKNOWN: 'UNKNOWN',
+} as const;
+
+/**
+ * 한 출처(공공데이터)가 밝힌 반려동물 동반 정보. 문장 필드는 원문에서 앞뒤 공백만 제거한 값이며, 값이 없거나 공백뿐이면 키를 생략한다
+ */
+export interface PetPolicy {
+  /** KTO: 한국관광공사, KCISA: 한국문화정보원 */
+  source: PetPolicySource;
+  /** 출처 표시 이름 (예: 한국관광공사) */
+  sourceName: string;
+  /** 동반 가능 구역. ALL_AREAS: 전 구역, PARTIAL: 일부 구역, UNKNOWN: 알 수 없음 */
+  scope: PetPolicyScope;
+  allowedPets: PetType[];
+  /** 크기 제한 (원문에서 앞뒤 공백 제거) */
+  sizeLimit?: string;
+  /** 제한·주의 사항 (원문에서 앞뒤 공백 제거) */
+  conditions?: string;
+  /** 추가 요금 (원문에서 앞뒤 공백 제거) */
+  extraFee?: string;
+  /** 출처가 이 정보를 작성·수정한 날짜 */
+  verifiedOn: string;
+}
+
 export interface Place {
   id: number;
   name: string;
-  /** 예: CAFE, RESTAURANT, PARK, ACCOMMODATION */
+  /** 예: CAFE, RESTAURANT, PARK, ACCOMMODATION, TOURIST_SPOT(관광지·여행지·레포츠), CULTURE(박물관·미술관·문예회관·문화시설) */
   category: string;
   address?: string;
   lat: number;
   lng: number;
+  /** 모든 petPolicies의 allowedPets 합집합 */
   allowedPets: PetType[];
+  /** 애견카페처럼 반려동물 전용 장소인지 */
+  petDedicated: boolean;
+  /** 출처별 반려동물 동반 근거. verifiedOn 최신순 */
+  petPolicies: PetPolicy[];
 }
 
 /**

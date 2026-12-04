@@ -33,8 +33,8 @@ vi.mock('react-kakao-maps-sdk', () => ({
 }))
 
 const PLACES: Place[] = [
-  { id: 1, name: 'A', category: 'CAFE', lat: 37.1, lng: 127.1, allowedPets: ['DOG'] },
-  { id: 2, name: 'B', category: 'PARK', lat: 37.2, lng: 127.2, allowedPets: ['CAT'] },
+  { id: 1, name: 'A', category: 'CAFE', lat: 37.1, lng: 127.1, allowedPets: ['DOG'], petDedicated: false, petPolicies: [] },
+  { id: 2, name: 'B', category: 'PARK', lat: 37.2, lng: 127.2, allowedPets: ['CAT'], petDedicated: false, petPolicies: [] },
 ]
 
 function renderMap(selectedPlaceId: number | null) {
