@@ -4,7 +4,7 @@ import { http } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { useMapStore } from './features/map/useMapStore'
-import { server } from './shared/api/mocks/server'
+import { server } from './test/server'
 import { stubGeolocation } from './test/geolocation'
 import { renderWithQuery } from './test/render'
 
@@ -71,7 +71,7 @@ describe('App (내 주변 장소)', () => {
 
     await waitFor(() => expect(screen.getByTestId('map')).toHaveTextContent('markers:5'))
     expect(screen.getByRole('button', { name: '고양이' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.queryByText('덕수궁 돌담 산책로')).not.toBeInTheDocument()
+    expect(screen.queryByText('테스트 장소 02')).not.toBeInTheDocument()
   })
 
   it('목록에서 장소를 고르면 상세를 보여주고 닫을 수 있다', async () => {
@@ -79,11 +79,14 @@ describe('App (내 주변 장소)', () => {
     renderWithQuery(<App />)
     const list = await findList()
 
-    await user.click(within(list).getByRole('button', { name: /고양이 서재 카페/ }))
+    await user.click(within(list).getByRole('button', { name: /테스트 장소 04/ }))
 
     const detail = await screen.findByRole('region', { name: '장소 상세' })
-    expect(await within(detail).findByRole('heading', { name: '고양이 서재 카페' })).toBeInTheDocument()
-    expect(within(detail).getByText('고양이')).toBeInTheDocument()
+    expect(await within(detail).findByRole('heading', { name: '테스트 장소 04' })).toBeInTheDocument()
+    // 요약 줄(동반 가능)과 출처가 붙은 동반 근거를 함께 보여준다.
+    expect(within(detail).getByText('동반 가능').nextElementSibling).toHaveTextContent('고양이')
+    const evidence = within(detail).getByRole('region', { name: '동반 근거' })
+    expect(within(evidence).getByText('출처: 테스트 출처 KTO')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '상세 닫기' }))
     expect(screen.queryByRole('region', { name: '장소 상세' })).not.toBeInTheDocument()
@@ -93,8 +96,8 @@ describe('App (내 주변 장소)', () => {
     const user = userEvent.setup()
     renderWithQuery(<App />)
     const list = await findList()
-    await user.click(within(list).getByRole('button', { name: /덕수궁 돌담 산책로/ }))
-    expect(await screen.findByRole('heading', { name: '덕수궁 돌담 산책로' })).toBeInTheDocument()
+    await user.click(within(list).getByRole('button', { name: /테스트 장소 02/ }))
+    expect(await screen.findByRole('heading', { name: '테스트 장소 02' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '전체' }))
     expect(screen.getByRole('region', { name: '장소 상세' })).toBeInTheDocument()
@@ -111,7 +114,7 @@ describe('App (내 주변 장소)', () => {
       const list = await findList()
       const before = useMapStore.getState().center
 
-      await user.click(within(list).getByRole('button', { name: /고양이 서재 카페/ }))
+      await user.click(within(list).getByRole('button', { name: /테스트 장소 04/ }))
       act(() => geo.succeed(35.1, 129.1))
 
       expect(useMapStore.getState().center).toEqual(before)
@@ -129,7 +132,7 @@ describe('App (내 주변 장소)', () => {
     // 응답을 붙잡아 두고, 새 결과가 오기 전의 화면을 확인한다.
     const gate = holdPlacesResponse()
     await user.click(screen.getByRole('button', { name: '고양이' }))
-    expect(screen.queryByText('덕수궁 돌담 산책로')).not.toBeInTheDocument()
+    expect(screen.queryByText('테스트 장소 02')).not.toBeInTheDocument()
     expect(screen.getByTestId('map')).toHaveTextContent('markers:0')
     expect(screen.getByText('주변 장소를 찾는 중…')).toBeInTheDocument()
 
@@ -145,10 +148,10 @@ describe('App (내 주변 장소)', () => {
     act(() => useMapStore.getState().setCenter(SEOCHON))
     await waitFor(() => expect(gate.requested()).toBe(true))
     expect(screen.getByTestId('map')).toHaveTextContent('markers:9')
-    expect(cardNames()[0]).toContain('멍냥 브런치 카페')
+    expect(cardNames()[0]).toContain('테스트 장소 01')
 
     gate.release()
-    await waitFor(() => expect(cardNames()[0]).toContain('서촌 냥이 게스트하우스'))
+    await waitFor(() => expect(cardNames()[0]).toContain('테스트 장소 09'))
   })
 })
 
@@ -197,7 +200,7 @@ describe('App 장소 선택 시 스크롤', () => {
   it('본문 전체가 스크롤되는 화면(모바일)에서는 고를 때마다 맨 위로 옮긴다', async () => {
     const user = userEvent.setup()
     renderWithQuery(<App />)
-    const card = within(await findList()).getByRole('button', { name: /고양이 서재 카페/ })
+    const card = within(await findList()).getByRole('button', { name: /테스트 장소 04/ })
     const body = screen.getByTestId('panel-scroll')
 
     for (const target of [card, card, screen.getByRole('button', { name: '지도 마커 선택' })]) {
@@ -215,19 +218,19 @@ describe('App 장소 선택 시 스크롤', () => {
 
     // 목록 맨 아래 카드
     scroller.scrollTop = 9 * CARD_HEIGHT - listHeight
-    const last = within(list).getByRole('button', { name: /서촌 냥이 게스트하우스/ })
+    const last = within(list).getByRole('button', { name: /테스트 장소 09/ })
     await user.click(last)
-    expectSelectedCardVisible(/서촌 냥이 게스트하우스/)
+    expectSelectedCardVisible(/테스트 장소 09/)
 
     // 스크롤을 옮긴 뒤 같은 카드를 다시 고른 경우
     scroller.scrollTop = 0
     await user.click(last)
-    expectSelectedCardVisible(/서촌 냥이 게스트하우스/)
+    expectSelectedCardVisible(/테스트 장소 09/)
 
-    // 화면 밖 카드를 마커로 고른 경우 (광화문 테라스 다이닝은 세 번째 카드)
+    // 화면 밖 카드를 마커로 고른 경우 (테스트 장소 07은 세 번째 카드)
     scroller.scrollTop = 9 * CARD_HEIGHT - listHeight
     await user.click(screen.getByRole('button', { name: '지도 마커 선택' }))
-    expectSelectedCardVisible(/광화문 테라스 다이닝/)
+    expectSelectedCardVisible(/테스트 장소 07/)
   })
 
   it('이미 보이는 카드를 고르면 목록을 움직이지 않는다', async () => {
@@ -237,7 +240,7 @@ describe('App 장소 선택 시 스크롤', () => {
     const scroller = screen.getByTestId('list-scroll')
 
     scroller.scrollTop = 2 * CARD_HEIGHT
-    await user.click(within(list).getByRole('button', { name: /광화문 테라스 다이닝/ }))
+    await user.click(within(list).getByRole('button', { name: /테스트 장소 07/ }))
     expect(scroller.scrollTop).toBe(2 * CARD_HEIGHT)
   })
 
@@ -247,14 +250,14 @@ describe('App 장소 선택 시 스크롤', () => {
     const list = await findList()
     const scroller = screen.getByTestId('list-scroll')
     scroller.scrollTop = 9 * CARD_HEIGHT - listHeight
-    await user.click(within(list).getByRole('button', { name: /서촌 냥이 게스트하우스/ }))
+    await user.click(within(list).getByRole('button', { name: /테스트 장소 09/ }))
 
     listHeight = 180
     act(() => notifyResize())
-    expectSelectedCardVisible(/서촌 냥이 게스트하우스/)
+    expectSelectedCardVisible(/테스트 장소 09/)
 
     act(() => useMapStore.getState().setCenter(SEOCHON))
-    await waitFor(() => expect(cardNames()[0]).toContain('서촌 냥이 게스트하우스'))
-    expectSelectedCardVisible(/서촌 냥이 게스트하우스/)
+    await waitFor(() => expect(cardNames()[0]).toContain('테스트 장소 09'))
+    expectSelectedCardVisible(/테스트 장소 09/)
   })
 })
