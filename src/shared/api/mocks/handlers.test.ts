@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Place, ProblemDetail } from '../generated/pawmap'
-import { MOCK_PLACES } from './data'
+import { TEST_PLACES } from '../../../test/fixtures/places'
 
 const BASE = 'http://localhost/api/places'
 
@@ -21,8 +21,8 @@ describe('목업 핸들러 GET /api/places', () => {
     const places = await getPlaces('lat=37.5665&lng=126.978')
     const ids = places.map((p) => p.id)
     expect(ids).toHaveLength(9)
-    expect(ids).not.toContain(10) // 용산 (~4.8km)
-    expect(ids).not.toContain(11) // 성수 (~7km)
+    expect(ids).not.toContain(10) // 테스트 장소 10 (~4.8km)
+    expect(ids).not.toContain(11) // 테스트 장소 11 (~7km)
     expect(ids[0]).toBe(1)
   })
 
@@ -32,14 +32,14 @@ describe('목업 핸들러 GET /api/places', () => {
   })
 
   it('거리가 같으면 데이터 순서와 관계없이 id순으로 돌려준다', async () => {
-    const tied: Omit<Place, 'id' | 'name'> = { category: 'CAFE', lat: 10, lng: 10, allowedPets: ['DOG'] }
-    const originalLength = MOCK_PLACES.length
-    MOCK_PLACES.push({ ...tied, id: 102, name: 'B' }, { ...tied, id: 101, name: 'A' })
+    const tied: Omit<Place, 'id' | 'name'> = { category: 'CAFE', lat: 10, lng: 10, allowedPets: ['DOG'], petDedicated: false, petPolicies: [] }
+    const originalLength = TEST_PLACES.length
+    TEST_PLACES.push({ ...tied, id: 102, name: 'B' }, { ...tied, id: 101, name: 'A' })
     try {
       const places = await getPlaces('lat=10&lng=10')
       expect(places.map((p) => p.id)).toEqual([101, 102])
     } finally {
-      MOCK_PLACES.length = originalLength
+      TEST_PLACES.length = originalLength
     }
   })
 
@@ -90,7 +90,7 @@ describe('목업 핸들러 GET /api/places/{id}', () => {
   it('장소를 돌려준다', async () => {
     const res = await fetch(`${BASE}/4`)
     expect(res.status).toBe(200)
-    expect(((await res.json()) as Place).name).toBe('고양이 서재 카페')
+    expect(((await res.json()) as Place).name).toBe('테스트 장소 04')
   })
 
   it.each(['999', '9223372036854775807'])('없는 id는 404 ProblemDetail: %s', async (id) => {
