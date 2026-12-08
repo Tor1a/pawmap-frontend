@@ -109,6 +109,15 @@ describe('KakaoMap 사용자 탐색 감지', () => {
     expect(useMapStore.getState().explored).toBe(true)
   })
 
+  it('드래그만 검색 라벨을 지우고 줌은 유지한다', () => {
+    renderMap(null)
+    useMapStore.getState().focusLocation({ lat: 37.5, lng: 127 }, '명동')
+    act(() => sdk.mapProps.onZoomStart(map))
+    expect(useMapStore.getState().searchLabel).toBe('명동')
+    act(() => sdk.mapProps.onDragStart(map))
+    expect(useMapStore.getState().searchLabel).toBeNull()
+  })
+
   it('지도 생성 직후에도 발생하는 onIdle은 탐색으로 보지 않는다', () => {
     renderMap(null)
     act(() => sdk.mapProps.onIdle(map))

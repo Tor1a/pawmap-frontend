@@ -1,16 +1,25 @@
 import { delay, http, HttpResponse } from 'msw'
 import { DEFAULT_RADIUS_M, distanceMeters } from '../../lib/geo'
-import { PetType, type Place, type ProblemDetail } from '../generated/pawmap'
+import { PetType, type LocationCandidate, type Place, type ProblemDetail } from '../generated/pawmap'
 
 const INT32_MAX = 2_147_483_647
 const INT64_MIN = -(2n ** 63n)
 const INT64_MAX = 2n ** 63n - 1n
 
+const PROBLEM_TITLES = {
+  400: 'Bad Request',
+  404: 'Not Found',
+  502: 'Bad Gateway',
+  503: 'Service Unavailable',
+} as const
+const LOCATION_QUERY_MAX_LENGTH = 50
+const LOCATION_RESULT_MAX = 10
+
 /** 명세의 오류 응답 (RFC 9457 Problem Details). */
-function problem(request: Request, status: 400 | 404, detail: string) {
+function problem(request: Request, status: 400 | 404 | 502 | 503, detail: string) {
   const body: ProblemDetail = {
     type: 'about:blank',
-    title: status === 400 ? 'Bad Request' : 'Not Found',
+    title: PROBLEM_TITLES[status],
     status,
     detail,
     instance: new URL(request.url).pathname,
@@ -45,8 +54,9 @@ function isPetType(value: string): value is PetType {
  * openapi.yaml의 /api/places, /api/places/{id} 동작을 흉내 내는 목업 핸들러.
  * 장소 데이터는 넘겨받은 배열을 그대로 참조한다. 앱에는 가짜 장소 데이터를 두지 않으므로
  * 개발 모드는 빈 배열을, 테스트는 src/test/fixtures의 테스트 전용 데이터를 넘긴다.
+ * 지명 후보(/api/locations/search)도 같은 방식으로 넘겨받는다.
  */
-export function createHandlers(places: Place[]) {
+export function createHandlers(places: Place[], locations: LocationCandidate[] = []) {
   return [
     http.get('*/api/places', async ({ request }) => {
       const query = new URL(request.url).searchParams
@@ -81,6 +91,19 @@ export function createHandlers(places: Place[]) {
       await delay(100)
       if (!place) return problem(request, 404, '장소를 찾을 수 없습니다.')
       return HttpResponse.json<Place>(place)
+    }),
+
+    http.get('*/api/locations/search', async ({ request }) => {
+      const q = (new URL(request.url).searchParams.get('q') ?? '').trim()
+      if (q === '' || q.length > LOCATION_QUERY_MAX_LENGTH) {
+        return problem(request, 400, `q는 1자 이상 ${LOCATION_QUERY_MAX_LENGTH}자 이하여야 합니다.`)
+      }
+
+      const result = locations
+        .filter((c) => c.name.includes(q) || (c.address?.includes(q) ?? false))
+        .slice(0, LOCATION_RESULT_MAX)
+      await delay(100)
+      return HttpResponse.json<LocationCandidate[]>(result)
     }),
   ]
 }

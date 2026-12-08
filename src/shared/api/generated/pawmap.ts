@@ -89,6 +89,27 @@ export interface Place {
 }
 
 /**
+ * REGION: 행정구역·주소, PLACE: 장소·역·명소
+ */
+export type LocationCandidateKind = typeof LocationCandidateKind[keyof typeof LocationCandidateKind];
+
+
+export const LocationCandidateKind = {
+  REGION: 'REGION',
+  PLACE: 'PLACE',
+} as const;
+
+export interface LocationCandidate {
+  /** REGION: 행정구역·주소, PLACE: 장소·역·명소 */
+  kind: LocationCandidateKind;
+  name: string;
+  /** PLACE만. 도로명 주소 우선, 없으면 지번 주소. 없으면 키 생략 */
+  address?: string;
+  lat: number;
+  lng: number;
+}
+
+/**
  * RFC 9457 Problem Details
  */
 export interface ProblemDetail {
@@ -109,6 +130,16 @@ export type BadRequestResponse = ProblemDetail;
  */
 export type NotFoundResponse = ProblemDetail;
 
+/**
+ * 외부 지명 검색 서비스 호출에 모두 실패
+ */
+export type BadGatewayResponse = ProblemDetail;
+
+/**
+ * 지명 검색이 설정되지 않음 (API 키 없음)
+ */
+export type ServiceUnavailableResponse = ProblemDetail;
+
 export type GetApiPlacesParams = {
   /**
    * @minimum -90
@@ -127,6 +158,15 @@ export type GetApiPlacesParams = {
    */
   radius?: number;
   petType?: PetType;
+};
+
+export type GetApiLocationsSearchParams = {
+  /**
+   * 앞뒤 공백 제거 후 1~50자
+   * @minLength 1
+   * @maxLength 50
+   */
+  q: string;
 };
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
@@ -388,6 +428,143 @@ export function useGetApiPlacesId<TData = Awaited<ReturnType<typeof getApiPlaces
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetApiPlacesIdQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getApiLocationsSearchResponse200 = {
+  data: LocationCandidate[]
+  status: 200
+}
+
+export type getApiLocationsSearchResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getApiLocationsSearchResponse502 = {
+  data: BadGatewayResponse
+  status: 502
+}
+
+export type getApiLocationsSearchResponse503 = {
+  data: ServiceUnavailableResponse
+  status: 503
+}
+
+export type getApiLocationsSearchResponseSuccess = (getApiLocationsSearchResponse200) & {
+  headers: Headers;
+};
+export type getApiLocationsSearchResponseError = (getApiLocationsSearchResponse400 | getApiLocationsSearchResponse502 | getApiLocationsSearchResponse503) & {
+  headers: Headers;
+};
+
+export type getApiLocationsSearchResponse = (getApiLocationsSearchResponseSuccess | getApiLocationsSearchResponseError)
+
+export const getGetApiLocationsSearchUrl = (params: GetApiLocationsSearchParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/locations/search?${stringifiedParams}` : `/api/locations/search`
+}
+
+/**
+ * @summary 지명·장소 후보 검색 (자동완성)
+ */
+export const getApiLocationsSearch = async (params: GetApiLocationsSearchParams, options?: Parameters<typeof customFetch>[1]): Promise<getApiLocationsSearchResponse> => {
+
+  return customFetch<getApiLocationsSearchResponse>(getGetApiLocationsSearchUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetApiLocationsSearchQueryKey = (params?: GetApiLocationsSearchParams,) => {
+    return [
+    `/api/locations/search`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetApiLocationsSearchQueryOptions = <TData = Awaited<ReturnType<typeof getApiLocationsSearch>>, TError = BadRequestResponse | BadGatewayResponse | ServiceUnavailableResponse>(params: GetApiLocationsSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiLocationsSearch>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiLocationsSearchQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiLocationsSearch>>> = ({ signal }) => getApiLocationsSearch(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiLocationsSearch>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetApiLocationsSearchQueryResult = NonNullable<Awaited<ReturnType<typeof getApiLocationsSearch>>>
+export type GetApiLocationsSearchQueryError = BadRequestResponse | BadGatewayResponse | ServiceUnavailableResponse
+
+
+/** @summary 지명·장소 후보 검색 (자동완성) */
+export function useGetApiLocationsSearch<TData = Awaited<ReturnType<typeof getApiLocationsSearch>>, TError = BadRequestResponse | BadGatewayResponse | ServiceUnavailableResponse>(
+ params: GetApiLocationsSearchParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiLocationsSearch>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiLocationsSearch>>,
+          TError,
+          Awaited<ReturnType<typeof getApiLocationsSearch>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary 지명·장소 후보 검색 (자동완성) */
+export function useGetApiLocationsSearch<TData = Awaited<ReturnType<typeof getApiLocationsSearch>>, TError = BadRequestResponse | BadGatewayResponse | ServiceUnavailableResponse>(
+ params: GetApiLocationsSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiLocationsSearch>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiLocationsSearch>>,
+          TError,
+          Awaited<ReturnType<typeof getApiLocationsSearch>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary 지명·장소 후보 검색 (자동완성) */
+export function useGetApiLocationsSearch<TData = Awaited<ReturnType<typeof getApiLocationsSearch>>, TError = BadRequestResponse | BadGatewayResponse | ServiceUnavailableResponse>(
+ params: GetApiLocationsSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiLocationsSearch>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary 지명·장소 후보 검색 (자동완성) */
+export function useGetApiLocationsSearch<TData = Awaited<ReturnType<typeof getApiLocationsSearch>>, TError = BadRequestResponse | BadGatewayResponse | ServiceUnavailableResponse>(
+ params: GetApiLocationsSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiLocationsSearch>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetApiLocationsSearchQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

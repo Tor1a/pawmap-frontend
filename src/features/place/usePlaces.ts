@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useGetApiPlaces, type GetApiPlacesParams, type PetType, type Place } from '../../shared/api'
 import { DEFAULT_RADIUS_M, roundCoord, type LatLng } from '../../shared/lib/geo'
 
@@ -5,11 +6,15 @@ type Params = {
   center: LatLng
   petType?: PetType
   radius?: number
+  /** 값이 바뀌면 중심이 멀리 점프한 것이므로 이전 중심의 목록을 유지하지 않는다. */
+  jumpId?: number
 }
 
 /** 지도 중심 기준 반경 내 반려동물 동반 장소 목록 (GET /api/places). */
-export function usePlaces({ center, petType, radius = DEFAULT_RADIUS_M }: Params) {
-  return useGetApiPlaces<Place[], Error>(
+export function usePlaces({ center, petType, radius = DEFAULT_RADIUS_M, jumpId = 0 }: Params) {
+  // 현재 캐시된 목록이 어느 점프 시점에 받은 것인지.
+  const dataJumpId = useRef(jumpId)
+  const query = useGetApiPlaces<Place[], Error>(
     { lat: roundCoord(center.lat), lng: roundCoord(center.lng), radius, petType },
     {
       query: {
@@ -20,10 +25,18 @@ export function usePlaces({ center, petType, radius = DEFAULT_RADIUS_M }: Params
         placeholderData: (previousData, previousQuery) => {
           // 생성된 쿼리 키는 ['/api/places', params] 형태다 (getGetApiPlacesQueryKey).
           const previousParams = previousQuery?.queryKey[1] as GetApiPlacesParams | undefined
+          if (dataJumpId.current !== jumpId) return undefined
           return previousParams?.petType === petType ? previousData : undefined
         },
         staleTime: 30_000,
       },
     },
   )
+
+  const settled = query.data !== undefined && !query.isPlaceholderData
+  useEffect(() => {
+    if (settled) dataJumpId.current = jumpId
+  }, [settled, jumpId])
+
+  return query
 }
