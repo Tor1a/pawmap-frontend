@@ -92,6 +92,55 @@ describe('App (내 주변 장소)', () => {
     expect(screen.queryByRole('region', { name: '장소 상세' })).not.toBeInTheDocument()
   })
 
+  it('후보를 고르면 지도 중심이 옮겨지고 상세가 닫힌다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    const list = await findList()
+    await user.click(within(list).getByRole('button', { name: /테스트 장소 04/ }))
+    await screen.findByRole('region', { name: '장소 상세' })
+
+    await user.type(screen.getByRole('combobox'), '명동')
+    await user.click(await screen.findByRole('option', { name: /^지역\s*서울 중구 명동$/ }))
+
+    expect(useMapStore.getState().center).toEqual({ lat: 37.5636, lng: 126.9826 })
+    expect(screen.queryByRole('region', { name: '장소 상세' })).not.toBeInTheDocument()
+    expect(screen.getByText('서울 중구 명동 주변')).toBeInTheDocument()
+  })
+
+  it('검색한 뒤 지도를 끌면 현재 위치가 허용돼 있어도 보고 있는 위치 기준으로 안내한다', async () => {
+    const geo = stubGeolocation()
+    try {
+      const user = userEvent.setup()
+      renderWithQuery(<App />)
+      await findList()
+      act(() => geo.succeed(37.5, 127.0))
+      await user.type(screen.getByRole('combobox'), '명동')
+      await user.click(await screen.findByRole('option', { name: /^지역\s*서울 중구 명동$/ }))
+      expect(screen.getByText('서울 중구 명동 주변')).toBeInTheDocument()
+
+      act(() => useMapStore.getState().markDragged())
+
+      expect(screen.getByText('지도에서 보고 있는 위치 주변')).toBeInTheDocument()
+      expect(screen.queryByText('현재 위치 주변')).not.toBeInTheDocument()
+    } finally {
+      geo.restore()
+    }
+  })
+
+  it('후보를 고른 뒤 목록에서 장소를 골라도 검색 힌트를 유지한다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    await user.type(screen.getByRole('combobox'), '명동')
+    await user.click(await screen.findByRole('option', { name: /^지역\s*서울 중구 명동$/ }))
+
+    await user.click(await screen.findByRole('button', { name: '지도 마커 선택' }))
+    const list = await findList()
+    await user.click(within(list).getAllByRole('button')[0])
+
+    expect(screen.getByText('서울 중구 명동 주변')).toBeInTheDocument()
+  })
+
   it('필터를 바꾸면 열려 있던 상세를 닫고, 같은 필터를 다시 누르면 유지한다', async () => {
     const user = userEvent.setup()
     renderWithQuery(<App />)
@@ -138,6 +187,45 @@ describe('App (내 주변 장소)', () => {
 
     gate.release()
     await waitFor(() => expect(screen.getByTestId('map')).toHaveTextContent('markers:5'))
+  })
+
+  it('지명 후보를 고르면 새 결과가 오기 전에 이전 중심의 장소를 보여주지 않는다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+
+    const gate = holdPlacesResponse()
+    await user.type(screen.getByRole('combobox'), '명동')
+    await user.click(await screen.findByRole('option', { name: /^지역\s*서울 중구 명동$/ }))
+    await waitFor(() => expect(gate.requested()).toBe(true))
+
+    expect(screen.queryByText('테스트 장소 01')).not.toBeInTheDocument()
+    expect(screen.getByTestId('map')).toHaveTextContent('markers:0')
+    expect(screen.getByText('주변 장소를 찾는 중…')).toBeInTheDocument()
+    expect(useMapStore.getState().center).toEqual({ lat: 37.5636, lng: 126.9826 })
+
+    gate.release()
+    await waitFor(() => expect(screen.getByTestId('map')).not.toHaveTextContent('markers:0'))
+    expect(useMapStore.getState().center).toEqual({ lat: 37.5636, lng: 126.9826 })
+  })
+
+  it('위치 권한이 거부된 뒤 검색하고 지도를 끌면 보고 있는 위치 기준으로 안내한다', async () => {
+    const geo = stubGeolocation()
+    try {
+      const user = userEvent.setup()
+      renderWithQuery(<App />)
+      await findList()
+      act(() => geo.fail())
+      await user.type(screen.getByRole('combobox'), '명동')
+      await user.click(await screen.findByRole('option', { name: /^지역\s*서울 중구 명동$/ }))
+
+      act(() => useMapStore.getState().markDragged())
+
+      expect(screen.getByText('지도에서 보고 있는 위치 주변')).toBeInTheDocument()
+      expect(screen.queryByText(/서울시청 주변/)).not.toBeInTheDocument()
+    } finally {
+      geo.restore()
+    }
   })
 
   it('필터가 같으면 지도를 옮겨 다시 조회하는 동안 이전 결과를 유지한다', async () => {
