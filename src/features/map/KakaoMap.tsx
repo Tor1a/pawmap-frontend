@@ -1,12 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Map, MapMarker, useKakaoLoader } from 'react-kakao-maps-sdk'
 import type { Place } from '../../shared/api'
+import { DEFAULT_MARKER_IMAGE, SELECTED_MARKER_IMAGE } from './markerImages'
 import { useMapStore } from './useMapStore'
-
-const SELECTED_MARKER_IMAGE = {
-  src: 'https://t1.daumcdn.net/localimg/localimages/07/mapapidoc/markerStar.png',
-  size: { width: 24, height: 35 },
-}
 
 type Props = {
   places: Place[]
@@ -69,13 +65,12 @@ function LoadedKakaoMap({ places, selectedPlaceId, onSelectPlace, appKey }: Prop
         const selected = place.id === selectedPlaceId
         return (
           <MapMarker
-            // react-kakao-maps-sdk는 image가 undefined로 바뀌면 setImage를 생략해 기본 마커로 돌아가지 않는다.
-            // 선택 상태가 바뀌면 key를 바꿔 마커를 새로 만든다.
+            // 선택 상태가 바뀌면 key를 바꿔 마커를 새로 만들어 이미지 전환을 확실히 반영한다.
             key={`${place.id}-${selected ? 'selected' : 'default'}`}
             position={{ lat: place.lat, lng: place.lng }}
             title={place.name}
             zIndex={selected ? 1 : 0}
-            image={selected ? SELECTED_MARKER_IMAGE : undefined}
+            image={selected ? SELECTED_MARKER_IMAGE : DEFAULT_MARKER_IMAGE}
             onClick={() => onSelectPlace(place.id)}
           />
         )
