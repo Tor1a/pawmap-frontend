@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { Place, ProblemDetail } from '../generated/pawmap'
+import type { LocationCandidate, Place, ProblemDetail } from '../generated/pawmap'
 import { TEST_PLACES } from '../../../test/fixtures/places'
+import { LOCATION_CANDIDATES } from '../../../test/fixtures/locations'
 
 const BASE = 'http://localhost/api/places'
 
@@ -99,5 +100,30 @@ describe('목업 핸들러 GET /api/places/{id}', () => {
 
   it.each(['abc', '1.5', '9223372036854775808'])('int64가 아닌 id는 400 ProblemDetail: %s', async (id) => {
     await expectProblem(await fetch(`${BASE}/${id}`), 400)
+  })
+})
+
+describe('목업 핸들러 GET /api/locations/search', () => {
+  const SEARCH = 'http://localhost/api/locations/search'
+
+  it('지명_검색은_검색어가_포함된_후보를_준다', async () => {
+    const res = await fetch(`${SEARCH}?q=${encodeURIComponent('명동')}`)
+    expect(res.status).toBe(200)
+    const candidates = (await res.json()) as LocationCandidate[]
+    expect(candidates).toHaveLength(3)
+    expect(candidates).toEqual(LOCATION_CANDIDATES)
+    expect(candidates.find((c) => c.kind === 'REGION')).not.toHaveProperty('address')
+  })
+
+  it('q가_비면_400_ProblemDetail', async () => {
+    await expectProblem(await fetch(`${SEARCH}?q=%20%20`), 400)
+    await expectProblem(await fetch(SEARCH), 400)
+    await expectProblem(await fetch(`${SEARCH}?q=${'가'.repeat(51)}`), 400)
+  })
+
+  it('일치하는_후보가_없으면_빈_배열', async () => {
+    const res = await fetch(`${SEARCH}?q=${encodeURIComponent('없는지명')}`)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual([])
   })
 })
