@@ -19,7 +19,7 @@ export function KakaoMap(props: Props) {
   if (!appKey) {
     return (
       <div className="map-message" role="status">
-        카카오맵 앱 키가 없습니다. <code>.env.local</code>에 <code>VITE_KAKAO_MAP_APP_KEY</code>를 설정하세요.
+        카카오맵 앱 키가 없습니다. <code>.env/.env.development</code>에 <code>VITE_KAKAO_MAP_APP_KEY</code>를 설정하세요.
       </div>
     )
   }
