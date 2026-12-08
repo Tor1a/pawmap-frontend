@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { LocationSearch } from './features/location-search/LocationSearch'
 import { KakaoMap } from './features/map/KakaoMap'
 import { useCurrentLocation } from './features/map/useCurrentLocation'
 import { useMapStore } from './features/map/useMapStore'
@@ -7,7 +8,7 @@ import { PlaceDetail } from './features/place/PlaceDetail'
 import { PlaceList } from './features/place/PlaceList'
 import { usePlaces } from './features/place/usePlaces'
 import { useSelectionScroll } from './features/place/useSelectionScroll'
-import type { PetType } from './shared/api'
+import type { LocationCandidate, PetType } from './shared/api'
 import './App.css'
 
 const LOCATION_HINT = {
@@ -23,16 +24,28 @@ function App() {
   const locationStatus = useCurrentLocation()
   const center = useMapStore((s) => s.center)
   const markExplored = useMapStore((s) => s.markExplored)
+  const focusLocation = useMapStore((s) => s.focusLocation)
+  const searchLabel = useMapStore((s) => s.searchLabel)
+  const explored = useMapStore((s) => s.explored)
+  const jumpId = useMapStore((s) => s.jumpId)
   const [petType, setPetType] = useState<PetType | undefined>(undefined)
   const [selectedPlaceId, setSelectedPlaceId] = useState<number | null>(null)
 
-  const places = usePlaces({ center, petType })
+  // 지도를 직접 옮긴 뒤에는 현재 위치가 아니라 보고 있는 곳이 기준이다.
+  const hintStatus = explored && (locationStatus === 'granted' || locationStatus === 'fallback') ? 'skipped' : locationStatus
+
+  const places = usePlaces({ center, petType, jumpId })
   const { bodyRef, listRef, scrollOnSelect } = useSelectionScroll(selectedPlaceId, places.data)
 
   const selectPlace = (id: number) => {
     markExplored()
     setSelectedPlaceId(id)
     scrollOnSelect(id)
+  }
+
+  const selectLocation = (c: LocationCandidate) => {
+    focusLocation({ lat: c.lat, lng: c.lng }, c.name)
+    setSelectedPlaceId(null)
   }
 
   // 상세에 표시된 장소가 새 필터에 맞지 않을 수 있으므로 선택을 해제한다.
@@ -46,8 +59,9 @@ function App() {
     <div className="layout">
       <aside className="sidebar">
         <header className="sidebar__header">
-          <h1>내 주변 반려동물 동반 장소</h1>
-          <p className="sidebar__hint">{LOCATION_HINT[locationStatus]}</p>
+          <h1>반려동물 동반 장소</h1>
+          <p className="sidebar__hint">{searchLabel ? `${searchLabel} 주변` : LOCATION_HINT[hintStatus]}</p>
+          <LocationSearch onSelect={selectLocation} />
           <PetTypeFilter value={petType} onChange={changePetType} />
         </header>
         <div ref={bodyRef} className="sidebar__body" data-testid="panel-scroll">
