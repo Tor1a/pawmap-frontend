@@ -15,7 +15,7 @@ export function MockStartError({ error }: Props) {
           <code>public/mockServiceWorker.js</code>가 없다면 <code>npx msw init public</code>으로 다시 만드세요.
         </li>
         <li>
-          실제 백엔드를 쓰려면 <code>.env.local</code>에 <code>VITE_USE_MOCK=false</code>를 설정하고(필요하면{' '}
+          실제 백엔드를 쓰려면 <code>.env/.env.development</code>에 <code>VITE_USE_MOCK=false</code>를 설정하고(필요하면{' '}
           <code>VITE_API_BASE_URL</code>도 설정) 개발 서버를 다시 시작하세요.
         </li>
       </ul>
