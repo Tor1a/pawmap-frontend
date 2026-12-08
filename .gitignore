@@ -11,6 +11,8 @@ node_modules
 dist
 dist-ssr
 *.local
+# 환경변수 파일 (.env/.env.{local,dev,prod}). 예시는 루트의 .env.example
+.env/
 
 # Editor directories and files
 .vscode/*
