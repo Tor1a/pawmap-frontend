@@ -1,17 +1,27 @@
+/* 산책 지도 톤: 풀빛 종이 위에 숲색 잉크, 산책로 표지판의 황토색을 강조로 쓴다. */
 :root {
-  --bg: #fbf8f4;
-  --surface: #ffffff;
-  --text: #2a2420;
-  --muted: #7a6f66;
-  --border: #ebe3da;
-  --accent: #e8743b;
-  --accent-soft: #fdeee5;
-  --radius: 12px;
+  --paper: #edf1e5;
+  --surface: #fafbf6;
+  --ink: #1e3226;
+  --moss: #56665a;
+  --line: #d3dbc8;
+  --forest: #2e6a4c;
+  --forest-deep: #234f39;
+  --forest-soft: #dde9dc;
+  --ochre: #b7791f;
+  --ochre-ink: #7f5410;
+  --ochre-soft: #f6ead2;
+  --radius-sm: 6px;
+  --radius: 10px;
 
-  font-family: 'Pretendard', system-ui, -apple-system, 'Apple SD Gothic Neo', sans-serif;
-  color: var(--text);
-  background: var(--bg);
-  line-height: 1.5;
+  --font-body: 'IBM Plex Sans KR', 'Apple SD Gothic Neo', system-ui, sans-serif;
+  --font-display: 'Gowun Dodum', 'IBM Plex Sans KR', 'Apple SD Gothic Neo', sans-serif;
+
+  font-family: var(--font-body);
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--paper);
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -26,10 +36,27 @@ body,
   height: 100%;
 }
 
+body {
+  background: var(--paper);
+}
+
 button {
   font: inherit;
   color: inherit;
   cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
 }
 
 .mock-start-error {

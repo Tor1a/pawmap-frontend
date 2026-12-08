@@ -10,11 +10,11 @@ type Props = {
 export function PlaceCard({ place, selected, onSelect }: Props) {
   return (
     <button type="button" className="place-card" aria-current={selected || undefined} onClick={() => onSelect(place.id)}>
+      <span className="place-card__name">{place.name}</span>
       <span className="place-card__category">
         {categoryLabel(place.category)}
         {place.petDedicated && <span className="dedicated-badge">반려동물 전용</span>}
       </span>
-      <span className="place-card__name">{place.name}</span>
       {place.address && <span className="place-card__address">{place.address}</span>}
       <span className="place-card__pets">
         {place.allowedPets.map((pet) => (
