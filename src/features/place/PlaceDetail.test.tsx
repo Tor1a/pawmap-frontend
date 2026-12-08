@@ -22,6 +22,20 @@ function respondWith(place: Place) {
 }
 
 describe('PlaceDetail', () => {
+  it('카카오맵 보기·길찾기 링크를 이름과 좌표로 만들어 새 탭으로 연다', async () => {
+    respondWith({ ...BASE, name: '카페, 숲길' })
+    renderWithQuery(<PlaceDetail placeId={500} onClose={vi.fn()} />)
+
+    const view = await screen.findByRole('link', { name: /카카오맵에서 보기/ })
+    // 이름의 쉼표가 좌표 구분자로 읽히지 않도록 인코딩한다.
+    expect(view).toHaveAttribute('href', 'https://map.kakao.com/link/map/%EC%B9%B4%ED%8E%98%2C%20%EC%88%B2%EA%B8%B8,37.5,127')
+    expect(view).toHaveAttribute('target', '_blank')
+    expect(view).toHaveAttribute('rel', 'noopener noreferrer')
+
+    const route = screen.getByRole('link', { name: /길찾기/ })
+    expect(route.getAttribute('href')).toMatch(/^https:\/\/map\.kakao\.com\/link\/to\/.+,37\.5,127$/)
+  })
+
   it('없는 장소(404)는 안내 문구를 보여준다', async () => {
     renderWithQuery(<PlaceDetail placeId={999} onClose={vi.fn()} />)
     expect(await screen.findByText('장소를 찾을 수 없습니다.')).toBeInTheDocument()
