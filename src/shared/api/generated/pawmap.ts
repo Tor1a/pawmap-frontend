@@ -86,6 +86,11 @@ export interface Place {
   petDedicated: boolean;
   /** 출처별 반려동물 동반 근거. verifiedOn 최신순 */
   petPolicies: PetPolicy[];
+  /**
+     * 연결된 카카오 장소 ID. 카카오맵 장소 상세는 https://place.map.kakao.com/{kakaoPlaceId}. 카카오 장소를 못 찾았거나 아직 확인하지 않았으면 키 생략
+     * @pattern ^[0-9]+$
+     */
+  kakaoPlaceId?: string;
 }
 
 /**

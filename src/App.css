@@ -1,6 +1,6 @@
 .layout {
   display: grid;
-  grid-template-columns: 380px 1fr;
+  grid-template-columns: 384px 1fr;
   height: 100%;
 }
 
@@ -8,24 +8,46 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-right: 1px solid var(--border);
-  background: var(--bg);
+  border-right: 1px solid var(--line);
+  background: var(--paper);
 }
 
+/* 헤더 뒤 등고선 무늬: 이 화면의 유일한 장식으로, 산책 지도의 느낌을 만든다. */
 .sidebar__header {
-  padding: 20px 20px 12px;
-  border-bottom: 1px solid var(--border);
+  padding: 22px 20px 16px;
+  border-bottom: 1px solid var(--line);
+  background-color: var(--paper);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='170' viewBox='0 0 260 170'%3E%3Cdefs%3E%3Cpath id='r' d='M0-60C35-62 70-40 66-8 62 26 30 52-6 54-44 56-74 30-70-4-66-38-35-58 0-60Z'/%3E%3C/defs%3E%3Cg fill='none' stroke='%23c7d2b8' stroke-width='1.1' vector-effect='non-scaling-stroke'%3E%3Cuse href='%23r' transform='translate(205 38) scale(.3)'/%3E%3Cuse href='%23r' transform='translate(203 40) scale(.62) rotate(8)'/%3E%3Cuse href='%23r' transform='translate(200 43) scale(.95) rotate(14)'/%3E%3Cuse href='%23r' transform='translate(196 46) scale(1.3) rotate(20)'/%3E%3Cuse href='%23r' transform='translate(192 50) scale(1.68) rotate(25)'/%3E%3Cuse href='%23r' transform='translate(188 54) scale(2.1) rotate(29)'/%3E%3C/g%3E%3C/svg%3E");
+  background-position: right -40px top -36px;
+  background-repeat: no-repeat;
 }
 
-.sidebar__header h1 {
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand__mark {
+  width: 26px;
+  height: 26px;
+  fill: var(--forest);
+}
+
+.brand__name {
   margin: 0;
-  font-size: 1.25rem;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--forest-deep);
 }
 
 .sidebar__hint {
-  margin: 4px 0 12px;
-  font-size: 0.85rem;
-  color: var(--muted);
+  margin: 6px 0 14px;
+  font-size: 0.87rem;
+  color: var(--moss);
 }
 
 /* 기본(PC): 상세는 고정하고 목록만 스크롤한다. */
@@ -44,92 +66,129 @@
   overflow-anchor: none;
 }
 
+/* 반려동물 종류: 한 줄짜리 갈림길 표지판처럼 붙어 있는 선택지 */
 .pet-filter {
-  display: flex;
-  gap: 8px;
-}
-
-.pet-filter__option {
-  padding: 6px 14px;
-  border: 1px solid var(--border);
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--surface);
 }
 
+.pet-filter__option {
+  min-width: 64px;
+  padding: 5px 14px;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--moss);
+  font-weight: 500;
+}
+
+.pet-filter__option:hover {
+  color: var(--ink);
+}
+
 .pet-filter__option[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent);
+  background: var(--forest);
   color: #fff;
 }
 
+/* 장소 목록: 카드 상자 대신 얇은 선으로 나눈 한 줄씩의 목록 */
 .place-list {
   margin: 0;
-  padding: 12px;
+  padding: 6px 0 16px;
   list-style: none;
 }
 
 .place-list li + li {
-  margin-top: 8px;
+  border-top: 1px solid var(--line);
 }
 
 .place-card {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   width: 100%;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+  padding: 13px 20px 14px;
+  border: none;
+  border-left: 3px solid transparent;
+  background: none;
   text-align: left;
+  transition: background-color 120ms ease;
 }
 
-.place-card:hover,
-.place-card[aria-current='true'] {
-  border-color: var(--accent);
+/* 목록에 좌우 여백이 없어 바깥 테두리는 스크롤 영역에 잘리므로 포커스 테두리를 안쪽에 그린다. */
+.place-card:focus-visible {
+  outline-offset: -2px;
+}
+
+.place-card:hover {
+  background: var(--surface);
 }
 
 .place-card[aria-current='true'] {
-  background: var(--accent-soft);
+  border-left-color: var(--ochre);
+  background: var(--surface);
+}
+
+.place-card__name {
+  font-family: var(--font-display);
+  font-size: 1.12rem;
+  line-height: 1.35;
 }
 
 .place-card__category,
 .place-detail__category {
-  font-size: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
   font-weight: 600;
-  color: var(--accent);
-}
-
-.place-card__name {
-  font-weight: 600;
+  color: var(--forest);
 }
 
 .place-card__address,
 .place-detail__address {
   font-size: 0.85rem;
-  color: var(--muted);
+  color: var(--moss);
 }
 
 .place-card__pets {
   display: flex;
   gap: 4px;
-  margin-top: 4px;
+  margin-top: 5px;
 }
 
 .pet-badge {
-  padding: 1px 8px;
+  padding: 1px 9px;
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: #f3ece5;
-  font-size: 0.75rem;
+  background: var(--surface);
+  font-size: 0.76rem;
+  color: var(--moss);
 }
 
+.dedicated-badge {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--ochre-soft);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ochre-ink);
+}
+
+/* 장소 상세: 지도 위 안내판처럼 위쪽에 숲색 띠를 둔다. */
 .place-detail {
   position: relative;
-  margin: 12px 12px 0;
-  padding: 16px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
+  margin: 14px 14px 4px;
+  padding: 18px 18px 16px;
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--forest);
+  border-radius: var(--radius-sm);
   background: var(--surface);
+  box-shadow: 0 2px 0 var(--line);
   /* PC: 동반 근거가 길어도 목록이 남도록 상세 높이를 제한하고 안에서 스크롤한다. */
   flex-shrink: 0;
   max-height: 55%;
@@ -138,101 +197,142 @@
 
 .place-detail__close {
   position: absolute;
-  top: 0;
-  right: 0;
+  top: 2px;
+  right: 2px;
   width: 44px;
   height: 44px;
   padding: 0;
   border: none;
+  border-radius: 50%;
   background: none;
-  color: var(--muted);
+  color: var(--moss);
+  font-size: 1rem;
 }
 
-/* 긴 카테고리 이름이 닫기 버튼과 겹치지 않게 한다. */
+.place-detail__close:hover {
+  color: var(--ink);
+}
+
 .place-detail__category {
-  padding-right: 32px;
+  margin: 0;
+}
+
+/* 닫기 버튼(44px)이 카테고리와 장소 이름 줄 모두에 걸치므로, 두 줄 다 오른쪽에 버튼 자리를 비운다. */
+.place-detail__category,
+.place-detail__name {
+  padding-right: 36px;
 }
 
 .place-detail__name {
-  margin: 2px 0 4px;
-  font-size: 1.1rem;
+  margin: 4px 0 4px;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+.place-detail__address {
+  margin: 0;
+}
+
+.place-detail__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 0;
+}
+
+.place-detail__link {
+  padding: 4px 12px;
+  border: 1px solid var(--forest);
+  border-radius: 999px;
+  color: var(--forest);
+  font-size: 0.84rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.place-detail__link:hover {
+  background: var(--forest);
+  color: #fff;
 }
 
 .place-detail__meta {
   display: flex;
-  gap: 8px;
-  margin: 8px 0 0;
-  font-size: 0.85rem;
+  gap: 10px;
+  margin: 12px 0 0;
+  font-size: 0.88rem;
+}
+
+.place-detail__meta dt {
+  color: var(--moss);
 }
 
 .place-detail__meta dd {
   margin: 0;
-}
-
-.dedicated-badge {
-  margin-left: 6px;
-  padding: 0 6px;
-  border: 1px solid var(--accent);
-  border-radius: 999px;
-  font-size: 0.7rem;
+  font-weight: 600;
 }
 
 .pet-policies {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
 }
 
 .pet-policies__title {
-  margin: 0 0 8px;
-  font-size: 0.9rem;
+  margin: 0 0 10px;
+  font-size: 0.92rem;
+  font-weight: 600;
 }
 
 .pet-policies__empty {
   margin: 0;
   font-size: 0.85rem;
-  color: var(--muted);
+  color: var(--moss);
 }
 
 .pet-policies__list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 14px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* 근거 하나: 왼쪽 선으로 묶고, 출처는 각주처럼 아래에 둔다. */
 .pet-policy {
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  font-size: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 12px;
+  border-left: 2px solid var(--forest-soft);
+  font-size: 0.86rem;
 }
 
 .pet-policy__source {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 4px 8px;
-  margin: 0 0 6px;
-  font-weight: 600;
+  gap: 2px 8px;
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--moss);
 }
 
 .pet-policy__date {
-  font-weight: 400;
-  color: var(--muted);
+  color: var(--moss);
 }
 
 .pet-policy__fields {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 2px 10px;
+  gap: 3px 12px;
   margin: 0;
 }
 
 .pet-policy__fields dt {
-  color: var(--muted);
+  color: var(--moss);
 }
 
 .pet-policy__fields dd {
@@ -242,13 +342,24 @@
 }
 
 .list-message {
-  padding: 24px 20px;
-  color: var(--muted);
+  padding: 28px 20px;
+  color: var(--moss);
+}
+
+.list-message button {
+  margin-left: 4px;
+  padding: 4px 12px;
+  border: 1px solid var(--forest);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--forest);
+  font-weight: 500;
 }
 
 .map-area {
   position: relative;
   min-height: 0;
+  background: var(--forest-soft);
 }
 
 .map {
@@ -261,7 +372,7 @@
   place-items: center;
   height: 100%;
   padding: 24px;
-  color: var(--muted);
+  color: var(--moss);
   text-align: center;
 }
 
@@ -278,7 +389,24 @@
   .sidebar {
     grid-row: 2;
     border-right: none;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
+  }
+
+  .sidebar__header {
+    padding: 16px 16px 12px;
+  }
+
+  .brand__name {
+    font-size: 1.35rem;
+  }
+
+  .place-card {
+    padding-right: 16px;
+    padding-left: 13px;
+  }
+
+  .place-detail {
+    margin: 12px 12px 4px;
   }
 }
 
@@ -307,11 +435,25 @@
 
 .location-search__input {
   width: 100%;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
+  padding: 10px 14px;
+  border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
-  color: var(--text);
+  color: var(--ink);
+  font: inherit;
+  /* iOS Safari는 16px 미만 입력창에 포커스하면 화면을 확대한다. */
+  font-size: 16px;
+}
+
+.location-search__input::placeholder {
+  color: var(--moss);
+  opacity: 0.8;
+}
+
+.location-search__input:focus-visible {
+  border-color: var(--forest);
+  outline: 2px solid var(--forest-soft);
+  outline-offset: 0;
 }
 
 .location-search__list,
@@ -322,10 +464,10 @@
   right: 0;
   left: 0;
   margin: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
-  box-shadow: 0 6px 16px rgb(42 36 32 / 12%);
+  box-shadow: 0 8px 20px rgb(30 50 38 / 14%);
 }
 
 .location-search__list {
@@ -336,23 +478,23 @@
 }
 
 .location-search__message {
-  padding: 10px 12px;
+  padding: 10px 14px;
   font-size: 0.85rem;
-  color: var(--muted);
+  color: var(--moss);
 }
 
 .location-search__option {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: 2.6em 1fr;
   gap: 0 8px;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
 .location-search__option:hover,
 .location-search__option[aria-selected='true'] {
-  background: var(--accent-soft);
+  background: var(--forest-soft);
 }
 
 .location-search__kind {
@@ -360,14 +502,14 @@
   align-self: center;
   font-size: 0.75rem;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--forest);
 }
 
 .location-search__name {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .location-search__address {
-  font-size: 0.85rem;
-  color: var(--muted);
+  font-size: 0.83rem;
+  color: var(--moss);
 }

@@ -1,4 +1,5 @@
 import { ApiError } from '../../shared/api'
+import { kakaoMapRouteUrl, kakaoMapViewUrl, naverMapViewUrl } from './mapLinks'
 import { categoryLabel, PET_TYPE_LABEL } from './labels'
 import { PetPolicyList } from './PetPolicyList'
 import { usePlaceDetail } from './usePlaceDetail'
@@ -32,6 +33,17 @@ export function PlaceDetail({ placeId, onClose }: Props) {
           </p>
           <h2 className="place-detail__name">{place.name}</h2>
           {place.address && <p className="place-detail__address">{place.address}</p>}
+          <p className="place-detail__links">
+            <a className="place-detail__link" href={kakaoMapViewUrl(place)} target="_blank" rel="noopener noreferrer">
+              카카오맵에서 보기<span className="visually-hidden"> (새 탭)</span>
+            </a>
+            <a className="place-detail__link" href={kakaoMapRouteUrl(place)} target="_blank" rel="noopener noreferrer">
+              길찾기<span className="visually-hidden"> (새 탭)</span>
+            </a>
+            <a className="place-detail__link" href={naverMapViewUrl(place)} target="_blank" rel="noopener noreferrer">
+              네이버 지도에서 보기<span className="visually-hidden"> (새 탭)</span>
+            </a>
+          </p>
           <dl className="place-detail__meta">
             <dt>동반 가능</dt>
             <dd>{place.allowedPets.map((pet) => PET_TYPE_LABEL[pet]).join(', ')}</dd>
