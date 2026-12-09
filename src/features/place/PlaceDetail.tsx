@@ -1,5 +1,5 @@
 import { ApiError } from '../../shared/api'
-import { kakaoMapRouteUrl, kakaoMapViewUrl } from './kakaoMapLinks'
+import { kakaoMapRouteUrl, kakaoMapViewUrl, naverMapViewUrl } from './mapLinks'
 import { categoryLabel, PET_TYPE_LABEL } from './labels'
 import { PetPolicyList } from './PetPolicyList'
 import { usePlaceDetail } from './usePlaceDetail'
@@ -39,6 +39,9 @@ export function PlaceDetail({ placeId, onClose }: Props) {
             </a>
             <a className="place-detail__link" href={kakaoMapRouteUrl(place)} target="_blank" rel="noopener noreferrer">
               길찾기<span className="visually-hidden"> (새 탭)</span>
+            </a>
+            <a className="place-detail__link" href={naverMapViewUrl(place)} target="_blank" rel="noopener noreferrer">
+              네이버 지도에서 보기<span className="visually-hidden"> (새 탭)</span>
             </a>
           </p>
           <dl className="place-detail__meta">
