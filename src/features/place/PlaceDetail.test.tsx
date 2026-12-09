@@ -22,6 +22,42 @@ function respondWith(place: Place) {
 }
 
 describe('PlaceDetail', () => {
+  it('카카오 장소 ID가 없으면 카카오맵·네이버 지도는 이름과 주소 앞부분으로 검색하고, 길찾기는 이름과 좌표로 새 탭에서 연다', async () => {
+    respondWith({ ...BASE, name: '카페, 숲길', address: '경기도 양평군 옥천면 상곡길 35-4' })
+    renderWithQuery(<PlaceDetail placeId={500} onClose={vi.fn()} />)
+
+    const query = encodeURIComponent('카페, 숲길 경기도 양평군')
+    const view = await screen.findByRole('link', { name: /카카오맵에서 보기/ })
+    expect(view).toHaveAttribute('href', `https://map.kakao.com/?q=${query}`)
+    expect(view).toHaveAttribute('target', '_blank')
+    expect(view).toHaveAttribute('rel', 'noopener noreferrer')
+
+    const naver = screen.getByRole('link', { name: /네이버 지도에서 보기/ })
+    expect(naver).toHaveAttribute('href', `https://map.naver.com/p/search/${query}`)
+    expect(naver).toHaveAttribute('target', '_blank')
+    expect(naver).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(naver).toHaveTextContent('(새 탭)')
+
+    // 이름의 쉼표가 좌표 구분자로 읽히지 않도록 인코딩한다.
+    expect(screen.getByRole('link', { name: /길찾기/ })).toHaveAttribute(
+      'href',
+      'https://map.kakao.com/link/to/%EC%B9%B4%ED%8E%98%2C%20%EC%88%B2%EA%B8%B8,37.5,127',
+    )
+  })
+
+  it('카카오 장소 ID가 있으면 카카오 장소 상세와 그 장소로 가는 길찾기를 연다', async () => {
+    respondWith({ ...BASE, name: '브릭야드', kakaoPlaceId: '1843265871' })
+    renderWithQuery(<PlaceDetail placeId={500} onClose={vi.fn()} />)
+
+    const view = await screen.findByRole('link', { name: /카카오맵에서 보기/ })
+    expect(view).toHaveAttribute('href', 'https://place.map.kakao.com/1843265871')
+    expect(view).toHaveAttribute('target', '_blank')
+    expect(screen.getByRole('link', { name: /길찾기/ })).toHaveAttribute(
+      'href',
+      'https://map.kakao.com/link/to/1843265871',
+    )
+  })
+
   it('없는 장소(404)는 안내 문구를 보여준다', async () => {
     renderWithQuery(<PlaceDetail placeId={999} onClose={vi.fn()} />)
     expect(await screen.findByText('장소를 찾을 수 없습니다.')).toBeInTheDocument()

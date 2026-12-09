@@ -22,10 +22,6 @@ export function PetPolicyList({ policies }: Props) {
           {policies.map((policy, index) => (
             // 같은 출처가 같은 날짜로 두 번 올 수도 있으므로 순서를 키로 쓴다. 목록은 다시 정렬하지 않는다.
             <li key={index} className="pet-policy">
-              <p className="pet-policy__source">
-                <span>출처: {policy.sourceName}</span>
-                <span className="pet-policy__date">{policy.verifiedOn} 기준</span>
-              </p>
               <dl className="pet-policy__fields">
                 <dt>구역</dt>
                 <dd>{PET_POLICY_SCOPE_LABEL[policy.scope]}</dd>
@@ -50,6 +46,10 @@ export function PetPolicyList({ policies }: Props) {
                   </>
                 )}
               </dl>
+              <p className="pet-policy__source">
+                <span>출처: {policy.sourceName}</span>
+                <span className="pet-policy__date">{policy.verifiedOn} 기준</span>
+              </p>
             </li>
           ))}
         </ul>

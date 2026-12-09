@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Place } from '../../shared/api'
 import { KakaoMap } from './KakaoMap'
+import { SELECTED_MARKER_IMAGE } from './markerImages'
 import { useMapStore } from './useMapStore'
 
 // react-kakao-maps-sdk 대역. 실제 라이브러리와 같은 제약을 흉내 낸다.
@@ -44,7 +45,7 @@ function renderMap(selectedPlaceId: number | null) {
 }
 
 const isSelectedImage = (title: string) =>
-  screen.getByTestId(`marker-${title}`).getAttribute('data-image') !== 'default'
+  screen.getByTestId(`marker-${title}`).getAttribute('data-image') === SELECTED_MARKER_IMAGE.src
 
 beforeEach(() => {
   useMapStore.setState(useMapStore.getInitialState(), true)

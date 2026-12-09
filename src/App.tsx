@@ -59,7 +59,16 @@ function App() {
     <div className="layout">
       <aside className="sidebar">
         <header className="sidebar__header">
-          <h1>반려동물 동반 장소</h1>
+          <div className="brand">
+            <svg className="brand__mark" viewBox="0 0 24 24" aria-hidden="true">
+              <ellipse cx="12" cy="15.5" rx="5" ry="4.2" />
+              <circle cx="6.4" cy="10.2" r="2.1" />
+              <circle cx="10" cy="7" r="2.1" />
+              <circle cx="14" cy="7" r="2.1" />
+              <circle cx="17.6" cy="10.2" r="2.1" />
+            </svg>
+            <h1 className="brand__name">멍냥지도</h1>
+          </div>
           <p className="sidebar__hint">{searchLabel ? `${searchLabel} 주변` : LOCATION_HINT[hintStatus]}</p>
           <LocationSearch onSelect={selectLocation} />
           <PetTypeFilter value={petType} onChange={changePetType} />
