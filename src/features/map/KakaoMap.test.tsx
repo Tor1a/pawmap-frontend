@@ -5,6 +5,7 @@ import type { Place } from '../../shared/api'
 import { KakaoMap } from './KakaoMap'
 import { SELECTED_MARKER_IMAGE } from './markerImages'
 import { useMapStore } from './useMapStore'
+import { PLACE_DEFAULTS } from '../../test/fixtures/places'
 
 // react-kakao-maps-sdk 대역. 실제 라이브러리와 같은 제약을 흉내 낸다.
 // - Map: 생성 시 onCreate로 지도 객체를 넘긴다.
@@ -34,8 +35,8 @@ vi.mock('react-kakao-maps-sdk', () => ({
 }))
 
 const PLACES: Place[] = [
-  { id: 1, name: 'A', category: 'CAFE', lat: 37.1, lng: 127.1, allowedPets: ['DOG'], petDedicated: false, petPolicies: [] },
-  { id: 2, name: 'B', category: 'PARK', lat: 37.2, lng: 127.2, allowedPets: ['CAT'], petDedicated: false, petPolicies: [] },
+  { id: 1, name: 'A', category: 'CAFE', lat: 37.1, lng: 127.1, allowedPets: ['DOG'], petDedicated: false, ...PLACE_DEFAULTS, petPolicies: [] },
+  { id: 2, name: 'B', category: 'PARK', lat: 37.2, lng: 127.2, allowedPets: ['CAT'], petDedicated: false, ...PLACE_DEFAULTS, petPolicies: [] },
 ]
 
 function renderMap(selectedPlaceId: number | null) {

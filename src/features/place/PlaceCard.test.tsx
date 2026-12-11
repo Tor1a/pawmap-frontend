@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { Place } from '../../shared/api'
 import { PlaceCard } from './PlaceCard'
+import { PLACE_DEFAULTS } from '../../test/fixtures/places'
 
 const PLACE: Place = {
   id: 1,
@@ -10,7 +11,7 @@ const PLACE: Place = {
   lat: 37.5,
   lng: 127.0,
   allowedPets: ['DOG'],
-  petDedicated: false,
+  petDedicated: false, ...PLACE_DEFAULTS,
   petPolicies: [],
 }
 
