@@ -29,7 +29,7 @@ export const PetType = {
 } as const;
 
 /**
- * KTO: 한국관광공사, KCISA: 한국문화정보원
+ * KTO: 한국관광공사, KCISA: 한국문화정보원, MFDS: 식품의약품안전처, USER: 회원 제보(sourceName "사용자 제보")
  */
 export type PetPolicySource = typeof PetPolicySource[keyof typeof PetPolicySource];
 
@@ -37,6 +37,8 @@ export type PetPolicySource = typeof PetPolicySource[keyof typeof PetPolicySourc
 export const PetPolicySource = {
   KTO: 'KTO',
   KCISA: 'KCISA',
+  MFDS: 'MFDS',
+  USER: 'USER',
 } as const;
 
 /**
@@ -52,10 +54,10 @@ export const PetPolicyScope = {
 } as const;
 
 /**
- * 한 출처(공공데이터)가 밝힌 반려동물 동반 정보. 문장 필드는 원문에서 앞뒤 공백만 제거한 값이며, 값이 없거나 공백뿐이면 키를 생략한다
+ * 한 출처(공공데이터 또는 회원 제보)가 밝힌 반려동물 동반 정보. 문장 필드는 원문에서 앞뒤 공백만 제거한 값이며, 값이 없거나 공백뿐이면 키를 생략한다
  */
 export interface PetPolicy {
-  /** KTO: 한국관광공사, KCISA: 한국문화정보원 */
+  /** KTO: 한국관광공사, KCISA: 한국문화정보원, MFDS: 식품의약품안전처, USER: 회원 제보(sourceName "사용자 제보") */
   source: PetPolicySource;
   /** 출처 표시 이름 (예: 한국관광공사) */
   sourceName: string;
@@ -72,6 +74,35 @@ export interface PetPolicy {
   verifiedOn: string;
 }
 
+export type ReviewSummaryPets = {
+  DOG: number;
+  CAT: number;
+};
+
+export type ReviewSummarySizes = {
+  SMALL: number;
+  MEDIUM: number;
+  LARGE: number;
+};
+
+export type ReviewSummaryVisitedAreas = {
+  INDOOR: number;
+  OUTDOOR_ONLY: number;
+  PARTIAL: number;
+};
+
+/**
+ * 리뷰 체크 항목별 개수. 한 리뷰가 여러 항목을 체크할 수 있어 항목별 합은 reviewCount와 다를 수 있다. 0인 항목도 키를 포함한다
+ */
+export interface ReviewSummary {
+  reviewCount: number;
+  pets: ReviewSummaryPets;
+  sizes: ReviewSummarySizes;
+  visitedAreas: ReviewSummaryVisitedAreas;
+  /** 또 가고 싶어요 개수 */
+  revisitCount: number;
+}
+
 export interface Place {
   id: number;
   name: string;
@@ -86,6 +117,9 @@ export interface Place {
   petDedicated: boolean;
   /** 출처별 반려동물 동반 근거. verifiedOn 최신순 */
   petPolicies: PetPolicy[];
+  reviewSummary: ReviewSummary;
+  /** 동반 근거가 모두 회원 제보(USER)인지. 화면에 "사용자 제보"로 표시한다 */
+  userSubmitted: boolean;
   /**
      * 연결된 카카오 장소 ID. 카카오맵 장소 상세는 https://place.map.kakao.com/{kakaoPlaceId}. 카카오 장소를 못 찾았거나 아직 확인하지 않았으면 키 생략
      * @pattern ^[0-9]+$
@@ -112,6 +146,193 @@ export interface LocationCandidate {
   address?: string;
   lat: number;
   lng: number;
+}
+
+export interface LoginRequest {
+  /**
+     * 제공자가 준 인가 코드
+     * @minLength 1
+     */
+  code: string;
+  /**
+     * 인가 요청에 쓴 redirectUri. 서버 허용 목록과 정확히 일치해야 한다
+     * @minLength 1
+     */
+  redirectUri: string;
+  /** 네이버만 필수 (인가 요청에 쓴 state) */
+  state?: string;
+}
+
+export type MemberSummaryRole = typeof MemberSummaryRole[keyof typeof MemberSummaryRole];
+
+
+export const MemberSummaryRole = {
+  USER: 'USER',
+  ADMIN: 'ADMIN',
+} as const;
+
+export interface MemberSummary {
+  id: number;
+  nickname: string;
+  role: MemberSummaryRole;
+}
+
+export interface LoginResponse {
+  /** JWT 액세스 토큰. Authorization: Bearer 로 보낸다 */
+  accessToken: string;
+  /** 액세스 토큰 유효 시간(초). 현재 900 */
+  expiresIn: number;
+  member: MemberSummary;
+}
+
+export type PetSize = typeof PetSize[keyof typeof PetSize];
+
+
+export const PetSize = {
+  SMALL: 'SMALL',
+  MEDIUM: 'MEDIUM',
+  LARGE: 'LARGE',
+} as const;
+
+/**
+ * INDOOR: 실내까지, OUTDOOR_ONLY: 야외만, PARTIAL: 일부 구역
+ */
+export type VisitedArea = typeof VisitedArea[keyof typeof VisitedArea];
+
+
+export const VisitedArea = {
+  INDOOR: 'INDOOR',
+  OUTDOOR_ONLY: 'OUTDOOR_ONLY',
+  PARTIAL: 'PARTIAL',
+} as const;
+
+export interface ReviewRequest {
+  /**
+     * 함께 간 반려동물 (1종 이상)
+     * @minItems 1
+     */
+  pets: PetType[];
+  /** 함께 간 강아지 크기. pets에 DOG가 있으면 1개 이상 */
+  sizes: PetSize[];
+  visitedArea: VisitedArea;
+  /** 또 가고 싶어요 */
+  revisit: boolean;
+  /** 한줄평. 앞뒤 공백 제거·연속 공백을 하나로 줄인 뒤 200자 이하. 생략·공백뿐이면 한줄평 없음 */
+  comment?: string;
+}
+
+export interface Review {
+  id: number;
+  /** 작성자 닉네임 */
+  nickname: string;
+  /** DOG, CAT 순 */
+  pets: PetType[];
+  /** SMALL, MEDIUM, LARGE 순. 고양이만이면 빈 배열 */
+  sizes: PetSize[];
+  visitedArea: VisitedArea;
+  revisit: boolean;
+  /** 정리된 한줄평. 없으면 키 생략 */
+  comment?: string;
+  createdAt: string;
+  /** 마지막 수정 시각 (수정하지 않았으면 createdAt과 같음) */
+  updatedAt: string;
+  /** 신고가 쌓여 숨긴 리뷰인지. 숨긴 리뷰는 작성자 본인의 내 리뷰·수정 응답에만 나오므로 장소 리뷰 목록에서는 항상 false */
+  hidden: boolean;
+}
+
+export interface ReviewPage {
+  items: Review[];
+  page: number;
+  size: number;
+  totalElements: number;
+}
+
+export interface MyReviews {
+  /** @maxItems 1 */
+  items: Review[];
+}
+
+export interface SubmissionCandidate {
+  id: number;
+  name: string;
+  category: string;
+  lat: number;
+  lng: number;
+  /** 제보 위치에서의 거리 (반올림한 미터) */
+  distanceMeters: number;
+}
+
+export type PlaceSubmissionRequestCategory = typeof PlaceSubmissionRequestCategory[keyof typeof PlaceSubmissionRequestCategory];
+
+
+export const PlaceSubmissionRequestCategory = {
+  CAFE: 'CAFE',
+  RESTAURANT: 'RESTAURANT',
+  PARK: 'PARK',
+  ACCOMMODATION: 'ACCOMMODATION',
+  TOURIST_SPOT: 'TOURIST_SPOT',
+  CULTURE: 'CULTURE',
+} as const;
+
+export interface PlaceSubmissionRequest {
+  /**
+     * 앞뒤 공백 제거
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  category: PlaceSubmissionRequestCategory;
+  /**
+     * @minimum -90
+     * @maximum 90
+     */
+  lat: number;
+  /**
+     * @minimum -180
+     * @maximum 180
+     */
+  lng: number;
+  review: ReviewRequest;
+}
+
+export interface PlaceSubmissionResult {
+  placeId: number;
+  /** 같은 장소가 있어 새로 만들지 않고 연결했는지 */
+  linkedToExisting: boolean;
+}
+
+export type ReportRequestTargetType = typeof ReportRequestTargetType[keyof typeof ReportRequestTargetType];
+
+
+export const ReportRequestTargetType = {
+  PLACE: 'PLACE',
+  REVIEW: 'REVIEW',
+} as const;
+
+/**
+ * PLACE: NOT_EXIST(없는 곳), PETS_NOT_ALLOWED(동반 불가), DUPLICATE(중복), OTHER / REVIEW: ABUSIVE(욕설·비방), ADVERTISEMENT(광고), UNRELATED(관계없는 내용), OTHER. 대상과 맞지 않으면 400
+ */
+export type ReportRequestReason = typeof ReportRequestReason[keyof typeof ReportRequestReason];
+
+
+export const ReportRequestReason = {
+  NOT_EXIST: 'NOT_EXIST',
+  PETS_NOT_ALLOWED: 'PETS_NOT_ALLOWED',
+  DUPLICATE: 'DUPLICATE',
+  ABUSIVE: 'ABUSIVE',
+  ADVERTISEMENT: 'ADVERTISEMENT',
+  UNRELATED: 'UNRELATED',
+  OTHER: 'OTHER',
+} as const;
+
+export interface ReportRequest {
+  targetType: ReportRequestTargetType;
+  /** @minimum 1 */
+  targetId: number;
+  /** PLACE: NOT_EXIST(없는 곳), PETS_NOT_ALLOWED(동반 불가), DUPLICATE(중복), OTHER / REVIEW: ABUSIVE(욕설·비방), ADVERTISEMENT(광고), UNRELATED(관계없는 내용), OTHER. 대상과 맞지 않으면 400 */
+  reason: ReportRequestReason;
+  /** 선택. 앞뒤 공백 제거·연속 공백을 하나로 줄인 뒤 200자 이하. 생략·공백뿐이면 메모 없음 */
+  memo?: string;
 }
 
 /**
@@ -145,6 +366,26 @@ export type BadGatewayResponse = ProblemDetail;
  */
 export type ServiceUnavailableResponse = ProblemDetail;
 
+/**
+ * 인증 실패 (토큰 없음·만료·무효·로그아웃됨, 소셜 로그인 코드 거부). 인증 저장소 장애로 토큰을 확인할 수 없을 때도 거부한다
+ */
+export type UnauthorizedResponse = ProblemDetail;
+
+/**
+ * 권한 없음 (정지된 회원, 남의 리뷰 수정·삭제 등)
+ */
+export type ForbiddenResponse = ProblemDetail;
+
+/**
+ * 이미 이 장소에 리뷰를 썼음
+ */
+export type ConflictResponse = ProblemDetail;
+
+/**
+ * 인증 처리 불가 (소셜 로그인 제공자 미설정·장애, 인증 저장소 장애)
+ */
+export type AuthUnavailableResponse = ProblemDetail;
+
 export type GetApiPlacesParams = {
   /**
    * @minimum -90
@@ -174,8 +415,59 @@ export type GetApiLocationsSearchParams = {
   q: string;
 };
 
+export type GetApiPlacesIdReviewsParams = {
+  /**
+   * 0부터 시작
+   * @minimum 0
+   */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  size?: number;
+};
+
+export type GetApiMembersMeReviewsParams = {
+  /** 장소 ID */
+  placeId: number;
+};
+
+export type GetApiPlaceSubmissionsNearbyParams = {
+  /**
+   * @minimum -90
+   * @maximum 90
+   */
+  lat: number;
+  /**
+   * @minimum -180
+   * @maximum 180
+   */
+  lng: number;
+};
+
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, value]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
 
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
@@ -570,6 +862,1952 @@ export function useGetApiLocationsSearch<TData = Awaited<ReturnType<typeof getAp
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetApiLocationsSearchQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type postApiAuthProviderLoginResponse200 = {
+  data: LoginResponse
+  status: 200
+}
+
+export type postApiAuthProviderLoginResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type postApiAuthProviderLoginResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type postApiAuthProviderLoginResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type postApiAuthProviderLoginResponse503 = {
+  data: AuthUnavailableResponse
+  status: 503
+}
+
+export type postApiAuthProviderLoginResponseSuccess = (postApiAuthProviderLoginResponse200) & {
+  headers: Headers;
+};
+export type postApiAuthProviderLoginResponseError = (postApiAuthProviderLoginResponse400 | postApiAuthProviderLoginResponse401 | postApiAuthProviderLoginResponse403 | postApiAuthProviderLoginResponse503) & {
+  headers: Headers;
+};
+
+export type postApiAuthProviderLoginResponse = (postApiAuthProviderLoginResponseSuccess | postApiAuthProviderLoginResponseError)
+
+export const getPostApiAuthProviderLoginUrl = (provider: 'kakao' | 'naver',) => {
+
+
+
+
+  return `/api/auth/${provider}/login`
+}
+
+/**
+ * 제공자 인가 코드로 로그인한다. 처음이면 회원으로 가입시킨다.
+ * 성공하면 액세스 토큰을 본문으로, 리프레시 토큰을 쿠키로 준다.
+ * 리프레시 쿠키는 `pawmap_refresh=...; HttpOnly; Path=/api/auth; Max-Age=1209600; SameSite=Lax` (운영은 `Secure` 추가).
+ * @summary 소셜 로그인 (인가 코드 교환)
+ */
+export const postApiAuthProviderLogin = async (provider: 'kakao' | 'naver',
+    loginRequest: LoginRequest, options?: Parameters<typeof customFetch>[1]): Promise<postApiAuthProviderLoginResponse> => {
+
+  return customFetch<postApiAuthProviderLoginResponse>(getPostApiAuthProviderLoginUrl(provider),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(loginRequest)
+  }
+);}
+
+
+
+
+
+export const getPostApiAuthProviderLoginQueryKey = (provider: 'kakao' | 'naver',
+    loginRequest?: LoginRequest,) => {
+    return [
+    'POST', `/api/auth/${provider}/login`, loginRequest
+    ] as const;
+    }
+
+
+export const getPostApiAuthProviderLoginQueryOptions = <TData = Awaited<ReturnType<typeof postApiAuthProviderLogin>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | AuthUnavailableResponse>(provider: 'kakao' | 'naver',
+    loginRequest: LoginRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiAuthProviderLogin>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPostApiAuthProviderLoginQueryKey(provider,loginRequest);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof postApiAuthProviderLogin>>> = ({ signal }) => postApiAuthProviderLogin(provider,loginRequest, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: provider !== null && provider !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof postApiAuthProviderLogin>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PostApiAuthProviderLoginQueryResult = NonNullable<Awaited<ReturnType<typeof postApiAuthProviderLogin>>>
+export type PostApiAuthProviderLoginQueryError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | AuthUnavailableResponse
+
+
+/**
+ * 제공자 인가 코드로 로그인한다. 처음이면 회원으로 가입시킨다.
+ * 성공하면 액세스 토큰을 본문으로, 리프레시 토큰을 쿠키로 준다.
+ * 리프레시 쿠키는 `pawmap_refresh=...; HttpOnly; Path=/api/auth; Max-Age=1209600; SameSite=Lax` (운영은 `Secure` 추가).
+ * @summary 소셜 로그인 (인가 코드 교환)
+ */
+export function usePostApiAuthProviderLogin<TData = Awaited<ReturnType<typeof postApiAuthProviderLogin>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | AuthUnavailableResponse>(
+ provider: 'kakao' | 'naver',
+    loginRequest: LoginRequest, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiAuthProviderLogin>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof postApiAuthProviderLogin>>,
+          TError,
+          Awaited<ReturnType<typeof postApiAuthProviderLogin>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 제공자 인가 코드로 로그인한다. 처음이면 회원으로 가입시킨다.
+ * 성공하면 액세스 토큰을 본문으로, 리프레시 토큰을 쿠키로 준다.
+ * 리프레시 쿠키는 `pawmap_refresh=...; HttpOnly; Path=/api/auth; Max-Age=1209600; SameSite=Lax` (운영은 `Secure` 추가).
+ * @summary 소셜 로그인 (인가 코드 교환)
+ */
+export function usePostApiAuthProviderLogin<TData = Awaited<ReturnType<typeof postApiAuthProviderLogin>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | AuthUnavailableResponse>(
+ provider: 'kakao' | 'naver',
+    loginRequest: LoginRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiAuthProviderLogin>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof postApiAuthProviderLogin>>,
+          TError,
+          Awaited<ReturnType<typeof postApiAuthProviderLogin>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 제공자 인가 코드로 로그인한다. 처음이면 회원으로 가입시킨다.
+ * 성공하면 액세스 토큰을 본문으로, 리프레시 토큰을 쿠키로 준다.
+ * 리프레시 쿠키는 `pawmap_refresh=...; HttpOnly; Path=/api/auth; Max-Age=1209600; SameSite=Lax` (운영은 `Secure` 추가).
+ * @summary 소셜 로그인 (인가 코드 교환)
+ */
+export function usePostApiAuthProviderLogin<TData = Awaited<ReturnType<typeof postApiAuthProviderLogin>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | AuthUnavailableResponse>(
+ provider: 'kakao' | 'naver',
+    loginRequest: LoginRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiAuthProviderLogin>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 제공자 인가 코드로 로그인한다. 처음이면 회원으로 가입시킨다.
+ * 성공하면 액세스 토큰을 본문으로, 리프레시 토큰을 쿠키로 준다.
+ * 리프레시 쿠키는 `pawmap_refresh=...; HttpOnly; Path=/api/auth; Max-Age=1209600; SameSite=Lax` (운영은 `Secure` 추가).
+ * @summary 소셜 로그인 (인가 코드 교환)
+ */
+export function usePostApiAuthProviderLogin<TData = Awaited<ReturnType<typeof postApiAuthProviderLogin>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | AuthUnavailableResponse>(
+ provider: 'kakao' | 'naver',
+    loginRequest: LoginRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiAuthProviderLogin>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPostApiAuthProviderLoginQueryOptions(provider,loginRequest,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type postApiAuthRefreshResponse200 = {
+  data: LoginResponse
+  status: 200
+}
+
+export type postApiAuthRefreshResponse401 = {
+  data: ProblemDetail
+  status: 401
+}
+
+export type postApiAuthRefreshResponse503 = {
+  data: AuthUnavailableResponse
+  status: 503
+}
+
+export type postApiAuthRefreshResponseSuccess = (postApiAuthRefreshResponse200) & {
+  headers: Headers;
+};
+export type postApiAuthRefreshResponseError = (postApiAuthRefreshResponse401 | postApiAuthRefreshResponse503) & {
+  headers: Headers;
+};
+
+export type postApiAuthRefreshResponse = (postApiAuthRefreshResponseSuccess | postApiAuthRefreshResponseError)
+
+export const getPostApiAuthRefreshUrl = () => {
+
+
+
+
+  return `/api/auth/refresh`
+}
+
+/**
+ * 리프레시 쿠키로 새 액세스 토큰과 새 리프레시 쿠키를 받는다 (쿠키는 매번 바뀐다).
+ * 이미 쓴 리프레시 토큰을 다시 보내면 그 회원의 리프레시 토큰이 모두 폐기된다.
+ * 쿠키가 없거나 무효면 401과 함께 쿠키를 지운다 (`Max-Age=0`).
+ * @summary 액세스 토큰 갱신
+ */
+export const postApiAuthRefresh = async ( options?: Parameters<typeof customFetch>[1]): Promise<postApiAuthRefreshResponse> => {
+
+  return customFetch<postApiAuthRefreshResponse>(getPostApiAuthRefreshUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPostApiAuthRefreshQueryKey = () => {
+    return [
+    'POST', `/api/auth/refresh`
+    ] as const;
+    }
+
+
+export const getPostApiAuthRefreshQueryOptions = <TData = Awaited<ReturnType<typeof postApiAuthRefresh>>, TError = ProblemDetail | AuthUnavailableResponse>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiAuthRefresh>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPostApiAuthRefreshQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof postApiAuthRefresh>>> = ({ signal }) => postApiAuthRefresh({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof postApiAuthRefresh>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PostApiAuthRefreshQueryResult = NonNullable<Awaited<ReturnType<typeof postApiAuthRefresh>>>
+export type PostApiAuthRefreshQueryError = ProblemDetail | AuthUnavailableResponse
+
+
+/**
+ * 리프레시 쿠키로 새 액세스 토큰과 새 리프레시 쿠키를 받는다 (쿠키는 매번 바뀐다).
+ * 이미 쓴 리프레시 토큰을 다시 보내면 그 회원의 리프레시 토큰이 모두 폐기된다.
+ * 쿠키가 없거나 무효면 401과 함께 쿠키를 지운다 (`Max-Age=0`).
+ * @summary 액세스 토큰 갱신
+ */
+export function usePostApiAuthRefresh<TData = Awaited<ReturnType<typeof postApiAuthRefresh>>, TError = ProblemDetail | AuthUnavailableResponse>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiAuthRefresh>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof postApiAuthRefresh>>,
+          TError,
+          Awaited<ReturnType<typeof postApiAuthRefresh>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 리프레시 쿠키로 새 액세스 토큰과 새 리프레시 쿠키를 받는다 (쿠키는 매번 바뀐다).
+ * 이미 쓴 리프레시 토큰을 다시 보내면 그 회원의 리프레시 토큰이 모두 폐기된다.
+ * 쿠키가 없거나 무효면 401과 함께 쿠키를 지운다 (`Max-Age=0`).
+ * @summary 액세스 토큰 갱신
+ */
+export function usePostApiAuthRefresh<TData = Awaited<ReturnType<typeof postApiAuthRefresh>>, TError = ProblemDetail | AuthUnavailableResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiAuthRefresh>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof postApiAuthRefresh>>,
+          TError,
+          Awaited<ReturnType<typeof postApiAuthRefresh>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 리프레시 쿠키로 새 액세스 토큰과 새 리프레시 쿠키를 받는다 (쿠키는 매번 바뀐다).
+ * 이미 쓴 리프레시 토큰을 다시 보내면 그 회원의 리프레시 토큰이 모두 폐기된다.
+ * 쿠키가 없거나 무효면 401과 함께 쿠키를 지운다 (`Max-Age=0`).
+ * @summary 액세스 토큰 갱신
+ */
+export function usePostApiAuthRefresh<TData = Awaited<ReturnType<typeof postApiAuthRefresh>>, TError = ProblemDetail | AuthUnavailableResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiAuthRefresh>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 리프레시 쿠키로 새 액세스 토큰과 새 리프레시 쿠키를 받는다 (쿠키는 매번 바뀐다).
+ * 이미 쓴 리프레시 토큰을 다시 보내면 그 회원의 리프레시 토큰이 모두 폐기된다.
+ * 쿠키가 없거나 무효면 401과 함께 쿠키를 지운다 (`Max-Age=0`).
+ * @summary 액세스 토큰 갱신
+ */
+export function usePostApiAuthRefresh<TData = Awaited<ReturnType<typeof postApiAuthRefresh>>, TError = ProblemDetail | AuthUnavailableResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiAuthRefresh>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPostApiAuthRefreshQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type postApiAuthLogoutResponse204 = {
+  data: void
+  status: 204
+}
+
+export type postApiAuthLogoutResponse503 = {
+  data: AuthUnavailableResponse
+  status: 503
+}
+
+export type postApiAuthLogoutResponseSuccess = (postApiAuthLogoutResponse204) & {
+  headers: Headers;
+};
+export type postApiAuthLogoutResponseError = (postApiAuthLogoutResponse503) & {
+  headers: Headers;
+};
+
+export type postApiAuthLogoutResponse = (postApiAuthLogoutResponseSuccess | postApiAuthLogoutResponseError)
+
+export const getPostApiAuthLogoutUrl = () => {
+
+
+
+
+  return `/api/auth/logout`
+}
+
+/**
+ * Bearer 액세스 토큰이 있으면 남은 유효 시간 동안 무효로 두고, 리프레시 쿠키가 있으면 폐기한다.
+ * 토큰이 없거나 이미 무효여도 204이며 항상 리프레시 쿠키를 지운다 (`Max-Age=0`).
+ * @summary 로그아웃
+ */
+export const postApiAuthLogout = async ( options?: Parameters<typeof customFetch>[1]): Promise<postApiAuthLogoutResponse> => {
+
+  return customFetch<postApiAuthLogoutResponse>(getPostApiAuthLogoutUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPostApiAuthLogoutQueryKey = () => {
+    return [
+    'POST', `/api/auth/logout`
+    ] as const;
+    }
+
+
+export const getPostApiAuthLogoutQueryOptions = <TData = Awaited<ReturnType<typeof postApiAuthLogout>>, TError = AuthUnavailableResponse>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiAuthLogout>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPostApiAuthLogoutQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof postApiAuthLogout>>> = ({ signal }) => postApiAuthLogout({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof postApiAuthLogout>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PostApiAuthLogoutQueryResult = NonNullable<Awaited<ReturnType<typeof postApiAuthLogout>>>
+export type PostApiAuthLogoutQueryError = AuthUnavailableResponse
+
+
+/**
+ * Bearer 액세스 토큰이 있으면 남은 유효 시간 동안 무효로 두고, 리프레시 쿠키가 있으면 폐기한다.
+ * 토큰이 없거나 이미 무효여도 204이며 항상 리프레시 쿠키를 지운다 (`Max-Age=0`).
+ * @summary 로그아웃
+ */
+export function usePostApiAuthLogout<TData = Awaited<ReturnType<typeof postApiAuthLogout>>, TError = AuthUnavailableResponse>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiAuthLogout>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof postApiAuthLogout>>,
+          TError,
+          Awaited<ReturnType<typeof postApiAuthLogout>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Bearer 액세스 토큰이 있으면 남은 유효 시간 동안 무효로 두고, 리프레시 쿠키가 있으면 폐기한다.
+ * 토큰이 없거나 이미 무효여도 204이며 항상 리프레시 쿠키를 지운다 (`Max-Age=0`).
+ * @summary 로그아웃
+ */
+export function usePostApiAuthLogout<TData = Awaited<ReturnType<typeof postApiAuthLogout>>, TError = AuthUnavailableResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiAuthLogout>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof postApiAuthLogout>>,
+          TError,
+          Awaited<ReturnType<typeof postApiAuthLogout>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Bearer 액세스 토큰이 있으면 남은 유효 시간 동안 무효로 두고, 리프레시 쿠키가 있으면 폐기한다.
+ * 토큰이 없거나 이미 무효여도 204이며 항상 리프레시 쿠키를 지운다 (`Max-Age=0`).
+ * @summary 로그아웃
+ */
+export function usePostApiAuthLogout<TData = Awaited<ReturnType<typeof postApiAuthLogout>>, TError = AuthUnavailableResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiAuthLogout>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Bearer 액세스 토큰이 있으면 남은 유효 시간 동안 무효로 두고, 리프레시 쿠키가 있으면 폐기한다.
+ * 토큰이 없거나 이미 무효여도 204이며 항상 리프레시 쿠키를 지운다 (`Max-Age=0`).
+ * @summary 로그아웃
+ */
+export function usePostApiAuthLogout<TData = Awaited<ReturnType<typeof postApiAuthLogout>>, TError = AuthUnavailableResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiAuthLogout>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPostApiAuthLogoutQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getApiMembersMeResponse200 = {
+  data: MemberSummary
+  status: 200
+}
+
+export type getApiMembersMeResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type getApiMembersMeResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getApiMembersMeResponseSuccess = (getApiMembersMeResponse200) & {
+  headers: Headers;
+};
+export type getApiMembersMeResponseError = (getApiMembersMeResponse401 | getApiMembersMeResponse404) & {
+  headers: Headers;
+};
+
+export type getApiMembersMeResponse = (getApiMembersMeResponseSuccess | getApiMembersMeResponseError)
+
+export const getGetApiMembersMeUrl = () => {
+
+
+
+
+  return `/api/members/me`
+}
+
+/**
+ * @summary 내 회원 정보
+ */
+export const getApiMembersMe = async ( options?: Parameters<typeof customFetch>[1]): Promise<getApiMembersMeResponse> => {
+
+  return customFetch<getApiMembersMeResponse>(getGetApiMembersMeUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetApiMembersMeQueryKey = () => {
+    return [
+    `/api/members/me`
+    ] as const;
+    }
+
+
+export const getGetApiMembersMeQueryOptions = <TData = Awaited<ReturnType<typeof getApiMembersMe>>, TError = UnauthorizedResponse | NotFoundResponse>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiMembersMe>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiMembersMeQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiMembersMe>>> = ({ signal }) => getApiMembersMe({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiMembersMe>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetApiMembersMeQueryResult = NonNullable<Awaited<ReturnType<typeof getApiMembersMe>>>
+export type GetApiMembersMeQueryError = UnauthorizedResponse | NotFoundResponse
+
+
+/** @summary 내 회원 정보 */
+export function useGetApiMembersMe<TData = Awaited<ReturnType<typeof getApiMembersMe>>, TError = UnauthorizedResponse | NotFoundResponse>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiMembersMe>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiMembersMe>>,
+          TError,
+          Awaited<ReturnType<typeof getApiMembersMe>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary 내 회원 정보 */
+export function useGetApiMembersMe<TData = Awaited<ReturnType<typeof getApiMembersMe>>, TError = UnauthorizedResponse | NotFoundResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiMembersMe>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiMembersMe>>,
+          TError,
+          Awaited<ReturnType<typeof getApiMembersMe>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary 내 회원 정보 */
+export function useGetApiMembersMe<TData = Awaited<ReturnType<typeof getApiMembersMe>>, TError = UnauthorizedResponse | NotFoundResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiMembersMe>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary 내 회원 정보 */
+export function useGetApiMembersMe<TData = Awaited<ReturnType<typeof getApiMembersMe>>, TError = UnauthorizedResponse | NotFoundResponse>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiMembersMe>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetApiMembersMeQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getApiPlacesIdReviewsResponse200 = {
+  data: ReviewPage
+  status: 200
+}
+
+export type getApiPlacesIdReviewsResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getApiPlacesIdReviewsResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getApiPlacesIdReviewsResponseSuccess = (getApiPlacesIdReviewsResponse200) & {
+  headers: Headers;
+};
+export type getApiPlacesIdReviewsResponseError = (getApiPlacesIdReviewsResponse400 | getApiPlacesIdReviewsResponse404) & {
+  headers: Headers;
+};
+
+export type getApiPlacesIdReviewsResponse = (getApiPlacesIdReviewsResponseSuccess | getApiPlacesIdReviewsResponseError)
+
+export const getGetApiPlacesIdReviewsUrl = (id: number,
+    params?: GetApiPlacesIdReviewsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/places/${id}/reviews?${stringifiedParams}` : `/api/places/${id}/reviews`
+}
+
+/**
+ * 최신순. 장소가 없거나 은퇴했으면 404.
+ * @summary 장소 리뷰 목록 (공개)
+ */
+export const getApiPlacesIdReviews = async (id: number,
+    params?: GetApiPlacesIdReviewsParams, options?: Parameters<typeof customFetch>[1]): Promise<getApiPlacesIdReviewsResponse> => {
+
+  return customFetch<getApiPlacesIdReviewsResponse>(getGetApiPlacesIdReviewsUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetApiPlacesIdReviewsQueryKey = (id: number,
+    params?: GetApiPlacesIdReviewsParams,) => {
+    return [
+    `/api/places/${id}/reviews`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetApiPlacesIdReviewsQueryOptions = <TData = Awaited<ReturnType<typeof getApiPlacesIdReviews>>, TError = BadRequestResponse | NotFoundResponse>(id: number,
+    params?: GetApiPlacesIdReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlacesIdReviews>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiPlacesIdReviewsQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiPlacesIdReviews>>> = ({ signal }) => getApiPlacesIdReviews(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiPlacesIdReviews>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetApiPlacesIdReviewsQueryResult = NonNullable<Awaited<ReturnType<typeof getApiPlacesIdReviews>>>
+export type GetApiPlacesIdReviewsQueryError = BadRequestResponse | NotFoundResponse
+
+
+/**
+ * 최신순. 장소가 없거나 은퇴했으면 404.
+ * @summary 장소 리뷰 목록 (공개)
+ */
+export function useGetApiPlacesIdReviews<TData = Awaited<ReturnType<typeof getApiPlacesIdReviews>>, TError = BadRequestResponse | NotFoundResponse>(
+ id: number,
+    params: undefined |  GetApiPlacesIdReviewsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlacesIdReviews>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiPlacesIdReviews>>,
+          TError,
+          Awaited<ReturnType<typeof getApiPlacesIdReviews>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 최신순. 장소가 없거나 은퇴했으면 404.
+ * @summary 장소 리뷰 목록 (공개)
+ */
+export function useGetApiPlacesIdReviews<TData = Awaited<ReturnType<typeof getApiPlacesIdReviews>>, TError = BadRequestResponse | NotFoundResponse>(
+ id: number,
+    params?: GetApiPlacesIdReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlacesIdReviews>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiPlacesIdReviews>>,
+          TError,
+          Awaited<ReturnType<typeof getApiPlacesIdReviews>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 최신순. 장소가 없거나 은퇴했으면 404.
+ * @summary 장소 리뷰 목록 (공개)
+ */
+export function useGetApiPlacesIdReviews<TData = Awaited<ReturnType<typeof getApiPlacesIdReviews>>, TError = BadRequestResponse | NotFoundResponse>(
+ id: number,
+    params?: GetApiPlacesIdReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlacesIdReviews>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 최신순. 장소가 없거나 은퇴했으면 404.
+ * @summary 장소 리뷰 목록 (공개)
+ */
+export function useGetApiPlacesIdReviews<TData = Awaited<ReturnType<typeof getApiPlacesIdReviews>>, TError = BadRequestResponse | NotFoundResponse>(
+ id: number,
+    params?: GetApiPlacesIdReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlacesIdReviews>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetApiPlacesIdReviewsQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type postApiPlacesIdReviewsResponse201 = {
+  data: Review
+  status: 201
+}
+
+export type postApiPlacesIdReviewsResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type postApiPlacesIdReviewsResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type postApiPlacesIdReviewsResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type postApiPlacesIdReviewsResponse409 = {
+  data: ConflictResponse
+  status: 409
+}
+
+export type postApiPlacesIdReviewsResponseSuccess = (postApiPlacesIdReviewsResponse201) & {
+  headers: Headers;
+};
+export type postApiPlacesIdReviewsResponseError = (postApiPlacesIdReviewsResponse400 | postApiPlacesIdReviewsResponse401 | postApiPlacesIdReviewsResponse404 | postApiPlacesIdReviewsResponse409) & {
+  headers: Headers;
+};
+
+export type postApiPlacesIdReviewsResponse = (postApiPlacesIdReviewsResponseSuccess | postApiPlacesIdReviewsResponseError)
+
+export const getPostApiPlacesIdReviewsUrl = (id: number,) => {
+
+
+
+
+  return `/api/places/${id}/reviews`
+}
+
+/**
+ * 회원 한 명은 장소 하나에 리뷰를 하나만 쓴다. 이미 썼으면 409 (동시에 보내도 하나만 저장된다).
+ * 장소가 없거나 은퇴했으면 404.
+ * @summary 장소 리뷰 쓰기
+ */
+export const postApiPlacesIdReviews = async (id: number,
+    reviewRequest: ReviewRequest, options?: Parameters<typeof customFetch>[1]): Promise<postApiPlacesIdReviewsResponse> => {
+
+  return customFetch<postApiPlacesIdReviewsResponse>(getPostApiPlacesIdReviewsUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(reviewRequest)
+  }
+);}
+
+
+
+
+
+export const getPostApiPlacesIdReviewsQueryKey = (id: number,
+    reviewRequest?: ReviewRequest,) => {
+    return [
+    'POST', `/api/places/${id}/reviews`, reviewRequest
+    ] as const;
+    }
+
+
+export const getPostApiPlacesIdReviewsQueryOptions = <TData = Awaited<ReturnType<typeof postApiPlacesIdReviews>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | ConflictResponse>(id: number,
+    reviewRequest: ReviewRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiPlacesIdReviews>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPostApiPlacesIdReviewsQueryKey(id,reviewRequest);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof postApiPlacesIdReviews>>> = ({ signal }) => postApiPlacesIdReviews(id,reviewRequest, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof postApiPlacesIdReviews>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PostApiPlacesIdReviewsQueryResult = NonNullable<Awaited<ReturnType<typeof postApiPlacesIdReviews>>>
+export type PostApiPlacesIdReviewsQueryError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | ConflictResponse
+
+
+/**
+ * 회원 한 명은 장소 하나에 리뷰를 하나만 쓴다. 이미 썼으면 409 (동시에 보내도 하나만 저장된다).
+ * 장소가 없거나 은퇴했으면 404.
+ * @summary 장소 리뷰 쓰기
+ */
+export function usePostApiPlacesIdReviews<TData = Awaited<ReturnType<typeof postApiPlacesIdReviews>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | ConflictResponse>(
+ id: number,
+    reviewRequest: ReviewRequest, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiPlacesIdReviews>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof postApiPlacesIdReviews>>,
+          TError,
+          Awaited<ReturnType<typeof postApiPlacesIdReviews>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 회원 한 명은 장소 하나에 리뷰를 하나만 쓴다. 이미 썼으면 409 (동시에 보내도 하나만 저장된다).
+ * 장소가 없거나 은퇴했으면 404.
+ * @summary 장소 리뷰 쓰기
+ */
+export function usePostApiPlacesIdReviews<TData = Awaited<ReturnType<typeof postApiPlacesIdReviews>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | ConflictResponse>(
+ id: number,
+    reviewRequest: ReviewRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiPlacesIdReviews>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof postApiPlacesIdReviews>>,
+          TError,
+          Awaited<ReturnType<typeof postApiPlacesIdReviews>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 회원 한 명은 장소 하나에 리뷰를 하나만 쓴다. 이미 썼으면 409 (동시에 보내도 하나만 저장된다).
+ * 장소가 없거나 은퇴했으면 404.
+ * @summary 장소 리뷰 쓰기
+ */
+export function usePostApiPlacesIdReviews<TData = Awaited<ReturnType<typeof postApiPlacesIdReviews>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | ConflictResponse>(
+ id: number,
+    reviewRequest: ReviewRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiPlacesIdReviews>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 회원 한 명은 장소 하나에 리뷰를 하나만 쓴다. 이미 썼으면 409 (동시에 보내도 하나만 저장된다).
+ * 장소가 없거나 은퇴했으면 404.
+ * @summary 장소 리뷰 쓰기
+ */
+export function usePostApiPlacesIdReviews<TData = Awaited<ReturnType<typeof postApiPlacesIdReviews>>, TError = BadRequestResponse | UnauthorizedResponse | NotFoundResponse | ConflictResponse>(
+ id: number,
+    reviewRequest: ReviewRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiPlacesIdReviews>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPostApiPlacesIdReviewsQueryOptions(id,reviewRequest,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getApiPlacesIdReviewSummaryResponse200 = {
+  data: ReviewSummary
+  status: 200
+}
+
+export type getApiPlacesIdReviewSummaryResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getApiPlacesIdReviewSummaryResponseSuccess = (getApiPlacesIdReviewSummaryResponse200) & {
+  headers: Headers;
+};
+export type getApiPlacesIdReviewSummaryResponseError = (getApiPlacesIdReviewSummaryResponse404) & {
+  headers: Headers;
+};
+
+export type getApiPlacesIdReviewSummaryResponse = (getApiPlacesIdReviewSummaryResponseSuccess | getApiPlacesIdReviewSummaryResponseError)
+
+export const getGetApiPlacesIdReviewSummaryUrl = (id: number,) => {
+
+
+
+
+  return `/api/places/${id}/review-summary`
+}
+
+/**
+ * 체크 항목별 개수. 리뷰가 없으면 모두 0. 장소가 없거나 은퇴했으면 404.
+ * @summary 장소 리뷰 요약 (공개)
+ */
+export const getApiPlacesIdReviewSummary = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<getApiPlacesIdReviewSummaryResponse> => {
+
+  return customFetch<getApiPlacesIdReviewSummaryResponse>(getGetApiPlacesIdReviewSummaryUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetApiPlacesIdReviewSummaryQueryKey = (id: number,) => {
+    return [
+    `/api/places/${id}/review-summary`
+    ] as const;
+    }
+
+
+export const getGetApiPlacesIdReviewSummaryQueryOptions = <TData = Awaited<ReturnType<typeof getApiPlacesIdReviewSummary>>, TError = NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlacesIdReviewSummary>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiPlacesIdReviewSummaryQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiPlacesIdReviewSummary>>> = ({ signal }) => getApiPlacesIdReviewSummary(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiPlacesIdReviewSummary>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetApiPlacesIdReviewSummaryQueryResult = NonNullable<Awaited<ReturnType<typeof getApiPlacesIdReviewSummary>>>
+export type GetApiPlacesIdReviewSummaryQueryError = NotFoundResponse
+
+
+/**
+ * 체크 항목별 개수. 리뷰가 없으면 모두 0. 장소가 없거나 은퇴했으면 404.
+ * @summary 장소 리뷰 요약 (공개)
+ */
+export function useGetApiPlacesIdReviewSummary<TData = Awaited<ReturnType<typeof getApiPlacesIdReviewSummary>>, TError = NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlacesIdReviewSummary>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiPlacesIdReviewSummary>>,
+          TError,
+          Awaited<ReturnType<typeof getApiPlacesIdReviewSummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 체크 항목별 개수. 리뷰가 없으면 모두 0. 장소가 없거나 은퇴했으면 404.
+ * @summary 장소 리뷰 요약 (공개)
+ */
+export function useGetApiPlacesIdReviewSummary<TData = Awaited<ReturnType<typeof getApiPlacesIdReviewSummary>>, TError = NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlacesIdReviewSummary>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiPlacesIdReviewSummary>>,
+          TError,
+          Awaited<ReturnType<typeof getApiPlacesIdReviewSummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 체크 항목별 개수. 리뷰가 없으면 모두 0. 장소가 없거나 은퇴했으면 404.
+ * @summary 장소 리뷰 요약 (공개)
+ */
+export function useGetApiPlacesIdReviewSummary<TData = Awaited<ReturnType<typeof getApiPlacesIdReviewSummary>>, TError = NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlacesIdReviewSummary>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 체크 항목별 개수. 리뷰가 없으면 모두 0. 장소가 없거나 은퇴했으면 404.
+ * @summary 장소 리뷰 요약 (공개)
+ */
+export function useGetApiPlacesIdReviewSummary<TData = Awaited<ReturnType<typeof getApiPlacesIdReviewSummary>>, TError = NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlacesIdReviewSummary>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetApiPlacesIdReviewSummaryQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type putApiReviewsIdResponse200 = {
+  data: Review
+  status: 200
+}
+
+export type putApiReviewsIdResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type putApiReviewsIdResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type putApiReviewsIdResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type putApiReviewsIdResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type putApiReviewsIdResponseSuccess = (putApiReviewsIdResponse200) & {
+  headers: Headers;
+};
+export type putApiReviewsIdResponseError = (putApiReviewsIdResponse400 | putApiReviewsIdResponse401 | putApiReviewsIdResponse403 | putApiReviewsIdResponse404) & {
+  headers: Headers;
+};
+
+export type putApiReviewsIdResponse = (putApiReviewsIdResponseSuccess | putApiReviewsIdResponseError)
+
+export const getPutApiReviewsIdUrl = (id: number,) => {
+
+
+
+
+  return `/api/reviews/${id}`
+}
+
+/**
+ * 체크 항목과 한줄평을 통째로 바꾼다 (`comment`를 빼거나 공백뿐이면 한줄평을 지운다).
+ * 남의 리뷰면 403. 리뷰가 없거나 장소가 은퇴했으면 404.
+ * @summary 내 리뷰 수정
+ */
+export const putApiReviewsId = async (id: number,
+    reviewRequest: ReviewRequest, options?: Parameters<typeof customFetch>[1]): Promise<putApiReviewsIdResponse> => {
+
+  return customFetch<putApiReviewsIdResponse>(getPutApiReviewsIdUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(reviewRequest)
+  }
+);}
+
+
+
+
+
+export const getPutApiReviewsIdQueryKey = (id: number,
+    reviewRequest?: ReviewRequest,) => {
+    return [
+    'PUT', `/api/reviews/${id}`, reviewRequest
+    ] as const;
+    }
+
+
+export const getPutApiReviewsIdQueryOptions = <TData = Awaited<ReturnType<typeof putApiReviewsId>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>(id: number,
+    reviewRequest: ReviewRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof putApiReviewsId>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPutApiReviewsIdQueryKey(id,reviewRequest);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof putApiReviewsId>>> = ({ signal }) => putApiReviewsId(id,reviewRequest, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof putApiReviewsId>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PutApiReviewsIdQueryResult = NonNullable<Awaited<ReturnType<typeof putApiReviewsId>>>
+export type PutApiReviewsIdQueryError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/**
+ * 체크 항목과 한줄평을 통째로 바꾼다 (`comment`를 빼거나 공백뿐이면 한줄평을 지운다).
+ * 남의 리뷰면 403. 리뷰가 없거나 장소가 은퇴했으면 404.
+ * @summary 내 리뷰 수정
+ */
+export function usePutApiReviewsId<TData = Awaited<ReturnType<typeof putApiReviewsId>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    reviewRequest: ReviewRequest, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof putApiReviewsId>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof putApiReviewsId>>,
+          TError,
+          Awaited<ReturnType<typeof putApiReviewsId>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 체크 항목과 한줄평을 통째로 바꾼다 (`comment`를 빼거나 공백뿐이면 한줄평을 지운다).
+ * 남의 리뷰면 403. 리뷰가 없거나 장소가 은퇴했으면 404.
+ * @summary 내 리뷰 수정
+ */
+export function usePutApiReviewsId<TData = Awaited<ReturnType<typeof putApiReviewsId>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    reviewRequest: ReviewRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof putApiReviewsId>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof putApiReviewsId>>,
+          TError,
+          Awaited<ReturnType<typeof putApiReviewsId>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 체크 항목과 한줄평을 통째로 바꾼다 (`comment`를 빼거나 공백뿐이면 한줄평을 지운다).
+ * 남의 리뷰면 403. 리뷰가 없거나 장소가 은퇴했으면 404.
+ * @summary 내 리뷰 수정
+ */
+export function usePutApiReviewsId<TData = Awaited<ReturnType<typeof putApiReviewsId>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    reviewRequest: ReviewRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof putApiReviewsId>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 체크 항목과 한줄평을 통째로 바꾼다 (`comment`를 빼거나 공백뿐이면 한줄평을 지운다).
+ * 남의 리뷰면 403. 리뷰가 없거나 장소가 은퇴했으면 404.
+ * @summary 내 리뷰 수정
+ */
+export function usePutApiReviewsId<TData = Awaited<ReturnType<typeof putApiReviewsId>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number,
+    reviewRequest: ReviewRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof putApiReviewsId>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPutApiReviewsIdQueryOptions(id,reviewRequest,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type deleteApiReviewsIdResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteApiReviewsIdResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type deleteApiReviewsIdResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type deleteApiReviewsIdResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type deleteApiReviewsIdResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type deleteApiReviewsIdResponseSuccess = (deleteApiReviewsIdResponse204) & {
+  headers: Headers;
+};
+export type deleteApiReviewsIdResponseError = (deleteApiReviewsIdResponse400 | deleteApiReviewsIdResponse401 | deleteApiReviewsIdResponse403 | deleteApiReviewsIdResponse404) & {
+  headers: Headers;
+};
+
+export type deleteApiReviewsIdResponse = (deleteApiReviewsIdResponseSuccess | deleteApiReviewsIdResponseError)
+
+export const getDeleteApiReviewsIdUrl = (id: number,) => {
+
+
+
+
+  return `/api/reviews/${id}`
+}
+
+/**
+ * 실제로 지운다 (지운 뒤 같은 장소에 다시 쓸 수 있다). 장소가 은퇴했어도 지울 수 있다.
+ * 남의 리뷰면 403, 리뷰가 없으면 404.
+ * @summary 내 리뷰 삭제
+ */
+export const deleteApiReviewsId = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<deleteApiReviewsIdResponse> => {
+
+  return customFetch<deleteApiReviewsIdResponse>(getDeleteApiReviewsIdUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteApiReviewsIdQueryKey = (id: number,) => {
+    return [
+    'DELETE', `/api/reviews/${id}`
+    ] as const;
+    }
+
+
+export const getDeleteApiReviewsIdQueryOptions = <TData = Awaited<ReturnType<typeof deleteApiReviewsId>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>(id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof deleteApiReviewsId>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDeleteApiReviewsIdQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof deleteApiReviewsId>>> = ({ signal }) => deleteApiReviewsId(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof deleteApiReviewsId>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type DeleteApiReviewsIdQueryResult = NonNullable<Awaited<ReturnType<typeof deleteApiReviewsId>>>
+export type DeleteApiReviewsIdQueryError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse
+
+
+/**
+ * 실제로 지운다 (지운 뒤 같은 장소에 다시 쓸 수 있다). 장소가 은퇴했어도 지울 수 있다.
+ * 남의 리뷰면 403, 리뷰가 없으면 404.
+ * @summary 내 리뷰 삭제
+ */
+export function useDeleteApiReviewsId<TData = Awaited<ReturnType<typeof deleteApiReviewsId>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof deleteApiReviewsId>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deleteApiReviewsId>>,
+          TError,
+          Awaited<ReturnType<typeof deleteApiReviewsId>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 실제로 지운다 (지운 뒤 같은 장소에 다시 쓸 수 있다). 장소가 은퇴했어도 지울 수 있다.
+ * 남의 리뷰면 403, 리뷰가 없으면 404.
+ * @summary 내 리뷰 삭제
+ */
+export function useDeleteApiReviewsId<TData = Awaited<ReturnType<typeof deleteApiReviewsId>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof deleteApiReviewsId>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deleteApiReviewsId>>,
+          TError,
+          Awaited<ReturnType<typeof deleteApiReviewsId>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 실제로 지운다 (지운 뒤 같은 장소에 다시 쓸 수 있다). 장소가 은퇴했어도 지울 수 있다.
+ * 남의 리뷰면 403, 리뷰가 없으면 404.
+ * @summary 내 리뷰 삭제
+ */
+export function useDeleteApiReviewsId<TData = Awaited<ReturnType<typeof deleteApiReviewsId>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof deleteApiReviewsId>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 실제로 지운다 (지운 뒤 같은 장소에 다시 쓸 수 있다). 장소가 은퇴했어도 지울 수 있다.
+ * 남의 리뷰면 403, 리뷰가 없으면 404.
+ * @summary 내 리뷰 삭제
+ */
+export function useDeleteApiReviewsId<TData = Awaited<ReturnType<typeof deleteApiReviewsId>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse>(
+ id: number, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof deleteApiReviewsId>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getDeleteApiReviewsIdQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getApiMembersMeReviewsResponse200 = {
+  data: MyReviews
+  status: 200
+}
+
+export type getApiMembersMeReviewsResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getApiMembersMeReviewsResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type getApiMembersMeReviewsResponseSuccess = (getApiMembersMeReviewsResponse200) & {
+  headers: Headers;
+};
+export type getApiMembersMeReviewsResponseError = (getApiMembersMeReviewsResponse400 | getApiMembersMeReviewsResponse401) & {
+  headers: Headers;
+};
+
+export type getApiMembersMeReviewsResponse = (getApiMembersMeReviewsResponseSuccess | getApiMembersMeReviewsResponseError)
+
+export const getGetApiMembersMeReviewsUrl = (params: GetApiMembersMeReviewsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/members/me/reviews?${stringifiedParams}` : `/api/members/me/reviews`
+}
+
+/**
+ * 한 장소에 대한 내 리뷰 (0개 또는 1개). 공개 경로(`GET /api/places/**`)는 Bearer 토큰을 무시하므로 "내가 쓴 리뷰인지"는 여기서 확인한다.
+ * 장소가 없거나 은퇴했으면 빈 목록.
+ * @summary 내 리뷰 목록
+ */
+export const getApiMembersMeReviews = async (params: GetApiMembersMeReviewsParams, options?: Parameters<typeof customFetch>[1]): Promise<getApiMembersMeReviewsResponse> => {
+
+  return customFetch<getApiMembersMeReviewsResponse>(getGetApiMembersMeReviewsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetApiMembersMeReviewsQueryKey = (params?: GetApiMembersMeReviewsParams,) => {
+    return [
+    `/api/members/me/reviews`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetApiMembersMeReviewsQueryOptions = <TData = Awaited<ReturnType<typeof getApiMembersMeReviews>>, TError = BadRequestResponse | UnauthorizedResponse>(params: GetApiMembersMeReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiMembersMeReviews>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiMembersMeReviewsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiMembersMeReviews>>> = ({ signal }) => getApiMembersMeReviews(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiMembersMeReviews>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetApiMembersMeReviewsQueryResult = NonNullable<Awaited<ReturnType<typeof getApiMembersMeReviews>>>
+export type GetApiMembersMeReviewsQueryError = BadRequestResponse | UnauthorizedResponse
+
+
+/**
+ * 한 장소에 대한 내 리뷰 (0개 또는 1개). 공개 경로(`GET /api/places/**`)는 Bearer 토큰을 무시하므로 "내가 쓴 리뷰인지"는 여기서 확인한다.
+ * 장소가 없거나 은퇴했으면 빈 목록.
+ * @summary 내 리뷰 목록
+ */
+export function useGetApiMembersMeReviews<TData = Awaited<ReturnType<typeof getApiMembersMeReviews>>, TError = BadRequestResponse | UnauthorizedResponse>(
+ params: GetApiMembersMeReviewsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiMembersMeReviews>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiMembersMeReviews>>,
+          TError,
+          Awaited<ReturnType<typeof getApiMembersMeReviews>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 한 장소에 대한 내 리뷰 (0개 또는 1개). 공개 경로(`GET /api/places/**`)는 Bearer 토큰을 무시하므로 "내가 쓴 리뷰인지"는 여기서 확인한다.
+ * 장소가 없거나 은퇴했으면 빈 목록.
+ * @summary 내 리뷰 목록
+ */
+export function useGetApiMembersMeReviews<TData = Awaited<ReturnType<typeof getApiMembersMeReviews>>, TError = BadRequestResponse | UnauthorizedResponse>(
+ params: GetApiMembersMeReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiMembersMeReviews>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiMembersMeReviews>>,
+          TError,
+          Awaited<ReturnType<typeof getApiMembersMeReviews>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 한 장소에 대한 내 리뷰 (0개 또는 1개). 공개 경로(`GET /api/places/**`)는 Bearer 토큰을 무시하므로 "내가 쓴 리뷰인지"는 여기서 확인한다.
+ * 장소가 없거나 은퇴했으면 빈 목록.
+ * @summary 내 리뷰 목록
+ */
+export function useGetApiMembersMeReviews<TData = Awaited<ReturnType<typeof getApiMembersMeReviews>>, TError = BadRequestResponse | UnauthorizedResponse>(
+ params: GetApiMembersMeReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiMembersMeReviews>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 한 장소에 대한 내 리뷰 (0개 또는 1개). 공개 경로(`GET /api/places/**`)는 Bearer 토큰을 무시하므로 "내가 쓴 리뷰인지"는 여기서 확인한다.
+ * 장소가 없거나 은퇴했으면 빈 목록.
+ * @summary 내 리뷰 목록
+ */
+export function useGetApiMembersMeReviews<TData = Awaited<ReturnType<typeof getApiMembersMeReviews>>, TError = BadRequestResponse | UnauthorizedResponse>(
+ params: GetApiMembersMeReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiMembersMeReviews>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetApiMembersMeReviewsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type getApiPlaceSubmissionsNearbyResponse200 = {
+  data: SubmissionCandidate[]
+  status: 200
+}
+
+export type getApiPlaceSubmissionsNearbyResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type getApiPlaceSubmissionsNearbyResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type getApiPlaceSubmissionsNearbyResponseSuccess = (getApiPlaceSubmissionsNearbyResponse200) & {
+  headers: Headers;
+};
+export type getApiPlaceSubmissionsNearbyResponseError = (getApiPlaceSubmissionsNearbyResponse400 | getApiPlaceSubmissionsNearbyResponse401) & {
+  headers: Headers;
+};
+
+export type getApiPlaceSubmissionsNearbyResponse = (getApiPlaceSubmissionsNearbyResponseSuccess | getApiPlaceSubmissionsNearbyResponseError)
+
+export const getGetApiPlaceSubmissionsNearbyUrl = (params: GetApiPlaceSubmissionsNearbyParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/place-submissions/nearby?${stringifiedParams}` : `/api/place-submissions/nearby`
+}
+
+/**
+ * 제보하기 전에 이미 있는 장소인지 보여준다. 반경 100m 안의 보이는 장소, 가까운 순 최대 10개.
+ * @summary 제보 위치 근처의 장소
+ */
+export const getApiPlaceSubmissionsNearby = async (params: GetApiPlaceSubmissionsNearbyParams, options?: Parameters<typeof customFetch>[1]): Promise<getApiPlaceSubmissionsNearbyResponse> => {
+
+  return customFetch<getApiPlaceSubmissionsNearbyResponse>(getGetApiPlaceSubmissionsNearbyUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetApiPlaceSubmissionsNearbyQueryKey = (params?: GetApiPlaceSubmissionsNearbyParams,) => {
+    return [
+    `/api/place-submissions/nearby`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetApiPlaceSubmissionsNearbyQueryOptions = <TData = Awaited<ReturnType<typeof getApiPlaceSubmissionsNearby>>, TError = BadRequestResponse | UnauthorizedResponse>(params: GetApiPlaceSubmissionsNearbyParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlaceSubmissionsNearby>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetApiPlaceSubmissionsNearbyQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getApiPlaceSubmissionsNearby>>> = ({ signal }) => getApiPlaceSubmissionsNearby(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getApiPlaceSubmissionsNearby>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetApiPlaceSubmissionsNearbyQueryResult = NonNullable<Awaited<ReturnType<typeof getApiPlaceSubmissionsNearby>>>
+export type GetApiPlaceSubmissionsNearbyQueryError = BadRequestResponse | UnauthorizedResponse
+
+
+/**
+ * 제보하기 전에 이미 있는 장소인지 보여준다. 반경 100m 안의 보이는 장소, 가까운 순 최대 10개.
+ * @summary 제보 위치 근처의 장소
+ */
+export function useGetApiPlaceSubmissionsNearby<TData = Awaited<ReturnType<typeof getApiPlaceSubmissionsNearby>>, TError = BadRequestResponse | UnauthorizedResponse>(
+ params: GetApiPlaceSubmissionsNearbyParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlaceSubmissionsNearby>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiPlaceSubmissionsNearby>>,
+          TError,
+          Awaited<ReturnType<typeof getApiPlaceSubmissionsNearby>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 제보하기 전에 이미 있는 장소인지 보여준다. 반경 100m 안의 보이는 장소, 가까운 순 최대 10개.
+ * @summary 제보 위치 근처의 장소
+ */
+export function useGetApiPlaceSubmissionsNearby<TData = Awaited<ReturnType<typeof getApiPlaceSubmissionsNearby>>, TError = BadRequestResponse | UnauthorizedResponse>(
+ params: GetApiPlaceSubmissionsNearbyParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlaceSubmissionsNearby>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getApiPlaceSubmissionsNearby>>,
+          TError,
+          Awaited<ReturnType<typeof getApiPlaceSubmissionsNearby>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 제보하기 전에 이미 있는 장소인지 보여준다. 반경 100m 안의 보이는 장소, 가까운 순 최대 10개.
+ * @summary 제보 위치 근처의 장소
+ */
+export function useGetApiPlaceSubmissionsNearby<TData = Awaited<ReturnType<typeof getApiPlaceSubmissionsNearby>>, TError = BadRequestResponse | UnauthorizedResponse>(
+ params: GetApiPlaceSubmissionsNearbyParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlaceSubmissionsNearby>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 제보하기 전에 이미 있는 장소인지 보여준다. 반경 100m 안의 보이는 장소, 가까운 순 최대 10개.
+ * @summary 제보 위치 근처의 장소
+ */
+export function useGetApiPlaceSubmissionsNearby<TData = Awaited<ReturnType<typeof getApiPlaceSubmissionsNearby>>, TError = BadRequestResponse | UnauthorizedResponse>(
+ params: GetApiPlaceSubmissionsNearbyParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getApiPlaceSubmissionsNearby>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetApiPlaceSubmissionsNearbyQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type postApiPlaceSubmissionsResponse201 = {
+  data: PlaceSubmissionResult
+  status: 201
+}
+
+export type postApiPlaceSubmissionsResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type postApiPlaceSubmissionsResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type postApiPlaceSubmissionsResponseSuccess = (postApiPlaceSubmissionsResponse201) & {
+  headers: Headers;
+};
+export type postApiPlaceSubmissionsResponseError = (postApiPlaceSubmissionsResponse400 | postApiPlaceSubmissionsResponse401) & {
+  headers: Headers;
+};
+
+export type postApiPlaceSubmissionsResponse = (postApiPlaceSubmissionsResponseSuccess | postApiPlaceSubmissionsResponseError)
+
+export const getPostApiPlaceSubmissionsUrl = () => {
+
+
+
+
+  return `/api/place-submissions`
+}
+
+/**
+ * 지도에 없는 장소를 리뷰와 함께 등록한다. 등록 즉시 지도에 보이고 장소 응답의 userSubmitted가 true다.
+ * 같은 이름(띄어쓰기·기호 무시, 한쪽이 다른 쪽을 포함)이고 100m 안인 장소가 있으면 새로 만들지 않고 그 장소에 연결한다
+ * (보이는 장소 우선, 없으면 공공데이터에서 빠졌던 장소를 되살린다). 연결된 장소에 이 회원의 리뷰가 이미 있으면 리뷰는 새로 쓰지 않는다.
+ * 리뷰 규칙은 리뷰 쓰기와 같고, 어긋나면 장소도 만들지 않고 400.
+ * @summary 장소 제보 (리뷰와 함께)
+ */
+export const postApiPlaceSubmissions = async (placeSubmissionRequest: PlaceSubmissionRequest, options?: Parameters<typeof customFetch>[1]): Promise<postApiPlaceSubmissionsResponse> => {
+
+  return customFetch<postApiPlaceSubmissionsResponse>(getPostApiPlaceSubmissionsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(placeSubmissionRequest)
+  }
+);}
+
+
+
+
+
+export const getPostApiPlaceSubmissionsQueryKey = (placeSubmissionRequest?: PlaceSubmissionRequest,) => {
+    return [
+    'POST', `/api/place-submissions`, placeSubmissionRequest
+    ] as const;
+    }
+
+
+export const getPostApiPlaceSubmissionsQueryOptions = <TData = Awaited<ReturnType<typeof postApiPlaceSubmissions>>, TError = BadRequestResponse | UnauthorizedResponse>(placeSubmissionRequest: PlaceSubmissionRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiPlaceSubmissions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPostApiPlaceSubmissionsQueryKey(placeSubmissionRequest);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof postApiPlaceSubmissions>>> = ({ signal }) => postApiPlaceSubmissions(placeSubmissionRequest, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof postApiPlaceSubmissions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PostApiPlaceSubmissionsQueryResult = NonNullable<Awaited<ReturnType<typeof postApiPlaceSubmissions>>>
+export type PostApiPlaceSubmissionsQueryError = BadRequestResponse | UnauthorizedResponse
+
+
+/**
+ * 지도에 없는 장소를 리뷰와 함께 등록한다. 등록 즉시 지도에 보이고 장소 응답의 userSubmitted가 true다.
+ * 같은 이름(띄어쓰기·기호 무시, 한쪽이 다른 쪽을 포함)이고 100m 안인 장소가 있으면 새로 만들지 않고 그 장소에 연결한다
+ * (보이는 장소 우선, 없으면 공공데이터에서 빠졌던 장소를 되살린다). 연결된 장소에 이 회원의 리뷰가 이미 있으면 리뷰는 새로 쓰지 않는다.
+ * 리뷰 규칙은 리뷰 쓰기와 같고, 어긋나면 장소도 만들지 않고 400.
+ * @summary 장소 제보 (리뷰와 함께)
+ */
+export function usePostApiPlaceSubmissions<TData = Awaited<ReturnType<typeof postApiPlaceSubmissions>>, TError = BadRequestResponse | UnauthorizedResponse>(
+ placeSubmissionRequest: PlaceSubmissionRequest, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiPlaceSubmissions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof postApiPlaceSubmissions>>,
+          TError,
+          Awaited<ReturnType<typeof postApiPlaceSubmissions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 지도에 없는 장소를 리뷰와 함께 등록한다. 등록 즉시 지도에 보이고 장소 응답의 userSubmitted가 true다.
+ * 같은 이름(띄어쓰기·기호 무시, 한쪽이 다른 쪽을 포함)이고 100m 안인 장소가 있으면 새로 만들지 않고 그 장소에 연결한다
+ * (보이는 장소 우선, 없으면 공공데이터에서 빠졌던 장소를 되살린다). 연결된 장소에 이 회원의 리뷰가 이미 있으면 리뷰는 새로 쓰지 않는다.
+ * 리뷰 규칙은 리뷰 쓰기와 같고, 어긋나면 장소도 만들지 않고 400.
+ * @summary 장소 제보 (리뷰와 함께)
+ */
+export function usePostApiPlaceSubmissions<TData = Awaited<ReturnType<typeof postApiPlaceSubmissions>>, TError = BadRequestResponse | UnauthorizedResponse>(
+ placeSubmissionRequest: PlaceSubmissionRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiPlaceSubmissions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof postApiPlaceSubmissions>>,
+          TError,
+          Awaited<ReturnType<typeof postApiPlaceSubmissions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 지도에 없는 장소를 리뷰와 함께 등록한다. 등록 즉시 지도에 보이고 장소 응답의 userSubmitted가 true다.
+ * 같은 이름(띄어쓰기·기호 무시, 한쪽이 다른 쪽을 포함)이고 100m 안인 장소가 있으면 새로 만들지 않고 그 장소에 연결한다
+ * (보이는 장소 우선, 없으면 공공데이터에서 빠졌던 장소를 되살린다). 연결된 장소에 이 회원의 리뷰가 이미 있으면 리뷰는 새로 쓰지 않는다.
+ * 리뷰 규칙은 리뷰 쓰기와 같고, 어긋나면 장소도 만들지 않고 400.
+ * @summary 장소 제보 (리뷰와 함께)
+ */
+export function usePostApiPlaceSubmissions<TData = Awaited<ReturnType<typeof postApiPlaceSubmissions>>, TError = BadRequestResponse | UnauthorizedResponse>(
+ placeSubmissionRequest: PlaceSubmissionRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiPlaceSubmissions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 지도에 없는 장소를 리뷰와 함께 등록한다. 등록 즉시 지도에 보이고 장소 응답의 userSubmitted가 true다.
+ * 같은 이름(띄어쓰기·기호 무시, 한쪽이 다른 쪽을 포함)이고 100m 안인 장소가 있으면 새로 만들지 않고 그 장소에 연결한다
+ * (보이는 장소 우선, 없으면 공공데이터에서 빠졌던 장소를 되살린다). 연결된 장소에 이 회원의 리뷰가 이미 있으면 리뷰는 새로 쓰지 않는다.
+ * 리뷰 규칙은 리뷰 쓰기와 같고, 어긋나면 장소도 만들지 않고 400.
+ * @summary 장소 제보 (리뷰와 함께)
+ */
+export function usePostApiPlaceSubmissions<TData = Awaited<ReturnType<typeof postApiPlaceSubmissions>>, TError = BadRequestResponse | UnauthorizedResponse>(
+ placeSubmissionRequest: PlaceSubmissionRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiPlaceSubmissions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPostApiPlaceSubmissionsQueryOptions(placeSubmissionRequest,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type postApiReportsResponse201 = {
+  data: void
+  status: 201
+}
+
+export type postApiReportsResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type postApiReportsResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type postApiReportsResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type postApiReportsResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type postApiReportsResponse409 = {
+  data: ConflictResponse
+  status: 409
+}
+
+export type postApiReportsResponseSuccess = (postApiReportsResponse201) & {
+  headers: Headers;
+};
+export type postApiReportsResponseError = (postApiReportsResponse400 | postApiReportsResponse401 | postApiReportsResponse403 | postApiReportsResponse404 | postApiReportsResponse409) & {
+  headers: Headers;
+};
+
+export type postApiReportsResponse = (postApiReportsResponseSuccess | postApiReportsResponseError)
+
+export const getPostApiReportsUrl = () => {
+
+
+
+
+  return `/api/reports`
+}
+
+/**
+ * 회원 제보 장소(근거가 모두 USER)와 리뷰를 신고한다. 공공데이터 장소, 숨긴·은퇴한 대상, 없는 대상은 404.
+ * 자기가 제보한 장소·쓴 리뷰는 403. 한 회원은 한 대상을 한 번만 신고한다(409).
+ * 서로 다른 회원 3명이 신고하면 대상을 숨긴다: 숨긴 장소는 목록·상세(404)에서, 숨긴 리뷰는 장소 리뷰 목록·요약에서 빠진다.
+ * @summary 장소·리뷰 신고
+ */
+export const postApiReports = async (reportRequest: ReportRequest, options?: Parameters<typeof customFetch>[1]): Promise<postApiReportsResponse> => {
+
+  return customFetch<postApiReportsResponse>(getPostApiReportsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(reportRequest)
+  }
+);}
+
+
+
+
+
+export const getPostApiReportsQueryKey = (reportRequest?: ReportRequest,) => {
+    return [
+    'POST', `/api/reports`, reportRequest
+    ] as const;
+    }
+
+
+export const getPostApiReportsQueryOptions = <TData = Awaited<ReturnType<typeof postApiReports>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>(reportRequest: ReportRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiReports>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPostApiReportsQueryKey(reportRequest);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof postApiReports>>> = ({ signal }) => postApiReports(reportRequest, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof postApiReports>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PostApiReportsQueryResult = NonNullable<Awaited<ReturnType<typeof postApiReports>>>
+export type PostApiReportsQueryError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse
+
+
+/**
+ * 회원 제보 장소(근거가 모두 USER)와 리뷰를 신고한다. 공공데이터 장소, 숨긴·은퇴한 대상, 없는 대상은 404.
+ * 자기가 제보한 장소·쓴 리뷰는 403. 한 회원은 한 대상을 한 번만 신고한다(409).
+ * 서로 다른 회원 3명이 신고하면 대상을 숨긴다: 숨긴 장소는 목록·상세(404)에서, 숨긴 리뷰는 장소 리뷰 목록·요약에서 빠진다.
+ * @summary 장소·리뷰 신고
+ */
+export function usePostApiReports<TData = Awaited<ReturnType<typeof postApiReports>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>(
+ reportRequest: ReportRequest, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiReports>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof postApiReports>>,
+          TError,
+          Awaited<ReturnType<typeof postApiReports>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 회원 제보 장소(근거가 모두 USER)와 리뷰를 신고한다. 공공데이터 장소, 숨긴·은퇴한 대상, 없는 대상은 404.
+ * 자기가 제보한 장소·쓴 리뷰는 403. 한 회원은 한 대상을 한 번만 신고한다(409).
+ * 서로 다른 회원 3명이 신고하면 대상을 숨긴다: 숨긴 장소는 목록·상세(404)에서, 숨긴 리뷰는 장소 리뷰 목록·요약에서 빠진다.
+ * @summary 장소·리뷰 신고
+ */
+export function usePostApiReports<TData = Awaited<ReturnType<typeof postApiReports>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>(
+ reportRequest: ReportRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiReports>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof postApiReports>>,
+          TError,
+          Awaited<ReturnType<typeof postApiReports>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 회원 제보 장소(근거가 모두 USER)와 리뷰를 신고한다. 공공데이터 장소, 숨긴·은퇴한 대상, 없는 대상은 404.
+ * 자기가 제보한 장소·쓴 리뷰는 403. 한 회원은 한 대상을 한 번만 신고한다(409).
+ * 서로 다른 회원 3명이 신고하면 대상을 숨긴다: 숨긴 장소는 목록·상세(404)에서, 숨긴 리뷰는 장소 리뷰 목록·요약에서 빠진다.
+ * @summary 장소·리뷰 신고
+ */
+export function usePostApiReports<TData = Awaited<ReturnType<typeof postApiReports>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>(
+ reportRequest: ReportRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiReports>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * 회원 제보 장소(근거가 모두 USER)와 리뷰를 신고한다. 공공데이터 장소, 숨긴·은퇴한 대상, 없는 대상은 404.
+ * 자기가 제보한 장소·쓴 리뷰는 403. 한 회원은 한 대상을 한 번만 신고한다(409).
+ * 서로 다른 회원 3명이 신고하면 대상을 숨긴다: 숨긴 장소는 목록·상세(404)에서, 숨긴 리뷰는 장소 리뷰 목록·요약에서 빠진다.
+ * @summary 장소·리뷰 신고
+ */
+export function usePostApiReports<TData = Awaited<ReturnType<typeof postApiReports>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>(
+ reportRequest: ReportRequest, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof postApiReports>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPostApiReportsQueryOptions(reportRequest,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

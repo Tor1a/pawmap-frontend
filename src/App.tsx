@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { AccountMenu } from './features/auth/AccountMenu'
+import { startLogin } from './features/auth/loginUrl'
+import { useRestoreSession } from './features/auth/useAuthActions'
 import { LocationSearch } from './features/location-search/LocationSearch'
 import { KakaoMap } from './features/map/KakaoMap'
 import { useCurrentLocation } from './features/map/useCurrentLocation'
@@ -21,6 +24,7 @@ const LOCATION_HINT = {
 // 지도(features/map)와 장소(features/place)를 조립하는 화면.
 // 두 기능은 서로를 import하지 않고, 이 컴포넌트가 props로 연결한다.
 function App() {
+  useRestoreSession()
   const locationStatus = useCurrentLocation()
   const center = useMapStore((s) => s.center)
   const markExplored = useMapStore((s) => s.markExplored)
@@ -68,6 +72,7 @@ function App() {
               <circle cx="17.6" cy="10.2" r="2.1" />
             </svg>
             <h1 className="brand__name">멍냥지도</h1>
+            <AccountMenu onLogin={(provider) => startLogin(provider)} />
           </div>
           <p className="sidebar__hint">{searchLabel ? `${searchLabel} 주변` : LOCATION_HINT[hintStatus]}</p>
           <LocationSearch onSelect={selectLocation} />
