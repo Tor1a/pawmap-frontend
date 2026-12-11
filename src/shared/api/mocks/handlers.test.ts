@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LocationCandidate, Place, ProblemDetail } from '../generated/pawmap'
-import { TEST_PLACES } from '../../../test/fixtures/places'
+import { TEST_PLACES, PLACE_DEFAULTS } from '../../../test/fixtures/places'
 import { LOCATION_CANDIDATES } from '../../../test/fixtures/locations'
 
 const BASE = 'http://localhost/api/places'
@@ -33,7 +33,7 @@ describe('목업 핸들러 GET /api/places', () => {
   })
 
   it('거리가 같으면 데이터 순서와 관계없이 id순으로 돌려준다', async () => {
-    const tied: Omit<Place, 'id' | 'name'> = { category: 'CAFE', lat: 10, lng: 10, allowedPets: ['DOG'], petDedicated: false, petPolicies: [] }
+    const tied: Omit<Place, 'id' | 'name'> = { category: 'CAFE', lat: 10, lng: 10, allowedPets: ['DOG'], petDedicated: false, ...PLACE_DEFAULTS, petPolicies: [] }
     const originalLength = TEST_PLACES.length
     TEST_PLACES.push({ ...tied, id: 102, name: 'B' }, { ...tied, id: 101, name: 'A' })
     try {

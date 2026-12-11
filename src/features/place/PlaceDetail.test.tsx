@@ -5,6 +5,7 @@ import type { Place } from '../../shared/api'
 import { server } from '../../test/server'
 import { renderWithQuery } from '../../test/render'
 import { PlaceDetail } from './PlaceDetail'
+import { PLACE_DEFAULTS } from '../../test/fixtures/places'
 
 const BASE: Place = {
   id: 500,
@@ -13,7 +14,7 @@ const BASE: Place = {
   lat: 37.5,
   lng: 127.0,
   allowedPets: ['DOG', 'CAT'],
-  petDedicated: false,
+  petDedicated: false, ...PLACE_DEFAULTS,
   petPolicies: [],
 }
 

@@ -1,4 +1,4 @@
 // 기능(feature)에서는 이 파일을 통해서만 API 타입·훅을 가져온다.
 export { LocationCandidateKind, PetPolicyScope, PetType, useGetApiLocationsSearch, useGetApiPlaces, useGetApiPlacesId } from './generated/pawmap'
-export type { GetApiLocationsSearchParams, GetApiPlacesParams, LocationCandidate, PetPolicy, Place } from './generated/pawmap'
+export type { GetApiLocationsSearchParams, GetApiPlacesParams, LocationCandidate, PetPolicy, Place, ReviewSummary } from './generated/pawmap'
 export { ApiError } from './fetcher'
