@@ -216,6 +216,11 @@
   color: var(--forest);
 }
 
+.place-card__reviews {
+  font-size: 0.8rem;
+  color: var(--forest);
+}
+
 .place-card__address,
 .place-detail__address {
   font-size: 0.85rem;
@@ -609,4 +614,208 @@
 
 .auth-callback__back:hover {
   background: var(--forest-deep);
+}
+
+/* 반려동물 리뷰 (장소 상세 안) */
+.reviews {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.reviews__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1rem;
+}
+
+.reviews__error {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--ochre);
+}
+
+.reviews__empty,
+.reviews__hint {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--moss);
+}
+
+.review-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  color: var(--moss);
+}
+
+.reviews__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.review {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.review[aria-label='내 리뷰'] {
+  border-color: var(--forest);
+  background: var(--forest-soft);
+}
+
+.review p {
+  margin: 0;
+}
+
+.review__meta {
+  display: flex;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: var(--moss);
+}
+
+.review__author {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.review .review__tags {
+  margin-top: 4px;
+  font-size: 0.82rem;
+  color: var(--forest-deep);
+}
+
+.review .review__comment {
+  margin-top: 4px;
+  font-size: 0.9rem;
+}
+
+.review .review__hidden {
+  margin-top: 6px;
+  font-size: 0.8rem;
+  color: var(--ochre);
+}
+
+.review__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 0.82rem;
+}
+
+.review-button {
+  align-self: flex-start;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.review-button:hover:not(:disabled) {
+  border-color: var(--forest);
+}
+
+.review-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.review-button--primary {
+  border-color: var(--forest);
+  background: var(--forest);
+  color: var(--paper);
+}
+
+.review-button--primary:hover:not(:disabled) {
+  background: var(--forest-deep);
+}
+
+.review-button--danger {
+  border-color: var(--ochre);
+  color: var(--ochre);
+}
+
+.review-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--forest);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.review-form__group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  font-size: 0.88rem;
+}
+
+.review-form__group legend {
+  margin-bottom: 4px;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.review-form__choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.review-form__comment {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.review-form__comment textarea {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-weight: 400;
+  resize: vertical;
+}
+
+.review-form__count {
+  align-self: flex-end;
+  font-weight: 400;
+  font-size: 0.75rem;
+  color: var(--moss);
+}
+
+.review-form__error {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--ochre);
+}
+
+.review-form__actions {
+  display: flex;
+  gap: 6px;
 }

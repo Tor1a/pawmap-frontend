@@ -6,3 +6,16 @@ export { refreshSession, useSession } from './session'
 export type { SessionStatus } from './session'
 export { getGetApiMembersMeQueryKey, postApiAuthLogout, postApiAuthProviderLogin, useGetApiMembersMe } from './generated/pawmap'
 export type { LoginResponse, MemberSummary } from './generated/pawmap'
+export {
+  deleteApiReviewsId,
+  getApiPlacesIdReviews,
+  getGetApiMembersMeReviewsQueryKey,
+  getGetApiPlacesIdReviewsQueryKey,
+  PetSize,
+  postApiPlacesIdReviews,
+  putApiReviewsId,
+  useGetApiMembersMeReviews,
+  useGetApiPlacesIdReviewSummary,
+  VisitedArea,
+} from './generated/pawmap'
+export type { Review, ReviewPage, ReviewRequest } from './generated/pawmap'

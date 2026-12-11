@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { ApiError } from '../../shared/api'
 import { kakaoMapRouteUrl, kakaoMapViewUrl, naverMapViewUrl } from './mapLinks'
 import { categoryLabel, PET_TYPE_LABEL } from './labels'
@@ -7,9 +8,11 @@ import { usePlaceDetail } from './usePlaceDetail'
 type Props = {
   placeId: number
   onClose: () => void
+  /** 장소 정보 아래에 붙일 영역(리뷰 등). 다른 기능을 직접 import하지 않도록 App이 넣어 준다 */
+  children?: ReactNode
 }
 
-export function PlaceDetail({ placeId, onClose }: Props) {
+export function PlaceDetail({ placeId, onClose, children }: Props) {
   const { data: place, isPending, error } = usePlaceDetail(placeId)
 
   return (
@@ -49,6 +52,7 @@ export function PlaceDetail({ placeId, onClose }: Props) {
             <dd>{place.allowedPets.map((pet) => PET_TYPE_LABEL[pet]).join(', ')}</dd>
           </dl>
           <PetPolicyList policies={place.petPolicies} />
+          {children}
         </>
       ) : (
         <p role="alert">장소를 찾을 수 없습니다.</p>

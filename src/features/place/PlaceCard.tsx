@@ -23,6 +23,11 @@ export function PlaceCard({ place, selected, onSelect }: Props) {
           </span>
         ))}
       </span>
+      {place.reviewSummary.reviewCount > 0 && (
+        <span className="place-card__reviews">
+          {`리뷰 ${place.reviewSummary.reviewCount} · 또 가고 싶어요 ${place.reviewSummary.revisitCount}`}
+        </span>
+      )}
     </button>
   )
 }
