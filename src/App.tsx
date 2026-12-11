@@ -8,6 +8,7 @@ import { useCurrentLocation } from './features/map/useCurrentLocation'
 import { useMapStore } from './features/map/useMapStore'
 import { PetTypeFilter } from './features/place/PetTypeFilter'
 import { PlaceDetail } from './features/place/PlaceDetail'
+import { ReviewSection } from './features/review/ReviewSection'
 import { PlaceList } from './features/place/PlaceList'
 import { usePlaces } from './features/place/usePlaces'
 import { useSelectionScroll } from './features/place/useSelectionScroll'
@@ -80,7 +81,9 @@ function App() {
         </header>
         <div ref={bodyRef} className="sidebar__body" data-testid="panel-scroll">
           {selectedPlaceId !== null && (
-            <PlaceDetail placeId={selectedPlaceId} onClose={() => setSelectedPlaceId(null)} />
+            <PlaceDetail placeId={selectedPlaceId} onClose={() => setSelectedPlaceId(null)}>
+              <ReviewSection key={selectedPlaceId} placeId={selectedPlaceId} />
+            </PlaceDetail>
           )}
           <div ref={listRef} className="sidebar__list" data-testid="list-scroll">
             <PlaceList

@@ -116,4 +116,15 @@ describe('PlaceDetail', () => {
     renderWithQuery(<PlaceDetail placeId={500} onClose={vi.fn()} />)
     expect(await screen.findByText('반려동물 전용')).toBeInTheDocument()
   })
+
+  it('장소를 불러온 뒤에 넘겨받은 영역(리뷰 등)을 함께 보여 준다', async () => {
+    respondWith(BASE)
+    renderWithQuery(
+      <PlaceDetail placeId={500} onClose={vi.fn()}>
+        <p>리뷰 영역</p>
+      </PlaceDetail>,
+    )
+
+    expect(await screen.findByText('리뷰 영역')).toBeInTheDocument()
+  })
 })
