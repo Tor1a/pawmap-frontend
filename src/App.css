@@ -28,6 +28,73 @@
   gap: 8px;
 }
 
+.account {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 0.85rem;
+}
+
+.account__name {
+  color: var(--moss);
+}
+
+.account__button {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.account__button:hover:not(:disabled) {
+  border-color: var(--forest);
+}
+
+.account__providers {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 150px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 6px 18px rgb(30 50 38 / 12%);
+}
+
+.account__provider {
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.account__provider--kakao {
+  background: #fee500;
+  color: #191919;
+}
+
+.account__provider--naver {
+  background: #03c75a;
+  color: #fff;
+}
+
+.account__provider:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .brand__mark {
   width: 26px;
   height: 26px;
@@ -512,4 +579,34 @@
 .location-search__address {
   font-size: 0.83rem;
   color: var(--moss);
+}
+
+.auth-callback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 100vh;
+  padding: 24px;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: center;
+}
+
+.auth-callback__message {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.auth-callback__back {
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--forest);
+  color: var(--paper);
+  text-decoration: none;
+}
+
+.auth-callback__back:hover {
+  background: var(--forest-deep);
 }
