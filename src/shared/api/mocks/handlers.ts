@@ -1,6 +1,20 @@
 import { delay, http, HttpResponse } from 'msw'
 import { DEFAULT_RADIUS_M, distanceMeters } from '../../lib/geo'
-import { PetType, type LocationCandidate, type LoginResponse, type MemberSummary, type Place, type ProblemDetail } from '../generated/pawmap'
+import {
+  PetSize,
+  PetType,
+  VisitedArea,
+  type LocationCandidate,
+  type LoginResponse,
+  type MemberSummary,
+  type MyReviews,
+  type Place,
+  type ProblemDetail,
+  type Review,
+  type ReviewPage,
+  type ReviewRequest,
+  type ReviewSummary,
+} from '../generated/pawmap'
 
 const INT32_MAX = 2_147_483_647
 const INT64_MIN = -(2n ** 63n)
@@ -9,7 +23,9 @@ const INT64_MAX = 2n ** 63n - 1n
 const PROBLEM_TITLES = {
   400: 'Bad Request',
   401: 'Unauthorized',
+  403: 'Forbidden',
   404: 'Not Found',
+  409: 'Conflict',
   502: 'Bad Gateway',
   503: 'Service Unavailable',
 } as const
@@ -157,6 +173,179 @@ export function createAuthHandlers() {
         return problem(request, 401, '로그인이 필요합니다.')
       }
       return HttpResponse.json(MOCK_MEMBER)
+    }),
+  ]
+}
+
+/** 목업 리뷰. 작성자 회원 ID와 장소 ID를 함께 둔다. */
+export type MockReview = Review & { placeId: number; memberId: number }
+
+const REVIEW_COMMENT_MAX = 200
+const mockReviews = { items: [] as MockReview[], nextId: 1 }
+
+/** 테스트가 미리 넣어 둘 리뷰. 넣은 순서가 오래된 순이다. */
+export function seedMockReviews(reviews: MockReview[]) {
+  mockReviews.items.push(...reviews)
+  mockReviews.nextId = Math.max(mockReviews.nextId, ...reviews.map((r) => r.id + 1))
+}
+
+export function resetMockReviews() {
+  mockReviews.items = []
+  mockReviews.nextId = 1
+}
+
+const PET_ORDER = Object.values(PetType)
+const SIZE_ORDER = Object.values(PetSize)
+
+/** 백엔드처럼 한줄평 앞뒤 공백을 지우고 연속 공백을 하나로 줄인다. 비면 undefined. */
+function normalizeComment(comment: string | undefined): string | undefined {
+  const normalized = comment?.trim().replace(/\s+/g, ' ')
+  return normalized ? normalized : undefined
+}
+
+/** ReviewRequest 검사. 문제가 있으면 오류 문구를, 없으면 정리된 값을 돌려준다. */
+function parseReviewRequest(body: unknown): { error: string } | { value: Omit<Review, 'id' | 'nickname' | 'createdAt' | 'updatedAt' | 'hidden'> } {
+  const req = body as Partial<ReviewRequest> | null
+  if (!req || !Array.isArray(req.pets) || !Array.isArray(req.sizes)) return { error: 'pets와 sizes는 필수입니다.' }
+  const pets = [...new Set(req.pets)]
+  const sizes = [...new Set(req.sizes)]
+  if (pets.length === 0 || !pets.every(isPetType)) return { error: 'pets는 DOG, CAT 중 1개 이상이어야 합니다.' }
+  if (!sizes.every((s) => SIZE_ORDER.includes(s))) return { error: 'sizes가 올바르지 않습니다.' }
+  if (pets.includes('DOG') ? sizes.length === 0 : sizes.length > 0) {
+    return { error: '강아지와 갔으면 크기를 1개 이상, 고양이만이면 크기를 비워야 합니다.' }
+  }
+  if (!req.visitedArea || !Object.values<string>(VisitedArea).includes(req.visitedArea)) return { error: 'visitedArea가 올바르지 않습니다.' }
+  if (typeof req.revisit !== 'boolean') return { error: 'revisit은 필수입니다.' }
+  const comment = normalizeComment(req.comment)
+  if (comment && comment.length > REVIEW_COMMENT_MAX) return { error: `한줄평은 ${REVIEW_COMMENT_MAX}자 이하여야 합니다.` }
+  return {
+    value: {
+      pets: PET_ORDER.filter((p) => pets.includes(p)),
+      sizes: SIZE_ORDER.filter((s) => sizes.includes(s)),
+      visitedArea: req.visitedArea,
+      revisit: req.revisit,
+      ...(comment ? { comment } : {}),
+    },
+  }
+}
+
+function toReview({ placeId: _placeId, memberId: _memberId, ...review }: MockReview): Review {
+  return review
+}
+
+function summarize(reviews: MockReview[]): ReviewSummary {
+  const count = (pred: (r: MockReview) => boolean) => reviews.filter(pred).length
+  return {
+    reviewCount: reviews.length,
+    pets: { DOG: count((r) => r.pets.includes('DOG')), CAT: count((r) => r.pets.includes('CAT')) },
+    sizes: {
+      SMALL: count((r) => r.sizes.includes('SMALL')),
+      MEDIUM: count((r) => r.sizes.includes('MEDIUM')),
+      LARGE: count((r) => r.sizes.includes('LARGE')),
+    },
+    visitedAreas: {
+      INDOOR: count((r) => r.visitedArea === 'INDOOR'),
+      OUTDOOR_ONLY: count((r) => r.visitedArea === 'OUTDOOR_ONLY'),
+      PARTIAL: count((r) => r.visitedArea === 'PARTIAL'),
+    },
+    revisitCount: count((r) => r.revisit),
+  }
+}
+
+/** 목업은 Bearer 헤더만 보고 MOCK_MEMBER로 본다. */
+function isAuthorized(request: Request): boolean {
+  return request.headers.get('Authorization')?.startsWith('Bearer ') ?? false
+}
+
+/**
+ * openapi.yaml의 리뷰 API(/api/places/{id}/reviews, review-summary, /api/reviews/{id}, /api/members/me/reviews)를
+ * 흉내 내는 목업 핸들러. 리뷰는 메모리에 두고, 테스트는 resetMockReviews()로 매번 비운다.
+ */
+export function createReviewHandlers(places: Place[]) {
+  const placeExists = (id: string) => isInt64(id) && places.some((p) => BigInt(p.id) === BigInt(id))
+  const visible = (placeId: number) => mockReviews.items.filter((r) => r.placeId === placeId && !r.hidden)
+
+  return [
+    http.get('*/api/places/:id/reviews', async ({ request, params }) => {
+      const id = String(params.id)
+      if (!placeExists(id)) return problem(request, 404, '장소를 찾을 수 없습니다.')
+      const query = new URL(request.url).searchParams
+      const page = parseNumber(query.get('page') ?? '0', 0, INT32_MAX)
+      const size = parseNumber(query.get('size') ?? '20', 1, 50)
+      if (page === null || size === null) return problem(request, 400, 'page 또는 size가 올바르지 않습니다.')
+      const all = visible(Number(id)).reverse()
+      await delay(80)
+      return HttpResponse.json<ReviewPage>({
+        items: all.slice(page * size, page * size + size).map(toReview),
+        page,
+        size,
+        totalElements: all.length,
+      })
+    }),
+
+    http.get('*/api/places/:id/review-summary', async ({ request, params }) => {
+      const id = String(params.id)
+      if (!placeExists(id)) return problem(request, 404, '장소를 찾을 수 없습니다.')
+      await delay(50)
+      return HttpResponse.json<ReviewSummary>(summarize(visible(Number(id))))
+    }),
+
+    http.post('*/api/places/:id/reviews', async ({ request, params }) => {
+      if (!isAuthorized(request)) return problem(request, 401, '로그인이 필요합니다.')
+      const id = String(params.id)
+      if (!placeExists(id)) return problem(request, 404, '장소를 찾을 수 없습니다.')
+      const parsed = parseReviewRequest(await request.json().catch(() => null))
+      if ('error' in parsed) return problem(request, 400, parsed.error)
+      const placeId = Number(id)
+      if (mockReviews.items.some((r) => r.placeId === placeId && r.memberId === MOCK_MEMBER.id)) {
+        return problem(request, 409, '이미 이 장소에 리뷰를 썼습니다.')
+      }
+      const now = new Date().toISOString()
+      const review: MockReview = {
+        id: mockReviews.nextId++,
+        nickname: MOCK_MEMBER.nickname,
+        createdAt: now,
+        updatedAt: now,
+        hidden: false,
+        placeId,
+        memberId: MOCK_MEMBER.id,
+        ...parsed.value,
+      }
+      mockReviews.items.push(review)
+      await delay(80)
+      return HttpResponse.json<Review>(toReview(review), { status: 201 })
+    }),
+
+    http.put('*/api/reviews/:id', async ({ request, params }) => {
+      if (!isAuthorized(request)) return problem(request, 401, '로그인이 필요합니다.')
+      const review = mockReviews.items.find((r) => String(r.id) === String(params.id))
+      if (!review) return problem(request, 404, '리뷰를 찾을 수 없습니다.')
+      if (review.memberId !== MOCK_MEMBER.id) return problem(request, 403, '내 리뷰만 고칠 수 있습니다.')
+      const parsed = parseReviewRequest(await request.json().catch(() => null))
+      if ('error' in parsed) return problem(request, 400, parsed.error)
+      delete review.comment
+      Object.assign(review, parsed.value, { updatedAt: new Date().toISOString() })
+      await delay(80)
+      return HttpResponse.json<Review>(toReview(review))
+    }),
+
+    http.delete('*/api/reviews/:id', async ({ request, params }) => {
+      if (!isAuthorized(request)) return problem(request, 401, '로그인이 필요합니다.')
+      const review = mockReviews.items.find((r) => String(r.id) === String(params.id))
+      if (!review) return problem(request, 404, '리뷰를 찾을 수 없습니다.')
+      if (review.memberId !== MOCK_MEMBER.id) return problem(request, 403, '내 리뷰만 지울 수 있습니다.')
+      mockReviews.items = mockReviews.items.filter((r) => r !== review)
+      await delay(50)
+      return new HttpResponse(null, { status: 204 })
+    }),
+
+    http.get('*/api/members/me/reviews', async ({ request }) => {
+      if (!isAuthorized(request)) return problem(request, 401, '로그인이 필요합니다.')
+      const placeId = new URL(request.url).searchParams.get('placeId')
+      if (placeId === null || !isInt64(placeId)) return problem(request, 400, 'placeId는 필수입니다.')
+      const mine = mockReviews.items.filter((r) => r.placeId === Number(placeId) && r.memberId === MOCK_MEMBER.id)
+      await delay(50)
+      return HttpResponse.json<MyReviews>({ items: mine.map(toReview) })
     }),
   ]
 }
