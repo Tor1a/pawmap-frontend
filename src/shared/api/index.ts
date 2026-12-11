@@ -2,3 +2,7 @@
 export { LocationCandidateKind, PetPolicyScope, PetType, useGetApiLocationsSearch, useGetApiPlaces, useGetApiPlacesId } from './generated/pawmap'
 export type { GetApiLocationsSearchParams, GetApiPlacesParams, LocationCandidate, PetPolicy, Place, ReviewSummary } from './generated/pawmap'
 export { ApiError } from './fetcher'
+export { refreshSession, useSession } from './session'
+export type { SessionStatus } from './session'
+export { getGetApiMembersMeQueryKey, postApiAuthLogout, postApiAuthProviderLogin, useGetApiMembersMe } from './generated/pawmap'
+export type { LoginResponse, MemberSummary } from './generated/pawmap'

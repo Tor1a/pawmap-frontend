@@ -1,6 +1,6 @@
 import { delay, http, HttpResponse } from 'msw'
 import { DEFAULT_RADIUS_M, distanceMeters } from '../../lib/geo'
-import { PetType, type LocationCandidate, type Place, type ProblemDetail } from '../generated/pawmap'
+import { PetType, type LocationCandidate, type LoginResponse, type MemberSummary, type Place, type ProblemDetail } from '../generated/pawmap'
 
 const INT32_MAX = 2_147_483_647
 const INT64_MIN = -(2n ** 63n)
@@ -8,6 +8,7 @@ const INT64_MAX = 2n ** 63n - 1n
 
 const PROBLEM_TITLES = {
   400: 'Bad Request',
+  401: 'Unauthorized',
   404: 'Not Found',
   502: 'Bad Gateway',
   503: 'Service Unavailable',
@@ -16,7 +17,7 @@ const LOCATION_QUERY_MAX_LENGTH = 50
 const LOCATION_RESULT_MAX = 10
 
 /** 명세의 오류 응답 (RFC 9457 Problem Details). */
-function problem(request: Request, status: 400 | 404 | 502 | 503, detail: string) {
+function problem(request: Request, status: keyof typeof PROBLEM_TITLES, detail: string) {
   const body: ProblemDetail = {
     type: 'about:blank',
     title: PROBLEM_TITLES[status],
@@ -104,6 +105,58 @@ export function createHandlers(places: Place[], locations: LocationCandidate[] =
         .slice(0, LOCATION_RESULT_MAX)
       await delay(100)
       return HttpResponse.json<LocationCandidate[]>(result)
+    }),
+  ]
+}
+
+/** 목업 회원. 실제 회원처럼 보이지 않도록 이름에 목업임을 드러낸다. */
+export const MOCK_MEMBER: MemberSummary = { id: 1, nickname: '목업 회원', role: 'USER' }
+
+/** 목업 리프레시 쿠키 대신 쓰는 메모리 상태. 테스트는 resetMockAuth()로 매번 초기화한다. */
+const mockAuth = { signedIn: false, issued: 0 }
+
+export function resetMockAuth() {
+  mockAuth.signedIn = false
+  mockAuth.issued = 0
+}
+
+function loginResponse(): LoginResponse {
+  mockAuth.issued++
+  return { accessToken: `mock-access-token-${mockAuth.issued}`, expiresIn: 900, member: MOCK_MEMBER }
+}
+
+/**
+ * openapi.yaml의 /api/auth/*, /api/members/me 동작을 흉내 내는 목업 핸들러.
+ * 인가 코드는 비어 있지만 않으면 받아 준다. 리프레시 쿠키는 HttpOnly라 흉내 내지 않고 메모리 상태로 대신한다.
+ */
+export function createAuthHandlers() {
+  return [
+    http.post('*/api/auth/:provider/login', async ({ request, params }) => {
+      const provider = String(params.provider).toLowerCase()
+      if (provider !== 'kakao' && provider !== 'naver') return problem(request, 400, '지원하지 않는 로그인 제공자입니다.')
+      const body = (await request.json().catch(() => null)) as { code?: string; redirectUri?: string } | null
+      if (!body?.code || !body.redirectUri) return problem(request, 400, 'code와 redirectUri는 필수입니다.')
+      mockAuth.signedIn = true
+      await delay(100)
+      return HttpResponse.json(loginResponse())
+    }),
+
+    http.post('*/api/auth/refresh', async ({ request }) => {
+      await delay(50)
+      if (!mockAuth.signedIn) return problem(request, 401, '리프레시 토큰이 없거나 유효하지 않습니다.')
+      return HttpResponse.json(loginResponse())
+    }),
+
+    http.post('*/api/auth/logout', () => {
+      mockAuth.signedIn = false
+      return new HttpResponse(null, { status: 204 })
+    }),
+
+    http.get('*/api/members/me', ({ request }) => {
+      if (!mockAuth.signedIn || !request.headers.get('Authorization')?.startsWith('Bearer ')) {
+        return problem(request, 401, '로그인이 필요합니다.')
+      }
+      return HttpResponse.json(MOCK_MEMBER)
     }),
   ]
 }
