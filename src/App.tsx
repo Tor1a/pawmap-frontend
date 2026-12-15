@@ -22,12 +22,17 @@ const LOCATION_HINT = {
   skipped: '지도에서 보고 있는 위치 주변',
 } as const
 
+// 디자인팀 검토 전 임시 문구.
+const RADIUS_CLAMPED_HINT = '지도 중심에서 50km 안의 장소만 보여줘요. 지도를 확대해 보세요.'
+
 // 지도(features/map)와 장소(features/place)를 조립하는 화면.
 // 두 기능은 서로를 import하지 않고, 이 컴포넌트가 props로 연결한다.
 function App() {
   useRestoreSession()
   const locationStatus = useCurrentLocation()
   const center = useMapStore((s) => s.center)
+  const radius = useMapStore((s) => s.radius)
+  const radiusClamped = useMapStore((s) => s.radiusClamped)
   const markExplored = useMapStore((s) => s.markExplored)
   const focusLocation = useMapStore((s) => s.focusLocation)
   const searchLabel = useMapStore((s) => s.searchLabel)
@@ -39,7 +44,7 @@ function App() {
   // 지도를 직접 옮긴 뒤에는 현재 위치가 아니라 보고 있는 곳이 기준이다.
   const hintStatus = explored && (locationStatus === 'granted' || locationStatus === 'fallback') ? 'skipped' : locationStatus
 
-  const places = usePlaces({ center, petType, jumpId })
+  const places = usePlaces({ center, radius, petType, jumpId })
   const { bodyRef, listRef, scrollOnSelect } = useSelectionScroll(selectedPlaceId, places.data)
 
   const selectPlace = (id: number) => {
@@ -76,6 +81,7 @@ function App() {
             <AccountMenu onLogin={(provider) => startLogin(provider)} />
           </div>
           <p className="sidebar__hint">{searchLabel ? `${searchLabel} 주변` : LOCATION_HINT[hintStatus]}</p>
+          {radiusClamped && <p className="sidebar__hint">{RADIUS_CLAMPED_HINT}</p>}
           <LocationSearch onSelect={selectLocation} />
           <PetTypeFilter value={petType} onChange={changePetType} />
         </header>

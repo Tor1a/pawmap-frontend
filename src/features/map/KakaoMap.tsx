@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Map, MapMarker, useKakaoLoader } from 'react-kakao-maps-sdk'
 import type { Place } from '../../shared/api'
+import { viewRadius } from '../../shared/lib/geo'
 import { DEFAULT_MARKER_IMAGE, SELECTED_MARKER_IMAGE } from './markerImages'
 import { useMapStore } from './useMapStore'
 
@@ -25,7 +26,7 @@ export function KakaoMap(props: Props) {
 function LoadedKakaoMap({ places, selectedPlaceId, onSelectPlace, appKey }: Props & { appKey: string }) {
   const [loading, error] = useKakaoLoader({ appkey: appKey })
   const center = useMapStore((s) => s.center)
-  const setCenter = useMapStore((s) => s.setCenter)
+  const setView = useMapStore((s) => s.setView)
   const markExplored = useMapStore((s) => s.markExplored)
   const markDragged = useMapStore((s) => s.markDragged)
   // ref는 지도 생성 시점에 effect를 다시 실행시키지 못하므로 onCreate로 받은 지도를 state에 둔다.
@@ -58,7 +59,11 @@ function LoadedKakaoMap({ places, selectedPlaceId, onSelectPlace, appKey }: Prop
       onZoomStart={markExplored}
       onIdle={(m) => {
         const c = m.getCenter()
-        setCenter({ lat: c.getLat(), lng: c.getLng() })
+        const ne = m.getBounds().getNorthEast()
+        const center = { lat: c.getLat(), lng: c.getLng() }
+        const { radius, clamped } = viewRadius(center, { lat: ne.getLat(), lng: ne.getLng() })
+        // 중심과 반경을 한 번에 바꿔 요청이 한 번만 나가게 한다.
+        setView({ center, radius, radiusClamped: clamped })
       }}
     >
       {places.map((place) => {

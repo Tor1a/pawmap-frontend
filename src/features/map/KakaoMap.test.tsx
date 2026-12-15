@@ -102,7 +102,11 @@ describe('KakaoMap 선택 장소로 이동', () => {
 })
 
 describe('KakaoMap 사용자 탐색 감지', () => {
-  const map = { getCenter: () => ({ getLat: () => 37.5, getLng: () => 127 }) }
+  const map = {
+    getCenter: () => ({ getLat: () => 37.5, getLng: () => 127 }),
+    // 중심에서 북동쪽 모서리까지 약 4.6km
+    getBounds: () => ({ getNorthEast: () => ({ getLat: () => 37.53, getLng: () => 127.04 }) }),
+  }
 
   it.each(['onDragStart', 'onZoomStart'])('%s가 발생하면 탐색한 것으로 표시한다', (event) => {
     renderMap(null)
@@ -125,5 +129,39 @@ describe('KakaoMap 사용자 탐색 감지', () => {
     act(() => sdk.mapProps.onIdle(map))
     expect(useMapStore.getState().center).toEqual({ lat: 37.5, lng: 127 })
     expect(useMapStore.getState().explored).toBe(false)
+  })
+
+  it('onIdle에서 보이는 범위로 반경을 정해 중심과 함께 저장한다', () => {
+    renderMap(null)
+    act(() => sdk.mapProps.onIdle(map))
+    expect(useMapStore.getState().center).toEqual({ lat: 37.5, lng: 127 })
+    expect(useMapStore.getState().radius).toBe(5000)
+    expect(useMapStore.getState().radiusClamped).toBe(false)
+  })
+
+  it('화면이 50km보다 넓으면 반경 50000과 상한 표시를 저장하고, 다시 좁히면 표시를 지운다', () => {
+    renderMap(null)
+    const wide = {
+      getCenter: () => ({ getLat: () => 37.5, getLng: () => 127 }),
+      // 북쪽으로 약 0.6도(약 67km)
+      getBounds: () => ({ getNorthEast: () => ({ getLat: () => 38.1, getLng: () => 127 }) }),
+    }
+    act(() => sdk.mapProps.onIdle(wide))
+    expect(useMapStore.getState().radius).toBe(50_000)
+    expect(useMapStore.getState().radiusClamped).toBe(true)
+
+    act(() => sdk.mapProps.onIdle(map))
+    expect(useMapStore.getState().radius).toBe(5000)
+    expect(useMapStore.getState().radiusClamped).toBe(false)
+  })
+
+  it('아주 가까운 화면(중심과 모서리가 같음)도 최소 반경 3000을 저장한다', () => {
+    renderMap(null)
+    const tiny = {
+      getCenter: () => ({ getLat: () => 37.5, getLng: () => 127 }),
+      getBounds: () => ({ getNorthEast: () => ({ getLat: () => 37.5, getLng: () => 127 }) }),
+    }
+    act(() => sdk.mapProps.onIdle(tiny))
+    expect(useMapStore.getState().radius).toBe(3000)
   })
 })
