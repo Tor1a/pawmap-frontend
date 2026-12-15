@@ -349,3 +349,39 @@ describe('App 장소 선택 시 스크롤', () => {
     expectSelectedCardVisible(/테스트 장소 09/)
   })
 })
+
+describe('App 지도 반경', () => {
+  function recordPlacesRadius() {
+    const radii: string[] = []
+    server.use(
+      http.get('*/api/places', ({ request }) => {
+        radii.push(new URL(request.url).searchParams.get('radius') ?? '')
+        // 아무것도 반환하지 않으면 기본 핸들러가 응답한다.
+      }),
+    )
+    return radii
+  }
+
+  it('지도에서 정한 반경으로 장소를 요청한다', async () => {
+    const radii = recordPlacesRadius()
+    renderWithQuery(<App />)
+    await findList()
+    expect(radii).toEqual(['3000'])
+
+    act(() => useMapStore.getState().setView({ center: SEOCHON, radius: 41_000, radiusClamped: false }))
+    await waitFor(() => expect(radii).toEqual(['3000', '41000']))
+  })
+
+  it('반경이 상한에 걸리면 안내 문구를 보여준다', async () => {
+    renderWithQuery(<App />)
+    await findList()
+    const notice = '지도 중심에서 50km 안의 장소만 보여줘요. 지도를 확대해 보세요.'
+    expect(screen.queryByText(notice)).not.toBeInTheDocument()
+
+    act(() => useMapStore.getState().setView({ center: SEOCHON, radius: 50_000, radiusClamped: true }))
+    expect(screen.getByText(notice)).toBeInTheDocument()
+
+    act(() => useMapStore.getState().setView({ center: SEOCHON, radius: 20_000, radiusClamped: false }))
+    expect(screen.queryByText(notice)).not.toBeInTheDocument()
+  })
+})
