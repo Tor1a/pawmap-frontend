@@ -1,5 +1,7 @@
 import type { Place } from '../../shared/api'
+import { USER_SUBMITTED_BADGE } from './copy'
 import { categoryLabel, PET_TYPE_LABEL } from './labels'
+import './place.css'
 
 type Props = {
   place: Place
@@ -13,6 +15,7 @@ export function PlaceCard({ place, selected, onSelect }: Props) {
       <span className="place-card__name">{place.name}</span>
       <span className="place-card__category">
         {categoryLabel(place.category)}
+        {place.userSubmitted && <span className="user-badge">{USER_SUBMITTED_BADGE}</span>}
         {place.petDedicated && <span className="dedicated-badge">반려동물 전용</span>}
       </span>
       {place.address && <span className="place-card__address">{place.address}</span>}

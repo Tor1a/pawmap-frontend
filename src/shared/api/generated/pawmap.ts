@@ -2707,7 +2707,7 @@ export const getPostApiReportsUrl = () => {
 /**
  * 회원 제보 장소(근거가 모두 USER)와 리뷰를 신고한다. 공공데이터 장소, 숨긴·은퇴한 대상, 없는 대상은 404.
  * 자기가 제보한 장소·쓴 리뷰는 403. 한 회원은 한 대상을 한 번만 신고한다(409).
- * 서로 다른 회원 3명이 신고하면 대상을 숨긴다: 숨긴 장소는 목록·상세(404)에서, 숨긴 리뷰는 장소 리뷰 목록·요약에서 빠진다.
+ * 서로 다른 회원 10명이 신고하면 대상을 숨긴다: 숨긴 장소는 목록·상세(404)에서, 숨긴 리뷰는 장소 리뷰 목록·요약에서 빠진다.
  * @summary 장소·리뷰 신고
  */
 export const postApiReports = async (reportRequest: ReportRequest, options?: Parameters<typeof customFetch>[1]): Promise<postApiReportsResponse> => {
@@ -2757,7 +2757,7 @@ export type PostApiReportsQueryError = BadRequestResponse | UnauthorizedResponse
 /**
  * 회원 제보 장소(근거가 모두 USER)와 리뷰를 신고한다. 공공데이터 장소, 숨긴·은퇴한 대상, 없는 대상은 404.
  * 자기가 제보한 장소·쓴 리뷰는 403. 한 회원은 한 대상을 한 번만 신고한다(409).
- * 서로 다른 회원 3명이 신고하면 대상을 숨긴다: 숨긴 장소는 목록·상세(404)에서, 숨긴 리뷰는 장소 리뷰 목록·요약에서 빠진다.
+ * 서로 다른 회원 10명이 신고하면 대상을 숨긴다: 숨긴 장소는 목록·상세(404)에서, 숨긴 리뷰는 장소 리뷰 목록·요약에서 빠진다.
  * @summary 장소·리뷰 신고
  */
 export function usePostApiReports<TData = Awaited<ReturnType<typeof postApiReports>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>(
@@ -2773,7 +2773,7 @@ export function usePostApiReports<TData = Awaited<ReturnType<typeof postApiRepor
 /**
  * 회원 제보 장소(근거가 모두 USER)와 리뷰를 신고한다. 공공데이터 장소, 숨긴·은퇴한 대상, 없는 대상은 404.
  * 자기가 제보한 장소·쓴 리뷰는 403. 한 회원은 한 대상을 한 번만 신고한다(409).
- * 서로 다른 회원 3명이 신고하면 대상을 숨긴다: 숨긴 장소는 목록·상세(404)에서, 숨긴 리뷰는 장소 리뷰 목록·요약에서 빠진다.
+ * 서로 다른 회원 10명이 신고하면 대상을 숨긴다: 숨긴 장소는 목록·상세(404)에서, 숨긴 리뷰는 장소 리뷰 목록·요약에서 빠진다.
  * @summary 장소·리뷰 신고
  */
 export function usePostApiReports<TData = Awaited<ReturnType<typeof postApiReports>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>(
@@ -2789,7 +2789,7 @@ export function usePostApiReports<TData = Awaited<ReturnType<typeof postApiRepor
 /**
  * 회원 제보 장소(근거가 모두 USER)와 리뷰를 신고한다. 공공데이터 장소, 숨긴·은퇴한 대상, 없는 대상은 404.
  * 자기가 제보한 장소·쓴 리뷰는 403. 한 회원은 한 대상을 한 번만 신고한다(409).
- * 서로 다른 회원 3명이 신고하면 대상을 숨긴다: 숨긴 장소는 목록·상세(404)에서, 숨긴 리뷰는 장소 리뷰 목록·요약에서 빠진다.
+ * 서로 다른 회원 10명이 신고하면 대상을 숨긴다: 숨긴 장소는 목록·상세(404)에서, 숨긴 리뷰는 장소 리뷰 목록·요약에서 빠진다.
  * @summary 장소·리뷰 신고
  */
 export function usePostApiReports<TData = Awaited<ReturnType<typeof postApiReports>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>(
@@ -2799,7 +2799,7 @@ export function usePostApiReports<TData = Awaited<ReturnType<typeof postApiRepor
 /**
  * 회원 제보 장소(근거가 모두 USER)와 리뷰를 신고한다. 공공데이터 장소, 숨긴·은퇴한 대상, 없는 대상은 404.
  * 자기가 제보한 장소·쓴 리뷰는 403. 한 회원은 한 대상을 한 번만 신고한다(409).
- * 서로 다른 회원 3명이 신고하면 대상을 숨긴다: 숨긴 장소는 목록·상세(404)에서, 숨긴 리뷰는 장소 리뷰 목록·요약에서 빠진다.
+ * 서로 다른 회원 10명이 신고하면 대상을 숨긴다: 숨긴 장소는 목록·상세(404)에서, 숨긴 리뷰는 장소 리뷰 목록·요약에서 빠진다.
  * @summary 장소·리뷰 신고
  */
 export function usePostApiReports<TData = Awaited<ReturnType<typeof postApiReports>>, TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | ConflictResponse>(

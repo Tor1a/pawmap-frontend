@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react'
-import { ApiError } from '../../shared/api'
+import { useImperativeHandle, useRef, type ReactNode, type Ref } from 'react'
+import { ApiError, type Place } from '../../shared/api'
 import { kakaoMapRouteUrl, kakaoMapViewUrl, naverMapViewUrl } from './mapLinks'
+import { USER_SUBMITTED_BADGE, USER_SUBMITTED_NOTICE } from './copy'
 import { categoryLabel, PET_TYPE_LABEL } from './labels'
+import './place.css'
 import { PetPolicyList } from './PetPolicyList'
 import { usePlaceDetail } from './usePlaceDetail'
 
@@ -10,18 +12,34 @@ type Props = {
   onClose: () => void
   /** 장소 정보 아래에 붙일 영역(리뷰 등). 다른 기능을 직접 import하지 않도록 App이 넣어 준다 */
   children?: ReactNode
+  /** 외부 지도 링크 줄 바로 아래에 붙일 줄(장소 신고 등). 불러온 장소를 받아 그린다 */
+  afterLinks?: (place: Place) => ReactNode
+  /** 장소가 없을 때(404) 기본 "장소를 찾을 수 없습니다." 대신 보일 것 */
+  notFound?: ReactNode
+  /** 위에 놓인 띠를 닫을 때 포커스를 상세 머리로 돌려주는 데 쓴다 */
+  ref?: Ref<PlaceDetailHandle>
 }
 
-export function PlaceDetail({ placeId, onClose, children }: Props) {
+export type PlaceDetailHandle = {
+  /** 상세 이름으로 포커스를 옮긴다. 이름이 없으면(불러오는 중·오류) 상자 맨 앞의 [상세 닫기]로 옮긴다 */
+  focusHead: () => void
+}
+
+export function PlaceDetail({ placeId, onClose, children, afterLinks, notFound, ref }: Props) {
   const { data: place, isPending, error } = usePlaceDetail(placeId)
+  const closeRef = useRef<HTMLButtonElement>(null)
+  const nameRef = useRef<HTMLHeadingElement>(null)
+  useImperativeHandle(ref, () => ({ focusHead: () => (nameRef.current ?? closeRef.current)?.focus() }), [])
 
   return (
     <section className="place-detail" aria-label="장소 상세">
-      <button type="button" className="place-detail__close" onClick={onClose} aria-label="상세 닫기">
+      <button ref={closeRef} type="button" className="place-detail__close" onClick={onClose} aria-label="상세 닫기">
         ✕
       </button>
       {isPending ? (
         <p role="status">상세 정보를 불러오는 중…</p>
+      ) : notFound !== undefined && error instanceof ApiError && error.status === 404 ? (
+        notFound
       ) : error ? (
         <p role="alert">
           {error instanceof ApiError && error.status === 404
@@ -32,10 +50,14 @@ export function PlaceDetail({ placeId, onClose, children }: Props) {
         <>
           <p className="place-detail__category">
             {categoryLabel(place.category)}
+            {place.userSubmitted && <span className="user-badge">{USER_SUBMITTED_BADGE}</span>}
             {place.petDedicated && <span className="dedicated-badge">반려동물 전용</span>}
           </p>
-          <h2 className="place-detail__name">{place.name}</h2>
+          <h2 ref={nameRef} className="place-detail__name" tabIndex={-1}>
+            {place.name}
+          </h2>
           {place.address && <p className="place-detail__address">{place.address}</p>}
+          {place.userSubmitted && <p className="user-notice">{USER_SUBMITTED_NOTICE}</p>}
           <p className="place-detail__links">
             <a className="place-detail__link" href={kakaoMapViewUrl(place)} target="_blank" rel="noopener noreferrer">
               카카오맵에서 보기<span className="visually-hidden"> (새 탭)</span>
@@ -47,6 +69,7 @@ export function PlaceDetail({ placeId, onClose, children }: Props) {
               네이버 지도에서 보기<span className="visually-hidden"> (새 탭)</span>
             </a>
           </p>
+          {afterLinks?.(place)}
           <dl className="place-detail__meta">
             <dt>동반 가능</dt>
             <dd>{place.allowedPets.map((pet) => PET_TYPE_LABEL[pet]).join(', ')}</dd>

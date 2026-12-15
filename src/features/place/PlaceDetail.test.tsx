@@ -127,4 +127,66 @@ describe('PlaceDetail', () => {
 
     expect(await screen.findByText('리뷰 영역')).toBeInTheDocument()
   })
+
+  it('회원 제보 장소는 머리에 "사용자 제보" 배지를, 이름·주소 아래 링크 위에 안내를 보인다 (AC-F-S-19-2, AC-F-S-20-1·3)', async () => {
+    respondWith({ ...BASE, userSubmitted: true, petDedicated: true, address: '서울 마포구 성미산로 12' })
+    renderWithQuery(<PlaceDetail placeId={500} onClose={vi.fn()} />)
+
+    const badge = await screen.findByText('사용자 제보')
+    expect(badge).toHaveClass('user-badge')
+    expect(badge.parentElement?.textContent).toBe('문화시설사용자 제보반려동물 전용')
+
+    const notice = screen.getByText('회원이 제보한 장소예요. 방문 전에 반려동물 동반이 되는지 확인해 주세요.')
+    expect(notice).toHaveClass('user-notice')
+    expect(notice.textContent).not.toContain('공공데이터')
+    const address = screen.getByText('서울 마포구 성미산로 12')
+    const links = screen.getByRole('link', { name: /카카오맵에서 보기/ }).parentElement as HTMLElement
+    expect(address.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(notice.compareDocumentPosition(links) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('공공데이터 장소 상세에는 배지와 안내가 없다 (AC-F-S-19-3, AC-F-S-20-1)', async () => {
+    respondWith(BASE)
+    renderWithQuery(<PlaceDetail placeId={500} onClose={vi.fn()} />)
+
+    expect(await screen.findByRole('heading', { name: '테스트 장소' })).toBeInTheDocument()
+    expect(screen.queryByText('사용자 제보')).not.toBeInTheDocument()
+    expect(screen.queryByText(/회원이 제보한 장소예요/)).not.toBeInTheDocument()
+  })
+
+  it('장소 이름 제목은 띠를 닫은 뒤 포커스를 받을 수 있다', async () => {
+    respondWith(BASE)
+    renderWithQuery(<PlaceDetail placeId={500} onClose={vi.fn()} />)
+
+    expect(await screen.findByRole('heading', { name: '테스트 장소' })).toHaveAttribute('tabindex', '-1')
+  })
+
+  it('afterLinks로 넘긴 줄을 외부 지도 링크 줄 바로 아래에 그린다', async () => {
+    respondWith({ ...BASE, userSubmitted: true })
+    renderWithQuery(
+      <PlaceDetail placeId={500} onClose={vi.fn()} afterLinks={(place) => <p data-testid="after-links">{`${place.name} 아래 줄`}</p>}>
+        <p>리뷰 영역</p>
+      </PlaceDetail>,
+    )
+
+    const row = await screen.findByTestId('after-links')
+    expect(row).toHaveTextContent('테스트 장소 아래 줄')
+    expect(row.previousElementSibling).toHaveClass('place-detail__links')
+    expect(row.nextElementSibling).toHaveClass('place-detail__meta')
+  })
+
+  it('notFound를 넘기면 404일 때 기본 문구 대신 그것을 보인다', async () => {
+    renderWithQuery(<PlaceDetail placeId={999} onClose={vi.fn()} notFound={<p role="status">대신 보일 안내</p>} />)
+
+    expect(await screen.findByText('대신 보일 안내')).toHaveAttribute('role', 'status')
+    expect(screen.queryByText('장소를 찾을 수 없습니다.')).not.toBeInTheDocument()
+  })
+
+  it('notFound는 404가 아닌 오류에는 쓰지 않는다', async () => {
+    server.use(http.get('*/api/places/:id', () => new HttpResponse(null, { status: 500 })))
+    renderWithQuery(<PlaceDetail placeId={500} onClose={vi.fn()} notFound={<p>대신 보일 안내</p>} />)
+
+    expect(await screen.findByText('상세 정보를 불러오지 못했습니다.', {}, { timeout: 5000 })).toBeInTheDocument()
+    expect(screen.queryByText('대신 보일 안내')).not.toBeInTheDocument()
+  })
 })

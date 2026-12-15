@@ -1,0 +1,240 @@
+/* 장소 제보 흐름. 값은 index.css :root 변수만 쓴다. 좁은 화면 배치 수정자(layout--*)는 App.css에 있다. */
+
+/* ── 진입점(사이드바 머리 필터 줄 오른쪽) ── */
+.submission-entry__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.submission-entry__button {
+  flex-shrink: 0;
+}
+
+.submission-entry__reason {
+  margin: 6px 0 0;
+  font-size: 0.85rem;
+  color: var(--moss);
+}
+
+/* ── 단계 화면(place-detail과 같은 상자 모양) ── */
+.submission-step {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  margin: 14px;
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--forest);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: 0 2px 0 var(--line);
+}
+
+.submission-step__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 10px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.submission-step__titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.submission-step__count {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--moss);
+}
+
+.submission-step__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.submission-step__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 18px 16px;
+  overflow-y: auto;
+}
+
+.submission-step__text {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.submission-step__status {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--moss);
+}
+
+.submission-step__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ── 근처 장소 목록(S-06) ── */
+.nearby-list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  list-style: none;
+}
+
+.nearby-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.nearby-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.nearby-item:hover {
+  background: var(--paper);
+}
+
+.nearby-item:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: -2px;
+}
+
+.nearby-item__name {
+  font-family: var(--font-display);
+  font-size: 1rem;
+}
+
+.nearby-item__category {
+  grid-column: 1;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--forest);
+}
+
+.nearby-item__distance {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  font-size: 0.85rem;
+  color: var(--moss);
+}
+
+/* ── 중단 확인(S-14). 오류 띠와 같은 색 ── */
+.confirm-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--ochre);
+  border-radius: var(--radius-sm);
+  background: var(--ochre-soft);
+  font-size: 0.88rem;
+  color: var(--ochre-ink);
+}
+
+.confirm-box__question {
+  margin: 0;
+  font-weight: 600;
+}
+
+.confirm-box__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 720px) {
+  .submission-step {
+    flex: none;
+    margin: 12px 12px 4px;
+  }
+
+  .submission-step__body {
+    overflow: visible;
+  }
+}
+
+/* ── 입력 단계(S-08~S-10, S-15) ── */
+.submission-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.submission-form__location {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+}
+
+.submission-form__location p {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field__label {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+/* 이름 입력은 지명 검색 칸 모양(16px, iOS 확대 방지)을 쓰고 오류 때 테두리만 바꾼다. */
+.field__input[aria-invalid='true'] {
+  border-color: var(--ochre-ink);
+}
+
+.submission-form__review {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.submit-note {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  font-size: 0.85rem;
+  color: var(--ink);
+}
+
+/* ── 빈 목록 보조 진입점(S-00 빈 데이터) ── */
+.list-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}

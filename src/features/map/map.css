@@ -1,0 +1,74 @@
+/* 지도 위 제보 핀. 값은 index.css :root 변수만 쓴다. */
+
+.map-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* 핀 끝(아래 가운데)이 지도 정중앙에 오도록 자기 크기만큼 위·왼쪽으로 당긴다. */
+.center-pin {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -100%);
+  transition: transform 120ms ease-out;
+  pointer-events: none;
+}
+
+.center-pin--lifted {
+  transform: translate(-50%, calc(-100% - 8px));
+}
+
+.center-pin__image {
+  display: block;
+  /* 핀 끝이 그림 아래쪽 1px 위에 있어 그만큼 내린다(마커 offset y 48/49과 같음). */
+  margin-bottom: -1px;
+}
+
+.center-pin__tag {
+  margin-bottom: 4px;
+  padding: 1px 8px;
+  border: 1px solid var(--ochre-ink);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ochre-ink);
+  white-space: nowrap;
+}
+
+/* 핀 끝 아래 그림자 점. 핀을 들어 올려도 제자리에 남아 위치를 알려 준다. */
+.center-pin__shadow {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  width: 14px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink);
+  opacity: 0.25;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* 확정한 위치 마커의 꼬리표. 마커(높이 49px) 위에 놓이도록 아래 여백을 둔다. */
+.pinned-tag {
+  padding-bottom: 53px;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .center-pin {
+    transition: none;
+  }
+
+  .center-pin--lifted {
+    transform: translate(-50%, -100%);
+  }
+}

@@ -1,5 +1,8 @@
 import { create } from 'zustand'
 import { DEFAULT_CENTER, type LatLng } from '../../shared/lib/geo'
+import type { MapStatus } from '../../shared/lib/mapStatus'
+
+export type { MapStatus }
 
 type MapState = {
   /** 장소 검색 기준이 되는 지도 중심. 지도 이동이 끝날 때(idle) 갱신된다. */
@@ -16,6 +19,8 @@ type MapState = {
   focusLocation: (center: LatLng, label: string) => void
   /** 지명 검색으로 중심을 옮긴 횟수. 값이 바뀌면 이전 중심의 결과는 새 중심과 무관하다. */
   jumpId: number
+  mapStatus: MapStatus
+  setMapStatus: (status: MapStatus) => void
 }
 
 export const useMapStore = create<MapState>((set) => ({
@@ -28,4 +33,6 @@ export const useMapStore = create<MapState>((set) => ({
   focusLocation: (center, label) =>
     set((s) => ({ center, searchLabel: label, explored: true, jumpId: s.jumpId + 1 })),
   jumpId: 0,
+  mapStatus: 'loading',
+  setMapStatus: (mapStatus) => set({ mapStatus }),
 }))
