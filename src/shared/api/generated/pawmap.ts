@@ -174,7 +174,7 @@ export interface Place {
 }
 
 /**
- * REGION: 행정구역·주소, PLACE: 장소·역·명소
+ * REGION: 행정구역·주소, PLACE: 장소·역·명소. 업종 정보로 가게(음식점·카페·편의점·병원·대형마트·백화점 등)로 분류된 장소는 후보에서 빼므로 PLACE는 역·명소·숙박·문화시설·시장·쇼핑몰·주차장 등이 온다. 업종을 판별할 수 없는 장소는 포함될 수 있다
  */
 export type LocationCandidateKind = typeof LocationCandidateKind[keyof typeof LocationCandidateKind];
 
@@ -185,7 +185,7 @@ export const LocationCandidateKind = {
 } as const;
 
 export interface LocationCandidate {
-  /** REGION: 행정구역·주소, PLACE: 장소·역·명소 */
+  /** REGION: 행정구역·주소, PLACE: 장소·역·명소. 업종 정보로 가게(음식점·카페·편의점·병원·대형마트·백화점 등)로 분류된 장소는 후보에서 빼므로 PLACE는 역·명소·숙박·문화시설·시장·쇼핑몰·주차장 등이 온다. 업종을 판별할 수 없는 장소는 포함될 수 있다 */
   kind: LocationCandidateKind;
   name: string;
   /** PLACE만. 도로명 주소 우선, 없으면 지번 주소. 없으면 키 생략 */
