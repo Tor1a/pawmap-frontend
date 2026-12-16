@@ -1,0 +1,118 @@
+/* 공통 UI(shared/ui)와 터치 수정자. 값은 index.css :root 변수만 쓴다. */
+
+/* 터치 수정자(토큰 5.0, 정정 A). 기존 review-button·review-form__choice 규칙은 고치지 않는다. */
+.review-button--touch {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.review-form__choice--touch {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* "✓ 신고함"(토큰 5.5): disabled·opacity 대신 aria-disabled로 Tab에 남긴다.
+   App.css의 .review-button보다 늦게 실릴 수 있어 선택자를 두 단계로 둔다. */
+.review-button.review-button--done,
+.review-button.review-button--done:hover:not(:disabled) {
+  border-color: var(--line);
+  color: var(--moss);
+  cursor: default;
+}
+
+/* 안내 띠(토큰 5.1, 명세 2.3) */
+.notice-band {
+  display: grid;
+  grid-template-columns: auto 1fr 44px;
+  align-items: start;
+  gap: 0 8px;
+  padding-left: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 0.85rem;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.notice-band__kind {
+  padding: 11px 0;
+  font-weight: 700;
+  color: var(--moss);
+}
+
+.notice-band__body {
+  padding: 11px 0;
+}
+
+.notice-band__body p {
+  margin: 0;
+}
+
+.notice-band__body p + p {
+  margin-top: 4px;
+}
+
+.notice-band__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.notice-band__close {
+  grid-column: 3;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--moss);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.notice-band--success {
+  border-color: var(--forest);
+  background: var(--forest-soft);
+  color: var(--forest-deep);
+}
+
+.notice-band--success .notice-band__kind {
+  color: var(--forest-deep);
+}
+
+.notice-band--error {
+  border-color: var(--ochre);
+  background: var(--ochre-soft);
+  color: var(--ochre-ink);
+}
+
+.notice-band--error .notice-band__kind {
+  color: var(--ochre-ink);
+}
+
+/* 놓는 자리: 상세 상자 바로 위(상자 밖, 같은 가로 여백). 명세 2.3, R.2 예외 2 */
+.notice-band--above {
+  flex-shrink: 0;
+  margin: 14px 14px 0;
+}
+
+@media (max-width: 720px) {
+  .notice-band--above {
+    margin: 12px 12px 0;
+  }
+}
+
+/* 항목 오류 줄(토큰 5.7) */
+.field-error {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--ochre-ink);
+}
+
+.field-error__kind {
+  margin-right: 4px;
+  font-weight: 700;
+}

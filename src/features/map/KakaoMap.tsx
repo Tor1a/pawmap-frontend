@@ -1,14 +1,22 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Circle, Map, MapMarker, useKakaoLoader } from 'react-kakao-maps-sdk'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Circle, CustomOverlayMap, Map, MapMarker, useKakaoLoader } from 'react-kakao-maps-sdk'
 import type { Place } from '../../shared/api'
 import { viewRadius, type LatLng } from '../../shared/lib/geo'
-import { DEFAULT_MARKER_IMAGE, SELECTED_MARKER_IMAGE } from './markerImages'
+import { CenterPin } from './CenterPin'
+import { DEFAULT_MARKER_IMAGE, SELECTED_MARKER_IMAGE, SUBMISSION_PIN_IMAGE } from './markerImages'
 import { useMapStore } from './useMapStore'
+import './map.css'
 
 type Props = {
   places: Place[]
   selectedPlaceId: number | null
   onSelectPlace: (id: number) => void
+  /** 선택한 장소가 places에 없을 때(필터·반경 밖) 지도를 옮길 좌표 */
+  selectedPosition?: LatLng
+  /** 있으면 지도 가운데에 고정 핀을 그린다(위치 고르기). 꼬리표 글자는 부르는 쪽이 정한다 */
+  centerPin?: { label: string }
+  /** 있으면 그 좌표에 고정 마커와 꼬리표를 그린다(확정한 위치). 지도와 함께 움직인다 */
+  pinned?: { position: LatLng; label: string }
   /** 조회 범위 원. 반경이 상한에 걸렸을 때만 넘긴다(명세 1.5). */
   rangeCircle?: { center: LatLng; radius: number }
 }
@@ -18,6 +26,12 @@ const RANGE_CIRCLE_COLOR = '#2e6a4c'
 
 export function KakaoMap(props: Props) {
   const appKey = import.meta.env.VITE_KAKAO_MAP_APP_KEY
+  const setMapStatus = useMapStore((s) => s.setMapStatus)
+
+  useEffect(() => {
+    if (!appKey) setMapStatus('error')
+  }, [appKey, setMapStatus])
+
   if (!appKey) {
     return (
       <div className="map-message" role="status">
@@ -28,14 +42,31 @@ export function KakaoMap(props: Props) {
   return <LoadedKakaoMap {...props} appKey={appKey} />
 }
 
-function LoadedKakaoMap({ places, selectedPlaceId, onSelectPlace, rangeCircle, appKey }: Props & { appKey: string }) {
+function LoadedKakaoMap({
+  places,
+  selectedPlaceId,
+  onSelectPlace,
+  selectedPosition,
+  centerPin,
+  pinned,
+  rangeCircle,
+  appKey,
+}: Props & { appKey: string }) {
   const [loading, error] = useKakaoLoader({ appkey: appKey })
   const center = useMapStore((s) => s.center)
   const setView = useMapStore((s) => s.setView)
   const markExplored = useMapStore((s) => s.markExplored)
   const markDragged = useMapStore((s) => s.markDragged)
+  const setMapStatus = useMapStore((s) => s.setMapStatus)
   // ref는 지도 생성 시점에 effect를 다시 실행시키지 못하므로 onCreate로 받은 지도를 state에 둔다.
   const [map, setMap] = useState<kakao.maps.Map | null>(null)
+  const frameRef = useRef<HTMLDivElement>(null)
+  // 지도를 움직이는 동안 가운데 핀을 들어 올린다.
+  const [moving, setMoving] = useState(false)
+
+  useEffect(() => {
+    setMapStatus(error ? 'error' : loading ? 'loading' : 'ready')
+  }, [loading, error, setMapStatus])
 
   // 지금 보이는 범위로 중심과 반경을 정한다. 한 번에 바꿔 요청이 한 번만 나가게 한다.
   const applyView = useCallback(
@@ -59,61 +90,101 @@ function LoadedKakaoMap({ places, selectedPlaceId, onSelectPlace, rangeCircle, a
     [applyView],
   )
 
-  // 목록에서 장소를 고르면 지도를 그 장소로 이동한다.
-  // SDK 로딩 중에 고른 경우에도 지도가 생성되는 시점(map 변경)에 이동한다.
+  // 장소를 고르면 지도를 그 장소로 이동한다.
+  // 목록에 없는 장소(필터·반경 밖)는 selectedPosition으로 옮긴다.
+  // SDK 로딩 중에 고른 경우나 좌표를 나중에 알게 된 경우에도 지도와 좌표가 갖춰지는 시점에 한 번 이동한다.
   // 목록(places)이 갱신될 때는 이동하지 않는다.
   const selectedPlace = places.find((p) => p.id === selectedPlaceId)
-  const selectedLat = selectedPlace?.lat
-  const selectedLng = selectedPlace?.lng
+  const targetLat = selectedPlace?.lat ?? selectedPosition?.lat
+  const targetLng = selectedPlace?.lng ?? selectedPosition?.lng
+  const movedFor = useRef<number | null>(null)
   useEffect(() => {
-    if (map && selectedLat !== undefined && selectedLng !== undefined) {
-      map.panTo(new kakao.maps.LatLng(selectedLat, selectedLng))
+    if (selectedPlaceId === null) {
+      movedFor.current = null
+      return
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, selectedPlaceId])
+    if (!map || movedFor.current === selectedPlaceId || targetLat === undefined || targetLng === undefined) return
+    movedFor.current = selectedPlaceId
+    map.panTo(new kakao.maps.LatLng(targetLat, targetLng))
+  }, [map, selectedPlaceId, targetLat, targetLng])
+
+  // 지도 영역의 크기가 바뀌면(좁은 화면에서 위치 고르기 배치로 바뀔 때 등) 다시 그리되 중심은 그대로 둔다.
+  useEffect(() => {
+    const frame = frameRef.current
+    if (!map || !frame) return
+    const observer = new ResizeObserver(() => {
+      const c = map.getCenter()
+      map.relayout()
+      map.setCenter(c)
+    })
+    observer.observe(frame)
+    return () => observer.disconnect()
+  }, [map])
 
   if (error) return <div className="map-message" role="alert">카카오맵을 불러오지 못했습니다.</div>
   if (loading) return <div className="map-message" role="status">지도를 불러오는 중…</div>
 
   return (
-    <Map
-      center={center}
-      level={5}
-      className="map"
-      onCreate={handleCreate}
-      // onIdle은 지도 생성이나 코드로 옮긴 뒤에도 발생하므로, 탐색 여부는 사용자 조작으로만 판단한다.
-      onDragStart={markDragged}
-      onZoomStart={markExplored}
-      onIdle={applyView}
-    >
-      {rangeCircle && (
-        // 핀보다 아래에 그리고 클릭 처리를 두지 않는다.
-        <Circle
-          center={rangeCircle.center}
-          radius={rangeCircle.radius}
-          strokeColor={RANGE_CIRCLE_COLOR}
-          strokeWeight={2}
-          strokeOpacity={1}
-          strokeStyle="solid"
-          fillColor={RANGE_CIRCLE_COLOR}
-          fillOpacity={0.06}
-          zIndex={-1}
-        />
-      )}
-      {places.map((place) => {
-        const selected = place.id === selectedPlaceId
-        return (
-          <MapMarker
-            // 선택 상태가 바뀌면 key를 바꿔 마커를 새로 만들어 이미지 전환을 확실히 반영한다.
-            key={`${place.id}-${selected ? 'selected' : 'default'}`}
-            position={{ lat: place.lat, lng: place.lng }}
-            title={place.name}
-            zIndex={selected ? 1 : 0}
-            image={selected ? SELECTED_MARKER_IMAGE : DEFAULT_MARKER_IMAGE}
-            onClick={() => onSelectPlace(place.id)}
+    <div ref={frameRef} className="map-frame">
+      <Map
+        center={center}
+        level={5}
+        className="map"
+        onCreate={handleCreate}
+        // onIdle은 지도 생성이나 코드로 옮긴 뒤에도 발생하므로, 탐색 여부는 사용자 조작으로만 판단한다.
+        onDragStart={() => {
+          markDragged()
+          setMoving(true)
+        }}
+        onZoomStart={() => {
+          markExplored()
+          setMoving(true)
+        }}
+        onIdle={(m) => {
+          applyView(m)
+          setMoving(false)
+        }}
+      >
+        {rangeCircle && (
+          // 핀보다 아래에 그리고 클릭 처리를 두지 않는다.
+          <Circle
+            center={rangeCircle.center}
+            radius={rangeCircle.radius}
+            strokeColor={RANGE_CIRCLE_COLOR}
+            strokeWeight={2}
+            strokeOpacity={1}
+            strokeStyle="solid"
+            fillColor={RANGE_CIRCLE_COLOR}
+            fillOpacity={0.06}
+            zIndex={-1}
           />
-        )
-      })}
-    </Map>
+        )}
+        {places.map((place) => {
+          const selected = place.id === selectedPlaceId
+          return (
+            <MapMarker
+              // 선택 상태가 바뀌면 key를 바꿔 마커를 새로 만들어 이미지 전환을 확실히 반영한다.
+              key={`${place.id}-${selected ? 'selected' : 'default'}`}
+              position={{ lat: place.lat, lng: place.lng }}
+              title={place.name}
+              zIndex={selected ? 1 : 0}
+              image={selected ? SELECTED_MARKER_IMAGE : DEFAULT_MARKER_IMAGE}
+              onClick={() => onSelectPlace(place.id)}
+            />
+          )
+        })}
+        {pinned && (
+          <>
+            <MapMarker position={pinned.position} title={pinned.label} zIndex={2} image={SUBMISSION_PIN_IMAGE} />
+            <CustomOverlayMap position={pinned.position} yAnchor={1} zIndex={2}>
+              <div className="pinned-tag" aria-hidden="true">
+                <span className="center-pin__tag">{pinned.label}</span>
+              </div>
+            </CustomOverlayMap>
+          </>
+        )}
+      </Map>
+      {centerPin && <CenterPin label={centerPin.label} lifted={moving} />}
+    </div>
   )
 }

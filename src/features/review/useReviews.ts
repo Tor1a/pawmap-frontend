@@ -22,10 +22,19 @@ export function useReviewSummary(placeId: number) {
   })
 }
 
-/** 장소 리뷰 목록 (GET /api/places/{id}/reviews). 최신순으로 10개씩 이어 받는다. */
-export function useReviewList(placeId: number) {
+/** 장소 리뷰 목록 무한 쿼리 키. 로그인 왕복 신고 초안이 떠날 때 불러와 둔 쪽수를 읽는 데도 쓴다. */
+export function reviewListQueryKey(placeId: number) {
+  return [...getGetApiPlacesIdReviewsQueryKey(placeId, { size: REVIEW_PAGE_SIZE }), 'infinite'] as const
+}
+
+/**
+ * 장소 리뷰 목록 (GET /api/places/{id}/reviews). 최신순으로 10개씩 이어 받는다.
+ * @param options.enabled 거짓이면 요청하지 않는다(신고 복원은 상세가 성공한 뒤에 받는다, 설계안 3.2절)
+ */
+export function useReviewList(placeId: number, { enabled = true }: { enabled?: boolean } = {}) {
   return useInfiniteQuery({
-    queryKey: [...getGetApiPlacesIdReviewsQueryKey(placeId, { size: REVIEW_PAGE_SIZE }), 'infinite'],
+    queryKey: reviewListQueryKey(placeId),
+    enabled,
     queryFn: async ({ pageParam }) => {
       const res = await getApiPlacesIdReviews(placeId, { page: pageParam, size: REVIEW_PAGE_SIZE })
       // 2xx가 아니면 fetcher가 ApiError를 던지므로 여기에는 200만 온다. (타입을 좁히기 위한 분기)

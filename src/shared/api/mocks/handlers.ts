@@ -8,12 +8,17 @@ import {
   type LoginResponse,
   type MemberSummary,
   type MyReviews,
+  type PetPolicy,
   type Place,
+  type PlaceSubmissionResult,
   type ProblemDetail,
+  PlaceSubmissionRequestCategory,
+  ReportRequestReason,
   type Review,
   type ReviewPage,
   type ReviewRequest,
   type ReviewSummary,
+  type SubmissionCandidate,
 } from '../generated/pawmap'
 
 const INT32_MAX = 2_147_483_647
@@ -33,7 +38,7 @@ const LOCATION_QUERY_MAX_LENGTH = 50
 const LOCATION_RESULT_MAX = 10
 
 /** 명세의 오류 응답 (RFC 9457 Problem Details). */
-function problem(request: Request, status: keyof typeof PROBLEM_TITLES, detail: string) {
+export function problem(request: Request, status: keyof typeof PROBLEM_TITLES, detail: string) {
   const body: ProblemDetail = {
     type: 'about:blank',
     title: PROBLEM_TITLES[status],
@@ -91,7 +96,7 @@ export function createHandlers(places: Place[], locations: LocationCandidate[] =
         return problem(request, 400, 'petType은 DOG 또는 CAT이어야 합니다.')
       }
 
-      const result = places.filter((p) => distanceMeters({ lat, lng }, p) <= radius)
+      const result = allPlaces(places).filter((p) => distanceMeters({ lat, lng }, p) <= radius)
         .filter((p) => petType === null || p.allowedPets.includes(petType))
         // 백엔드와 같은 순서: 가까운 순, 거리가 같으면 id순
         .sort((a, b) => distanceMeters({ lat, lng }, a) - distanceMeters({ lat, lng }, b) || a.id - b.id)
@@ -104,7 +109,7 @@ export function createHandlers(places: Place[], locations: LocationCandidate[] =
       const id = String(params.id)
       if (!isInt64(id)) return problem(request, 400, 'id는 int64 범위의 정수여야 합니다.')
 
-      const place = places.find((p) => BigInt(p.id) === BigInt(id))
+      const place = allPlaces(places).find((p) => BigInt(p.id) === BigInt(id))
       await delay(100)
       if (!place) return problem(request, 404, '장소를 찾을 수 없습니다.')
       return HttpResponse.json<Place>(place)
@@ -262,7 +267,7 @@ function isAuthorized(request: Request): boolean {
  * 흉내 내는 목업 핸들러. 리뷰는 메모리에 두고, 테스트는 resetMockReviews()로 매번 비운다.
  */
 export function createReviewHandlers(places: Place[]) {
-  const placeExists = (id: string) => isInt64(id) && places.some((p) => BigInt(p.id) === BigInt(id))
+  const placeExists = (id: string) => isInt64(id) && allPlaces(places).some((p) => BigInt(p.id) === BigInt(id))
   const visible = (placeId: number) => mockReviews.items.filter((r) => r.placeId === placeId && !r.hidden)
 
   return [
@@ -348,4 +353,411 @@ export function createReviewHandlers(places: Place[]) {
       return HttpResponse.json<MyReviews>({ items: mine.map(toReview) })
     }),
   ]
+}
+
+// 제보·신고 (출처: 이전 worktree submission-report의 handlers.ts를 고쳐 다시 씀. docs 6절)
+
+const SUBMISSION_RADIUS_M = 100
+const SUBMISSION_CANDIDATE_MAX = 10
+const PLACE_NAME_MAX = 100
+const REPORT_MEMO_MAX = 200
+/** 서로 다른 회원 몇 명이 신고하면 숨기는지. openapi 설명과 같은 값이다. 화면 문구·상수에는 쓰지 않는다. */
+const MOCK_HIDE_THRESHOLD = 10
+/** 다른 회원 ID를 만들 때 쓰는 시작값. 목업 회원(1)과 겹치지 않는다. */
+const OTHER_MEMBER_ID_BASE = 1000
+
+type ReportTarget = { type: 'PLACE' | 'REVIEW'; id: number }
+
+/** 회원 제보로 생긴 장소, 숨김, 신고 기록. 테스트는 resetMockCommunity()로 매번 비운다. */
+const mockCommunity = {
+  places: [] as Place[],
+  submittedBy: new Map<number, number>(),
+  hiddenPlaceIds: new Set<number>(),
+  reporters: new Map<string, Set<number>>(),
+  /** 공공데이터에서 빠진(은퇴) 장소. 보이지 않고, 같은 이름·100m 안 제보가 오면 되살린다(openapi POST /api/place-submissions) */
+  retiredPlaces: [] as Place[],
+  nextPlaceId: 900_001,
+}
+
+export function resetMockCommunity() {
+  mockCommunity.places = []
+  mockCommunity.submittedBy.clear()
+  mockCommunity.hiddenPlaceIds.clear()
+  mockCommunity.reporters.clear()
+  mockCommunity.retiredPlaces = []
+  mockCommunity.nextPlaceId = 900_001
+}
+
+/** 테스트가 미리 넣어 둘 제보 장소. submittedBy가 MOCK_MEMBER.id면 내가 제보한 장소다. */
+export function seedMockSubmittedPlace(place: Place, submittedBy: number) {
+  mockCommunity.places.push({ ...place, userSubmitted: true })
+  mockCommunity.submittedBy.set(place.id, submittedBy)
+  mockCommunity.nextPlaceId = Math.max(mockCommunity.nextPlaceId, place.id + 1)
+}
+
+/**
+ * 테스트가 미리 넣어 둘 은퇴 장소(공공데이터에서 빠짐). 보이지 않다가 일치하는 제보가 오면 같은 ID로 되살아난다.
+ * 개발 목업(seedMockDemo)에는 넣지 않는다: 개발 목업은 빈 데이터로 시작한다.
+ */
+export function seedMockRetiredPlace(place: Place) {
+  mockCommunity.retiredPlaces.push(place)
+  mockCommunity.nextPlaceId = Math.max(mockCommunity.nextPlaceId, place.id + 1)
+}
+
+/** 대상을 이미 신고한 다른 회원 n명(ID 1001~)을 미리 넣는다. 9명을 넣고 한 번 신고하면 숨겨진다. */
+export function seedMockReporters(target: ReportTarget, n: number) {
+  const key = `${target.type}:${target.id}`
+  const set = mockCommunity.reporters.get(key) ?? new Set<number>()
+  for (let i = 1; set.size < n; i++) set.add(OTHER_MEMBER_ID_BASE + i)
+  mockCommunity.reporters.set(key, set)
+}
+
+/** 대상을 이미 신고한 회원을 ID로 직접 넣는다. 목업 회원(MOCK_MEMBER.id)을 넣으면 이미 신고한 상태가 된다(403·409가 겹치는 경우 재현). */
+export function seedMockReporterIds(target: ReportTarget, memberIds: number[]) {
+  const key = `${target.type}:${target.id}`
+  const set = mockCommunity.reporters.get(key) ?? new Set<number>()
+  memberIds.forEach((id) => set.add(id))
+  mockCommunity.reporters.set(key, set)
+}
+
+/** 넘겨받은 장소 + 회원 제보 장소 - 숨긴 장소. 제보 장소의 리뷰 요약은 보이는 목업 리뷰로 계산한다. */
+function allPlaces(places: Place[]): Place[] {
+  const submitted = mockCommunity.places
+    .filter((p) => !mockCommunity.hiddenPlaceIds.has(p.id))
+    .map((p) => ({ ...p, reviewSummary: summarize(mockReviews.items.filter((r) => r.placeId === p.id && !r.hidden)) }))
+  return [...places, ...submitted]
+}
+
+/**
+ * 백엔드 PlaceMatcher.namesOverlap과 같은 규칙으로 같은 이름인지 본다(PlaceMatcher.java 136-154).
+ * NFKC로 정규화하고, 문자·숫자가 아닌 것과 'ㆍ'(U+318D, U+119E)를 지우고, 소문자로 바꾼다.
+ * 짧은 쪽이 2자(코드포인트) 미만이면 같은 이름으로 보지 않고, 아니면 한쪽이 다른 쪽을 포함하면 같다.
+ */
+function sameName(a: string, b: string): boolean {
+  const norm = (v: string) => v.normalize('NFKC').replace(/[^\p{L}\p{N}]|[\u119E\u318D]/gu, '').toLowerCase()
+  const [x, y] = [norm(a), norm(b)]
+  const [shorter, longer] = [...x].length <= [...y].length ? [x, y] : [y, x]
+  if ([...shorter].length < 2) return false
+  return longer.includes(shorter)
+}
+
+/** 제보 근거의 동반 범위. 백엔드 SubmittedVisitArea와 같다: 실내까지는 전 구역, 실외만·일부는 일부 구역. */
+function submittedScope(visitedArea: Review['visitedArea']): PetPolicy['scope'] {
+  return visitedArea === 'INDOOR' ? 'ALL_AREAS' : 'PARTIAL'
+}
+
+/** 신고가 쌓여 대상을 숨긴다. 장소는 목록·상세에서 빠지고(상세 404), 리뷰는 hidden이 되어 목록·요약에서 빠진다. */
+function hideTarget(target: ReportTarget) {
+  if (target.type === 'PLACE') {
+    mockCommunity.hiddenPlaceIds.add(target.id)
+    return
+  }
+  const review = mockReviews.items.find((r) => r.id === target.id)
+  if (review) review.hidden = true
+}
+
+// ── 오류 응답 유도 ──
+// 새 핸들러(근처·제보·신고)만 맨 앞에서 확인한다. 기존 핸들러에는 넣지 않는다.
+
+/** 유도할 수 있는 오류. 'network'는 연결 실패(HttpResponse.error())다. */
+export type MockFailure = 400 | 401 | 403 | 404 | 409 | 'network'
+
+type PendingFailure = { method: string; path: string; failure: MockFailure; remaining: number }
+
+const mockFailures: PendingFailure[] = []
+/** expireSession() 때까지 발급된 토큰 번호. 이 번호 이하 토큰은 401이다. */
+let expiredTokenUpTo: number | null = null
+
+/** "POST /api/reports"처럼 메서드와 경로로 다음 요청 times번(기본 1번)을 failure로 바꾼다. */
+export function failMock(spec: string, failure: MockFailure, times = 1) {
+  const [method, path] = spec.trim().split(/\s+/)
+  if (!method || !path) throw new Error(`"METHOD /path" 형식이어야 합니다: ${spec}`)
+  mockFailures.push({ method: method.toUpperCase(), path, failure, remaining: times })
+}
+
+/** 다음 인증 요청을 401로 주고 리프레시도 실패시킨다. 새로 로그인하면 풀린다. */
+export function expireMockSession() {
+  mockAuth.signedIn = false
+  expiredTokenUpTo = mockAuth.issued
+}
+
+export function resetMockFailures() {
+  mockFailures.length = 0
+  expiredTokenUpTo = null
+}
+
+function bearerTokenNumber(request: Request): number {
+  const match = /^Bearer mock-access-token-(\d+)$/.exec(request.headers.get('Authorization') ?? '')
+  return match ? Number(match[1]) : 0
+}
+
+/** 새 핸들러 공통 앞단: 유도한 오류, 만료한 세션, Bearer 없음 순으로 본다. 통과하면 null. */
+function guard(request: Request): Response | null {
+  const { pathname } = new URL(request.url)
+  const index = mockFailures.findIndex((f) => f.method === request.method && f.path === pathname)
+  if (index >= 0) {
+    const pending = mockFailures[index]
+    if (--pending.remaining <= 0) mockFailures.splice(index, 1)
+    return pending.failure === 'network' ? HttpResponse.error() : problem(request, pending.failure, '목업이 유도한 오류입니다.')
+  }
+  if (expiredTokenUpTo !== null && bearerTokenNumber(request) <= expiredTokenUpTo) {
+    return problem(request, 401, '세션이 만료되었습니다.')
+  }
+  if (!isAuthorized(request)) return problem(request, 401, '로그인이 필요합니다.')
+  return null
+}
+
+/**
+ * openapi.yaml의 /api/place-submissions/nearby, /api/place-submissions 동작을 흉내 내는 목업 핸들러.
+ * 테스트는 TEST_PLACES를, 개발 모드는 빈 배열을 넘긴다.
+ */
+export function createSubmissionHandlers(places: Place[]) {
+  return [
+    http.get('*/api/place-submissions/nearby', async ({ request }) => {
+      const blocked = guard(request)
+      if (blocked) return blocked
+      const query = new URL(request.url).searchParams
+      const lat = parseNumber(query.get('lat'), -90, 90)
+      const lng = parseNumber(query.get('lng'), -180, 180)
+      if (lat === null) return problem(request, 400, 'lat은 -90 이상 90 이하의 숫자여야 합니다.')
+      if (lng === null) return problem(request, 400, 'lng는 -180 이상 180 이하의 숫자여야 합니다.')
+      const result = allPlaces(places)
+        .map((p) => ({ p, d: distanceMeters({ lat, lng }, p) }))
+        .filter(({ d }) => d <= SUBMISSION_RADIUS_M)
+        .sort((a, b) => a.d - b.d || a.p.id - b.p.id)
+        .slice(0, SUBMISSION_CANDIDATE_MAX)
+        .map<SubmissionCandidate>(({ p, d }) => ({
+          id: p.id,
+          name: p.name,
+          category: p.category,
+          lat: p.lat,
+          lng: p.lng,
+          distanceMeters: Math.round(d),
+        }))
+      await delay(80)
+      return HttpResponse.json<SubmissionCandidate[]>(result)
+    }),
+
+    http.post('*/api/place-submissions', async ({ request }) => {
+      const blocked = guard(request)
+      if (blocked) return blocked
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
+      const name = typeof body?.name === 'string' ? body.name.trim() : ''
+      const category = body?.category
+      const lat = typeof body?.lat === 'number' ? body.lat : NaN
+      const lng = typeof body?.lng === 'number' ? body.lng : NaN
+      if (name === '' || name.length > PLACE_NAME_MAX) return problem(request, 400, `name은 1~${PLACE_NAME_MAX}자여야 합니다.`)
+      if (typeof category !== 'string' || !Object.values<string>(PlaceSubmissionRequestCategory).includes(category)) {
+        return problem(request, 400, 'category가 올바르지 않습니다.')
+      }
+      if (!(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180)) return problem(request, 400, 'lat, lng가 올바르지 않습니다.')
+      const review = parseReviewRequest(body?.review)
+      if ('error' in review) return problem(request, 400, review.error)
+
+      // 같은 이름·100m 안 장소 중 가장 가까운 것. 보이는 장소를 먼저 찾고, 없으면 은퇴 장소를 되살린다.
+      const closestMatch = (candidates: Place[]) =>
+        candidates
+          .filter((p) => sameName(p.name, name) && distanceMeters({ lat, lng }, p) <= SUBMISSION_RADIUS_M)
+          .sort((a, b) => distanceMeters({ lat, lng }, a) - distanceMeters({ lat, lng }, b) || a.id - b.id)[0]
+      const visible = closestMatch(allPlaces(places))
+      const retired = visible ? undefined : closestMatch(mockCommunity.retiredPlaces)
+      const existing = visible ?? retired
+      let placeId: number
+      if (retired) {
+        // 되살린 장소는 같은 ID로 다시 보인다. 근거·제보자 표시는 시드한 값 그대로 둔다(백엔드의 근거 갱신은 흉내 내지 않음).
+        mockCommunity.retiredPlaces = mockCommunity.retiredPlaces.filter((p) => p.id !== retired.id)
+        mockCommunity.places.push(retired)
+        placeId = retired.id
+      } else if (existing) {
+        placeId = existing.id
+      } else {
+        placeId = mockCommunity.nextPlaceId++
+        mockCommunity.places.push({
+          id: placeId,
+          name,
+          // 제보 카테고리와 장소 카테고리는 명세상 같은 여섯 값이다(위에서 검사함).
+          category: category as Place['category'],
+          lat,
+          lng,
+          allowedPets: review.value.pets,
+          petDedicated: false,
+          // 제보에는 크기·요금 정보가 없다. 장소 값이 UNKNOWN이면 어느 근거도 값을 정하지 않는다(명세 PetPolicy.decidesSize).
+          sizeAllowance: 'UNKNOWN',
+          extraFeeStatus: 'UNKNOWN',
+          petPolicies: [
+            {
+              source: 'USER',
+              sourceName: '사용자 제보',
+              scope: submittedScope(review.value.visitedArea),
+              allowedPets: review.value.pets,
+              verifiedOn: new Date().toISOString().slice(0, 10),
+              decidesSize: false,
+              decidesExtraFee: false,
+            },
+          ],
+          reviewSummary: summarize([]),
+          userSubmitted: true,
+        })
+        mockCommunity.submittedBy.set(placeId, MOCK_MEMBER.id)
+      }
+      if (!mockReviews.items.some((r) => r.placeId === placeId && r.memberId === MOCK_MEMBER.id)) {
+        const now = new Date().toISOString()
+        mockReviews.items.push({
+          id: mockReviews.nextId++,
+          nickname: MOCK_MEMBER.nickname,
+          createdAt: now,
+          updatedAt: now,
+          hidden: false,
+          placeId,
+          memberId: MOCK_MEMBER.id,
+          ...review.value,
+        })
+      }
+      await delay(100)
+      return HttpResponse.json<PlaceSubmissionResult>({ placeId, linkedToExisting: Boolean(existing) }, { status: 201 })
+    }),
+  ]
+}
+
+const PLACE_REASONS: string[] = [ReportRequestReason.NOT_EXIST, ReportRequestReason.PETS_NOT_ALLOWED, ReportRequestReason.DUPLICATE, ReportRequestReason.OTHER]
+const REVIEW_REASONS: string[] = [ReportRequestReason.ABUSIVE, ReportRequestReason.ADVERTISEMENT, ReportRequestReason.UNRELATED, ReportRequestReason.OTHER]
+
+/**
+ * openapi.yaml의 /api/reports 동작을 흉내 내는 목업 핸들러. 201은 본문이 없다.
+ * 확인 순서: 401, 400, 404, 403, 409. 신고한 서로 다른 회원이 MOCK_HIDE_THRESHOLD명에 이르면 대상을 숨긴다.
+ * 목업 회원은 한 명이므로 숨김은 seedMockReporters()로 다른 회원의 신고를 미리 넣어 재현한다.
+ */
+export function createReportHandlers() {
+  return [
+    http.post('*/api/reports', async ({ request }) => {
+      const blocked = guard(request)
+      if (blocked) return blocked
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
+      const targetType = body?.targetType
+      const targetId = body?.targetId
+      const reason = body?.reason
+      if ((targetType !== 'PLACE' && targetType !== 'REVIEW') || typeof targetId !== 'number' || !Number.isInteger(targetId) || targetId < 1 || typeof reason !== 'string') {
+        return problem(request, 400, 'targetType, targetId, reason이 올바르지 않습니다.')
+      }
+      if (!(targetType === 'PLACE' ? PLACE_REASONS : REVIEW_REASONS).includes(reason)) {
+        return problem(request, 400, '대상과 맞지 않는 신고 사유입니다.')
+      }
+      const memo = typeof body?.memo === 'string' ? normalizeComment(body.memo) : undefined
+      if (memo && memo.length > REPORT_MEMO_MAX) return problem(request, 400, `memo는 ${REPORT_MEMO_MAX}자 이하여야 합니다.`)
+
+      if (targetType === 'PLACE') {
+        // 회원 제보 장소만 신고할 수 있다. 공공데이터 장소, 숨긴 장소, 없는 장소는 404다.
+        // 되살린 은퇴 장소(공공데이터)는 같은 목록에 있어도 userSubmitted가 아니므로 404다.
+        const visible = mockCommunity.places.some((p) => p.id === targetId && p.userSubmitted && !mockCommunity.hiddenPlaceIds.has(p.id))
+        if (!visible) return problem(request, 404, '신고할 수 없는 장소입니다.')
+        if (mockCommunity.submittedBy.get(targetId) === MOCK_MEMBER.id) return problem(request, 403, '자기가 제보한 장소는 신고할 수 없습니다.')
+      } else {
+        const review = mockReviews.items.find((r) => r.id === targetId && !r.hidden)
+        if (!review) return problem(request, 404, '신고할 수 없는 리뷰입니다.')
+        if (review.memberId === MOCK_MEMBER.id) return problem(request, 403, '자기가 쓴 리뷰는 신고할 수 없습니다.')
+      }
+      const key = `${targetType}:${targetId}`
+      const reporters = mockCommunity.reporters.get(key) ?? new Set<number>()
+      if (reporters.has(MOCK_MEMBER.id)) return problem(request, 409, '이미 신고했습니다.')
+      reporters.add(MOCK_MEMBER.id)
+      mockCommunity.reporters.set(key, reporters)
+      if (reporters.size >= MOCK_HIDE_THRESHOLD) hideTarget({ type: targetType, id: targetId })
+      await delay(80)
+      return new HttpResponse(null, { status: 201 })
+    }),
+  ]
+}
+
+/**
+ * 개발 서버 콘솔용(QA 요청 M3): 목업 제보 장소 하나에 리뷰 n개를 넣고, 넣은 리뷰 id를 넣은 순서대로 돌려준다.
+ * - 대상: 목업 커뮤니티 장소(seedMockDemo 등으로 넣은 제보 장소). 없으면 Error를 던진다(조용히 0개 넣지 않는다).
+ * - 작성자: 리뷰마다 서로 다른 다른 회원(OTHER_MEMBER_ID_BASE + 100 + 리뷰 id). 목업 회원(1)이 아니라 신고하면 201이다.
+ * - 순서: 이번에 넣는 리뷰는 그 장소의 기존 리뷰보다 모두 최신이고, 나중에 넣은 것이 더 최신이다(목록은 최신순이라 마지막 것이 맨 앞).
+ * - id: mockReviews.nextId에서 차례로 붙인다. 새 문서에서 같은 순서로 부르면 같은 id가 나온다. 기존 리뷰 id는 바꾸지 않는다.
+ * - 글자: 닉네임 "목업 회원 {id}", 한 줄 후기 "목업 리뷰 {id}번이에요." 둘 다 서로 구별된다.
+ * 상태는 문서 메모리에만 둔다(sessionStorage 키 없음). reset()이 함께 비운다.
+ */
+export function seedMockReviewsForPlace(placeId: number, n: number): number[] {
+  if (!mockCommunity.places.some((p) => p.id === placeId)) throw new Error(`목업 제보 장소 ${placeId}가 없습니다. 먼저 seedDemo()를 부르세요.`)
+  if (!Number.isInteger(n) || n < 1) throw new Error('n은 1 이상의 정수여야 합니다.')
+  const latest = mockReviews.items
+    .filter((r) => r.placeId === placeId)
+    .reduce((max, r) => Math.max(max, Date.parse(r.createdAt)), 0)
+  const start = Math.max(Date.now(), latest + 1000)
+  const ids: number[] = []
+  for (let i = 0; i < n; i++) {
+    const id = mockReviews.nextId++
+    const at = new Date(start + i * 1000).toISOString()
+    mockReviews.items.push({
+      id,
+      nickname: `목업 회원 ${id}`,
+      createdAt: at,
+      updatedAt: at,
+      hidden: false,
+      placeId,
+      memberId: OTHER_MEMBER_ID_BASE + 100 + id,
+      pets: ['DOG'],
+      sizes: ['MEDIUM'],
+      visitedArea: 'OUTDOOR_ONLY',
+      revisit: true,
+      comment: `목업 리뷰 ${id}번이에요.`,
+    })
+    ids.push(id)
+  }
+  return ids
+}
+
+/**
+ * 개발 서버 콘솔용 예시 데이터. 이름에 "목업"이 들어간 제보 장소 2곳(남이 제보)과 그 리뷰를 center 근처에 넣는다.
+ * 개발 목업은 빈 데이터로 시작하는 원칙을 지키므로 콘솔에서 부를 때만 쓴다.
+ */
+export function seedMockDemo(center: { lat: number; lng: number }) {
+  const base = {
+    category: 'CAFE' as Place['category'],
+    allowedPets: ['DOG'] as Place['allowedPets'],
+    petDedicated: false,
+    userSubmitted: true,
+    sizeAllowance: 'UNKNOWN' as const,
+    extraFeeStatus: 'UNKNOWN' as const,
+  }
+  const policy = {
+    source: 'USER' as const,
+    sourceName: '사용자 제보',
+    scope: 'UNKNOWN' as const,
+    allowedPets: ['DOG'] as Place['allowedPets'],
+    verifiedOn: new Date().toISOString().slice(0, 10),
+    decidesSize: false,
+    decidesExtraFee: false,
+  }
+  const names = ['목업 제보 카페', '목업 제보 공원']
+  names.forEach((name, i) => {
+    const id = mockCommunity.nextPlaceId++
+    const place: Place = {
+      ...base,
+      id,
+      name,
+      category: i === 0 ? 'CAFE' : 'PARK',
+      lat: center.lat + 0.0004 * (i + 1),
+      lng: center.lng,
+      petPolicies: [policy],
+      reviewSummary: summarize([]),
+    }
+    mockCommunity.places.push(place)
+    mockCommunity.submittedBy.set(id, OTHER_MEMBER_ID_BASE + 1)
+    const now = new Date().toISOString()
+    mockReviews.items.push({
+      id: mockReviews.nextId++,
+      nickname: '목업 회원 B',
+      createdAt: now,
+      updatedAt: now,
+      hidden: false,
+      placeId: id,
+      memberId: OTHER_MEMBER_ID_BASE + 2,
+      pets: ['DOG'],
+      sizes: ['SMALL'],
+      visitedArea: 'INDOOR',
+      revisit: true,
+      comment: '목업 리뷰입니다.',
+    })
+  })
 }

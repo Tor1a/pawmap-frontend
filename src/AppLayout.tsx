@@ -1,0 +1,246 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useRefreshMemberOnSignIn, useRestoreSession } from './features/auth/useAuthActions'
+import { KakaoMap } from './features/map/KakaoMap'
+import { useCurrentLocation } from './features/map/useCurrentLocation'
+import { useMapStore } from './features/map/useMapStore'
+import { PlaceList } from './features/place/PlaceList'
+import { nextFilterChange, useFilterAnnouncement, type FilterChangeSignal } from './features/place/useFilterAnnouncement'
+import { usePlaceFilters } from './features/place/usePlaceFilters'
+import { usePlaces } from './features/place/usePlaces'
+import { useSelectionScroll } from './features/place/useSelectionScroll'
+import { SubmissionListEntry, SubmissionSignInBand } from './features/submission/SubmissionEntry'
+import { SubmissionPanel } from './features/submission/SubmissionPanel'
+import type { LocationCandidate } from './shared/api'
+import { MAX_RADIUS_M } from './shared/lib/geo'
+import { watchBfcacheReturn } from './shared/lib/loginDraft'
+import { useIsBodyScrollDesktop, useIsMobile, useIsShortDesktop } from './shared/lib/useMediaQuery'
+import { SidebarDetail, type SidebarDetailHandle } from './SidebarDetail'
+import { SidebarHeader } from './SidebarHeader'
+import { useLanding } from './useLanding'
+import { useLoginDraft } from './useLoginDraft'
+import type { ReportRestore } from './useReportRestore'
+import { useSubmissionAssembly } from './useSubmissionAssembly'
+
+// 지도(features/map)와 장소(features/place)를 조립하는 화면.
+// 두 기능은 서로를 import하지 않고, 이 컴포넌트가 props로 연결한다.
+export function AppLayout() {
+  useRestoreSession()
+  // 페이지 안에서 다시 로그인되면 회원 정보를 다시 받는다(설계 R7, 결재 C1). 앱에 한 번만 건다.
+  useRefreshMemberOnSignIn()
+  // bfcache로 돌아오면 로그인 왕복 저장본을 지운다(설계 Q7).
+  useEffect(() => watchBfcacheReturn(), [])
+  const locationStatus = useCurrentLocation()
+  const center = useMapStore((s) => s.center)
+  const radius = useMapStore((s) => s.radius)
+  const radiusClamped = useMapStore((s) => s.radiusClamped)
+  const markExplored = useMapStore((s) => s.markExplored)
+  const focusLocation = useMapStore((s) => s.focusLocation)
+  const jumpId = useMapStore((s) => s.jumpId)
+  const [selectedPlaceId, setSelectedPlaceId] = useState<number | null>(null)
+  const firstCategoryRef = useRef<HTMLButtonElement>(null)
+  // 필터를 바꾼 신호(결과 알림용). 조회 결과는 아래 usePlaces 뒤에 읽는다.
+  const [filterChange, setFilterChange] = useState<FilterChangeSignal | null>(null)
+
+  // 제보 결과 착지(S-11~S-13). 착지는 그 장소가 선택돼 있는 동안만 산다.
+  const landing = useLanding()
+  // 로그인 왕복 뒤 되살릴 신고(R-09·R-10). 착지처럼 그 장소가 선택돼 있는 동안만 산다(설계안 3.1절).
+  const [reportRestore, setReportRestore] = useState<ReportRestore | null>(null)
+
+  /**
+   * 선택을 바꾸는 유일한 길. 다른 장소(또는 선택 해제)로 바뀌면 착지를 버린다(디자인 2.3 "사라지는 때").
+   * 그래서 다른 장소 선택·상세 닫기·검색 후보 선택·필터 변경이 따로 착지를 지우지 않아도 된다.
+   */
+  const changeSelection = (id: number | null) => {
+    if (id !== selectedPlaceId) {
+      landing.clear()
+      setReportRestore(null)
+    }
+    setSelectedPlaceId(id)
+  }
+
+  // 필터가 실제로 바뀌면 S-02 띠를 닫는다. 띠는 아래 제보 조립이 갖고 있어(그 조립이 필터 결과를 받는다) 조립 뒤에 이어 준다.
+  const clearSignInNoticeRef = useRef<() => void>(() => {})
+  // 상세에 표시된 장소가 새 필터에 맞지 않을 수 있으므로 어떤 필터든 바뀌면 선택을 해제한다(착지·복원 요청도 함께 버린다).
+  // 제보 중에는 필터가 막혀 있어 여기로 오지 않는다.
+  const { filters, activeCount, setPetType, toggleCategory, toggle, reset } = usePlaceFilters((kind) => {
+    clearSignInNoticeRef.current()
+    changeSelection(null)
+    setFilterChange((prev) => nextFilterChange(prev, kind))
+  })
+
+  const places = usePlaces({ center, radius, jumpId, filters })
+  const isMobile = useIsMobile()
+  const isShortDesktop = useIsShortDesktop()
+  const isBodyScrollDesktop = useIsBodyScrollDesktop()
+  // 상세를 여닫을 때 위치를 저장·복원하는 바깥 스크롤: 모바일은 사이드바, 높이 600 이하 데스크톱은 본문.
+  const outerScroll = isMobile ? 'sidebar' : isBodyScrollDesktop ? 'body' : null
+  const { sidebarRef, bodyRef, listRef, scrollOnSelect, scrollOnReset } = useSelectionScroll(selectedPlaceId, places.data, outerScroll)
+  const filterAnnouncement = useFilterAnnouncement({
+    change: filterChange,
+    filtersActive: activeCount > 0,
+    count: places.data?.length,
+    settled: !places.isFetching && !places.isPlaceholderData,
+    isError: places.isError,
+  })
+
+  // 다시 시도 버튼은 조회 중 문단으로 바뀌며 사라지므로 포커스를 목록 영역으로 옮긴다.
+  const retryPlaces = () => {
+    void places.refetch()
+    listRef.current?.focus()
+  }
+
+  // 초기화 버튼은 사라지므로 포커스를 첫 업종 칩으로 옮긴다(필터 줄·0곳 안내 두 곳 모두).
+  // 모바일에서는 접힌 머리가 다시 펴진 뒤라야 칩에 포커스할 수 있으므로 그린 뒤에 옮긴다.
+  const focusFirstChip = useRef(false)
+  const resetFilters = () => {
+    reset()
+    scrollOnReset()
+    focusFirstChip.current = true
+  }
+  useLayoutEffect(() => {
+    if (!focusFirstChip.current) return
+    focusFirstChip.current = false
+    firstCategoryRef.current?.focus()
+  })
+
+  const openPlace = (id: number) => {
+    markExplored()
+    changeSelection(id)
+    scrollOnSelect(id)
+  }
+
+  const submission = useSubmissionAssembly({
+    places: places.data,
+    selectedPlaceId,
+    openPlace,
+    clearSelection: () => changeSelection(null),
+    land: landing.land,
+    clearLanding: landing.clear,
+  })
+
+  useEffect(() => {
+    clearSignInNoticeRef.current = submission.clearSignInNotice
+  })
+
+  const detailRef = useRef<SidebarDetailHandle>(null)
+
+  // 로그인 왕복 초안: 머리 '로그인'에서 저장하고, 앱이 열리면 회원을 대조해 되살린다(설계안 1.4·1.5절).
+  const loginDraft = useLoginDraft({
+    readSubmission: submission.submission.snapshot,
+    restoreSubmission: submission.restore,
+    readReport: () => detailRef.current?.readReportDraft() ?? null,
+    // 상세를 열고(지도 이동·스크롤 포함, 기존 장소 선택과 같다) 그 장소에 복원 요청을 둔다.
+    // openPlace의 선택 변경이 복원 요청을 지우므로 그 뒤에 둔다(설계안 3.1절 순서).
+    restoreReport: (snapshot) => {
+      openPlace(snapshot.placeId)
+      setReportRestore(snapshot)
+    },
+    isBusy: () => submission.active || selectedPlaceId !== null,
+  })
+
+  const selectPlace = (id: number) => {
+    // 제보 중 마커를 누르면 선택하지 않고 제보 중단 규칙을 따른다.
+    if (submission.interceptPlace(id)) return
+    submission.clearSignInNotice()
+    openPlace(id)
+  }
+
+  const selectLocation = (c: LocationCandidate) => {
+    submission.clearSignInNotice()
+    focusLocation({ lat: c.lat, lng: c.lng }, c.name)
+    changeSelection(null)
+  }
+
+  const closeDetail = () => {
+    submission.clearSignInNotice()
+    changeSelection(null)
+  }
+
+  // S-02 띠를 ✕로 닫으면 상세가 열려 있으면 상세 머리(디자인 2.3), 없으면 띠 바로 앞 요소인 머리 진입점으로
+  // 포커스를 돌려준다(components.md 5.1 접근성 "띠가 있던 자리 바로 앞 요소").
+  const entryRef = useRef<HTMLButtonElement>(null)
+  const closeSignInNotice = () => {
+    submission.clearSignInNotice()
+    if (detailRef.current) detailRef.current.focusHead()
+    else entryRef.current?.focus()
+  }
+
+  // 제보 중에는 상세를 그리지 않으므로(아래) 머리도 접지 않는다.
+  const detailOpen = !submission.active && selectedPlaceId !== null
+  // 모바일과 높이 700 이하 데스크톱에서 상세가 열린 동안은 브랜드 줄만 남기고 머리를 접는다(탐색 필터 명세 1.3, 1.3-1 규칙 1).
+  const headCollapsed = detailOpen && (isMobile || isShortDesktop)
+
+  return (
+    <div className={submission.layoutClass ? `layout ${submission.layoutClass}` : 'layout'}>
+      <aside ref={sidebarRef} className="sidebar">
+        <SidebarHeader
+          locationStatus={locationStatus}
+          onSelectLocation={selectLocation}
+          filterBar={{
+            filters,
+            activeCount,
+            onSetPetType: setPetType,
+            onToggleCategory: toggleCategory,
+            onToggle: toggle,
+            onReset: resetFilters,
+            firstCategoryRef,
+          }}
+          collapsed={headCollapsed}
+          submission={submission.header}
+          entryRef={entryRef}
+          onLogin={loginDraft.onLogin}
+        />
+        <div ref={bodyRef} className="sidebar__body" data-testid="panel-scroll">
+          {submission.signInNotice > 0 && (
+            <SubmissionSignInBand requests={submission.signInNotice} onClose={closeSignInNotice} />
+          )}
+          {submission.active ? (
+            <SubmissionPanel submission={submission.submission} />
+          ) : (
+            selectedPlaceId !== null && (
+              <SidebarDetail
+                ref={detailRef}
+                placeId={selectedPlaceId}
+                onClose={closeDetail}
+                landing={landing.landing}
+                onCloseLanding={landing.clear}
+                onEditLanding={landing.edit}
+                reportRestore={reportRestore}
+                onCloseReportRestore={() => setReportRestore(null)}
+              />
+            )
+          )}
+          {/* 제보 중에는 목록을 숨긴다. 스크롤 맞춤이 같은 요소를 계속 보도록 지우지 않고 숨긴다. */}
+          <div ref={listRef} className="sidebar__list" data-testid="list-scroll" tabIndex={-1} hidden={submission.active}>
+            <PlaceList
+              places={places.data}
+              isPending={places.isPending}
+              isError={places.isError}
+              onRetry={retryPlaces}
+              selectedPlaceId={selectedPlaceId}
+              onSelect={selectPlace}
+              filtersActive={activeCount > 0}
+              onResetFilters={resetFilters}
+              clampedKm={radiusClamped ? MAX_RADIUS_M / 1000 : undefined}
+              emptyAction={<SubmissionListEntry {...submission.header.entry} />}
+            />
+          </div>
+        </div>
+        {/* 머리를 접을 때 함께 숨지 않도록 머리 밖에 둔다(C-5). */}
+        <p className="visually-hidden" role="status" aria-live="polite" data-testid="filter-announcement">
+          {filterAnnouncement}
+        </p>
+      </aside>
+      <main className="map-area">
+        {/* 조회가 실패하면 남아 있는 이전 결과를 지금 결과처럼 그리지 않는다. */}
+        <KakaoMap
+          places={places.isError ? [] : (places.data ?? [])}
+          selectedPlaceId={selectedPlaceId}
+          onSelectPlace={selectPlace}
+          rangeCircle={radiusClamped ? { center, radius: MAX_RADIUS_M } : undefined}
+          {...submission.map}
+        />
+      </main>
+    </div>
+  )
+}

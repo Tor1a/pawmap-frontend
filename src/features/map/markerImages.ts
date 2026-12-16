@@ -21,3 +21,11 @@ export const SELECTED_MARKER_IMAGE = {
   size: { width: 38, height: 49 },
   options: { offset: { x: 19, y: 48 } },
 }
+
+// 제보 위치 핀. 선택 핀과 같은 모양·색이다(제보 중에는 선택 장소가 없어 함께 보이지 않는다).
+// 색 외 구분 수단으로 "제보 위치" 꼬리표를 함께 그린다(map.css).
+export const SUBMISSION_PIN_IMAGE = {
+  src: pawPin('#b7791f'),
+  size: { width: 38, height: 49 },
+  options: { offset: { x: 19, y: 48 } },
+}

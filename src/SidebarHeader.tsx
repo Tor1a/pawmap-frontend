@@ -1,0 +1,100 @@
+import { AccountMenu } from './features/auth/AccountMenu'
+import type { Provider } from './features/auth/loginUrl'
+import { LocationSearch } from './features/location-search/LocationSearch'
+import type { LocationStatus } from './features/map/useCurrentLocation'
+import type { Ref } from 'react'
+import { useMapStore } from './features/map/useMapStore'
+import { PetTypeFilter } from './features/place/PetTypeFilter'
+import { PlaceFilterBar } from './features/place/PlaceFilterBar'
+import type { PlaceFilters, PlaceFilterToggle } from './features/place/usePlaceFilters'
+import { SEARCH_DISABLED } from './features/submission/copy'
+import { SubmissionEntry } from './features/submission/SubmissionEntry'
+import type { LocationCandidate, PetType, SessionStatus } from './shared/api'
+import { MAX_RADIUS_M } from './shared/lib/geo'
+import type { MapStatus } from './shared/lib/mapStatus'
+
+const LOCATION_HINT = {
+  pending: '현재 위치를 확인하는 중…',
+  granted: '현재 위치 주변',
+  fallback: '현재 위치를 쓸 수 없어 서울시청 주변을 보여줘요',
+  skipped: '지도에서 보고 있는 위치 주변',
+} as const
+
+// 문구 R-01(docs/design/explore-filters.md 1.5). 거리는 상한 값에서 만든다.
+const RADIUS_CLAMPED_HINT = `지도 중심에서 ${MAX_RADIUS_M / 1000}km 안의 장소만 보여요. 원 밖은 지도를 옮기면 보이고, 확대하면 화면 전체가 범위 안에 들어와요.`
+
+type Props = {
+  locationStatus: LocationStatus
+  onSelectLocation: (candidate: LocationCandidate) => void
+  /** 탐색 필터(업종·조건·반려동물 종류)와 초기화 */
+  filterBar: {
+    filters: PlaceFilters
+    activeCount: number
+    onSetPetType: (next: PetType | undefined) => void
+    onToggleCategory: (category: NonNullable<PlaceFilters['category']>) => void
+    onToggle: (key: PlaceFilterToggle) => void
+    onReset: () => void
+    /** 초기화 뒤 포커스를 옮길 첫 업종 칩 */
+    firstCategoryRef?: Ref<HTMLButtonElement>
+  }
+  /** 상세가 열린 동안 브랜드 줄만 남기고 머리를 접는다(탐색 필터 명세 1.3, 1.3-1 규칙 1) */
+  collapsed: boolean
+  /** 제보 진입점과 제보 중 검색·필터 비활성 */
+  submission: {
+    entry: { session: SessionStatus; mapStatus: MapStatus; active: boolean; onStart: () => void }
+    searchDisabled: boolean
+    filterDisabled: boolean
+  }
+  /** 머리 진입점 버튼. S-02 띠를 닫으면 여기로 포커스를 돌려준다 */
+  entryRef?: Ref<HTMLButtonElement>
+  /** 머리 '로그인'에서 제공자를 골랐을 때. 조립 쪽이 초안 저장과 로그인 시작을 잇는다(설계안 1.4절) */
+  onLogin: (provider: Provider) => void
+}
+
+// 사이드바 머리: 브랜드·로그인, 위치 힌트·반경 상한 안내, 지명 검색, 탐색 필터, 장소 제보 진입점을 조립한다.
+export function SidebarHeader({ locationStatus, onSelectLocation, filterBar, collapsed, submission, entryRef, onLogin }: Props) {
+  const searchLabel = useMapStore((s) => s.searchLabel)
+  const explored = useMapStore((s) => s.explored)
+  const radiusClamped = useMapStore((s) => s.radiusClamped)
+
+  // 지도를 직접 옮긴 뒤에는 현재 위치가 아니라 보고 있는 곳이 기준이다.
+  const hintStatus = explored && (locationStatus === 'granted' || locationStatus === 'fallback') ? 'skipped' : locationStatus
+
+  return (
+    <header className={collapsed ? 'sidebar__header sidebar__header--collapsed' : 'sidebar__header'}>
+      <div className="brand">
+        <svg className="brand__mark" viewBox="0 0 24 24" aria-hidden="true">
+          <ellipse cx="12" cy="15.5" rx="5" ry="4.2" />
+          <circle cx="6.4" cy="10.2" r="2.1" />
+          <circle cx="10" cy="7" r="2.1" />
+          <circle cx="14" cy="7" r="2.1" />
+          <circle cx="17.6" cy="10.2" r="2.1" />
+        </svg>
+        <h1 className="brand__name">멍냥지도</h1>
+        <AccountMenu onLogin={onLogin} />
+      </div>
+      <div className="sidebar__tools" hidden={collapsed}>
+        <p className="sidebar__hint">{searchLabel ? `${searchLabel} 주변` : LOCATION_HINT[hintStatus]}</p>
+        {radiusClamped && (
+          <p className="sidebar__hint" role="status">
+            {RADIUS_CLAMPED_HINT}
+          </p>
+        )}
+        <LocationSearch onSelect={onSelectLocation} disabled={submission.searchDisabled} disabledPlaceholder={SEARCH_DISABLED} />
+        <PlaceFilterBar
+          filters={filterBar.filters}
+          activeCount={filterBar.activeCount}
+          onToggleCategory={filterBar.onToggleCategory}
+          onToggle={filterBar.onToggle}
+          onReset={filterBar.onReset}
+          firstCategoryRef={filterBar.firstCategoryRef}
+          disabled={submission.filterDisabled}
+        >
+          <PetTypeFilter value={filterBar.filters.petType} onChange={filterBar.onSetPetType} disabled={submission.filterDisabled} />
+        </PlaceFilterBar>
+        {/* 반려동물 필터가 탐색 필터 줄 안으로 옮겨 가서 진입점은 그 아래 줄 오른쪽에 홀로 놓인다. */}
+        <SubmissionEntry {...submission.entry} ref={entryRef} />
+      </div>
+    </header>
+  )
+}

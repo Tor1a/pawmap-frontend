@@ -1,7 +1,9 @@
 import type { Place } from '../../shared/api'
+import { USER_SUBMITTED_BADGE } from './copy'
 import { FeeValue, SizeValue } from './FactValue'
 import { categoryLabel, DEDICATED_BADGE, MFDS_BADGE, PET_TYPE_LABEL, SIZE_PREFIX } from './labels'
 import { isMfdsRegistered } from './placeFacts'
+import './place.css'
 
 type Props = {
   place: Place
@@ -22,6 +24,7 @@ export function PlaceCard({ place, selected, onSelect }: Props) {
       <span className="place-card__name">{place.name}</span>
       <span className="place-card__category">
         {categoryLabel(place.category)}
+        {place.userSubmitted && <span className="user-badge">{USER_SUBMITTED_BADGE}</span>}
         {place.petDedicated && <span className="dedicated-badge">{DEDICATED_BADGE}</span>}
         {isMfdsRegistered(place) && <span className="mfds-badge">{MFDS_BADGE}</span>}
       </span>

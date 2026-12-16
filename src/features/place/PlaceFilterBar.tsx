@@ -12,11 +12,24 @@ type Props = {
   firstCategoryRef?: Ref<HTMLButtonElement>
   /** 조건 칩 뒤, 같은 가로 스크롤 영역에 둘 다른 필터(반려동물 종류). */
   children?: ReactNode
+  /** 쓸 수 없는 동안(예: 장소 제보 중) 칩과 초기화를 막는다. 켜진 값은 그대로 보인다. children은 스스로 막는다 */
+  disabled?: boolean
 }
 
 const TOGGLES: PlaceFilterToggle[] = ['largeDogOk', 'noExtraFee', 'dedicatedOnly']
 
-function Chip({ pressed, label, ...rest }: { pressed: boolean; label: string; onClick: () => void; 'aria-describedby'?: string; ref?: Ref<HTMLButtonElement> }) {
+function Chip({
+  pressed,
+  label,
+  ...rest
+}: {
+  pressed: boolean
+  label: string
+  onClick: () => void
+  disabled?: boolean
+  'aria-describedby'?: string
+  ref?: Ref<HTMLButtonElement>
+}) {
   return (
     <button type="button" className="filter-chip" aria-pressed={pressed} {...rest}>
       {pressed && (
@@ -33,10 +46,19 @@ function Chip({ pressed, label, ...rest }: { pressed: boolean; label: string; on
  * 필터 두 줄(확정 명세 1.1).
  * 1줄: 업종 칩 6개(하나만, 다시 누르면 꺼짐). 2줄: 가로 스크롤 영역[조건 칩 3개 + children] │ 수 배지 + 필터 초기화.
  */
-export function PlaceFilterBar({ filters, activeCount, onToggleCategory, onToggle, onReset, firstCategoryRef, children }: Props) {
+export function PlaceFilterBar({
+  filters,
+  activeCount,
+  onToggleCategory,
+  onToggle,
+  onReset,
+  firstCategoryRef,
+  children,
+  disabled = false,
+}: Props) {
   const descriptionId = useId()
   return (
-    <div className="filter-bar">
+    <div className={disabled ? 'filter-bar filter-bar--disabled' : 'filter-bar'}>
       <div className="filter-bar__row filter-bar__categories" role="group" aria-label={FILTER_LABEL.categoryGroup}>
         {CATEGORY_ORDER.map((category, i) => (
           <Chip
@@ -44,6 +66,7 @@ export function PlaceFilterBar({ filters, activeCount, onToggleCategory, onToggl
             ref={i === 0 ? firstCategoryRef : undefined}
             pressed={filters.category === category}
             label={CATEGORY_CHIP_LABEL[category]}
+            disabled={disabled}
             onClick={() => onToggleCategory(category)}
           />
         ))}
@@ -57,6 +80,7 @@ export function PlaceFilterBar({ filters, activeCount, onToggleCategory, onToggl
                 pressed={filters[key]}
                 label={FILTER_LABEL[key]}
                 aria-describedby={`${descriptionId}-${key}`}
+                disabled={disabled}
                 onClick={() => onToggle(key)}
               />
             ))}
@@ -64,7 +88,13 @@ export function PlaceFilterBar({ filters, activeCount, onToggleCategory, onToggl
           {children}
         </div>
         {activeCount > 0 && (
-          <button type="button" className="filter-reset" aria-label={FILTER_LABEL.resetWithCount(activeCount)} onClick={onReset}>
+          <button
+            type="button"
+            className="filter-reset"
+            aria-label={FILTER_LABEL.resetWithCount(activeCount)}
+            disabled={disabled}
+            onClick={onReset}
+          >
             <span className="filter-reset__count">{activeCount}</span>
             {FILTER_LABEL.reset}
           </button>

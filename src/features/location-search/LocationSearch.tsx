@@ -5,6 +5,10 @@ import { useLocationSearch } from './useLocationSearch'
 
 type Props = {
   onSelect: (candidate: LocationCandidate) => void
+  /** 쓸 수 없는 동안(예: 장소 제보 중) 입력을 막는다. 입력한 글자는 다시 쓸 수 있게 되면 돌아온다 */
+  disabled?: boolean
+  /** 막혀 있는 동안 보일 자리표시 글 */
+  disabledPlaceholder?: string
 }
 
 const DEBOUNCE_MS = 300
@@ -12,7 +16,7 @@ const MAX_LENGTH = 50
 const KIND_LABEL = { REGION: '지역', PLACE: '장소' } as const
 
 /** 지명 입력 + 자동완성 후보. 입력·열림·하이라이트 상태만 가지고, 고른 결과는 onSelect로 넘긴다. */
-export function LocationSearch({ onSelect }: Props) {
+export function LocationSearch({ onSelect, disabled = false, disabledPlaceholder }: Props) {
   const listId = useId()
   const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
@@ -26,9 +30,9 @@ export function LocationSearch({ onSelect }: Props) {
   // 입력이 비었거나 아직 디바운스 전이면 이전 검색 결과를 보여주지 않는다.
   const waiting = text.trim() !== query
   const candidates = !waiting && query.length > 0 ? (search.data ?? []) : []
-  const showError = open && !waiting && query.length > 0 && search.isError
-  const showEmpty = open && !waiting && query.length > 0 && search.isSuccess && candidates.length === 0
-  const expanded = open && candidates.length > 0
+  const showError = !disabled && open && !waiting && query.length > 0 && search.isError
+  const showEmpty = !disabled && open && !waiting && query.length > 0 && search.isSuccess && candidates.length === 0
+  const expanded = !disabled && open && candidates.length > 0
 
   // 후보가 갱신되어 강조하던 항목이 사라지면 강조를 푼다.
   const activeValid = active >= 0 && active < candidates.length
@@ -76,14 +80,16 @@ export function LocationSearch({ onSelect }: Props) {
         type="search"
         role="combobox"
         className="location-search__input"
-        placeholder="지역이나 장소를 검색해 보세요"
+        placeholder={disabled && disabledPlaceholder ? disabledPlaceholder : '지역이나 장소를 검색해 보세요'}
         aria-label="지명 검색"
         aria-autocomplete="list"
         aria-expanded={expanded}
         aria-controls={listId}
         aria-activedescendant={expanded && activeIndex >= 0 ? optionId(activeIndex) : undefined}
         maxLength={MAX_LENGTH}
-        value={text}
+        // 막힌 동안에는 자리표시 글이 보이도록 입력값을 비워 보인다(입력 상태는 그대로 둔다).
+        value={disabled ? '' : text}
+        disabled={disabled}
         onChange={(e) => {
           setText(e.target.value)
           setChosenName(null)

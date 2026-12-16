@@ -728,7 +728,8 @@
   font-size: 0.85rem;
 }
 
-.list-message button {
+/* 목록 오류의 [다시 시도]와 필터 0곳의 [필터 초기화]. 빈 목록 보조 진입점(.list-entry 안 review-button)에는 적용하지 않는다. */
+.list-message > button {
   margin-left: 4px;
   padding: 4px 12px;
   border: 1px solid var(--forest);
@@ -1182,4 +1183,110 @@
 .review-form__actions {
   display: flex;
   gap: 6px;
+}
+
+/* 빈 목록 안내 글(보조 진입점이 함께 있을 때) */
+.list-message__text {
+  margin: 0;
+}
+
+/* ── 장소 제보 중 머리 비활성 모양 ── */
+.pet-filter--disabled .pet-filter__option {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 탐색 필터 칩·초기화도 같은 모양으로 막는다(반려동물 필터와 같은 규칙). */
+.filter-bar--disabled .filter-chip,
+.filter-bar--disabled .filter-reset {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.location-search__input:disabled {
+  background: var(--paper);
+  cursor: not-allowed;
+}
+
+/* ── 장소 제보 중 좁은 화면 배치(디자인 2.1절, N-02·N-03) ── */
+@media (max-width: 720px) {
+  /* 위치 고르기(S-03): 머리를 접고 지도를 크게, 아래에 안내 한 줄 + 버튼 막대만 남긴다. */
+  .layout--picking {
+    grid-template-rows: 1fr auto;
+  }
+
+  .layout--picking .sidebar__header {
+    display: none;
+  }
+
+  .layout--picking .submission-step--pick {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px;
+    margin: 0;
+    padding: 12px 16px 14px;
+    border: none;
+    border-top: 4px solid var(--forest);
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .layout--picking .submission-step--pick .submission-step__head,
+  .layout--picking .submission-step--pick .submission-step__body,
+  .layout--picking .submission-step--pick .submission-pick__actions {
+    display: contents;
+  }
+
+  /* 단계 이름은 화면 밖 글자로만 둔다(포커스는 그대로 받는다). */
+  .layout--picking .submission-step--pick .submission-step__titles {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .layout--picking .submission-step--pick .submission-pick__hint {
+    display: none;
+  }
+
+  .layout--picking .submission-step--pick .confirm-box,
+  .layout--picking .submission-step--pick .submission-pick__guide {
+    grid-column: 1 / -1;
+  }
+
+  .layout--picking .submission-step--pick .confirm-box {
+    order: 0;
+  }
+
+  /* 복원 띠(S-16)는 막대 맨 위, W-08 바로 위다. 확인 상자가 나오면 띠는 사라지므로 둘이 함께 있지 않다. */
+  .layout--picking .submission-step--pick .submission-step__restored {
+    grid-column: 1 / -1;
+    order: 0;
+  }
+
+  .layout--picking .submission-step--pick .submission-pick__guide {
+    order: 1;
+  }
+
+  .layout--picking .submission-step--pick .submission-step__quit {
+    order: 2;
+  }
+
+  .layout--picking .submission-step--pick .submission-pick__actions > button {
+    order: 3;
+  }
+
+  /* 근처 확인부터(S-04~): 머리를 브랜드 줄(로그인·로그아웃)만 남기고 접는다. 검색·필터(탐색 필터 줄 포함)·진입점은 어차피 비활성이다. */
+  .layout--submitting .sidebar__header {
+    padding: 10px 16px;
+  }
+
+  .layout--submitting .sidebar__hint,
+  .layout--submitting .location-search,
+  .layout--submitting .filter-bar,
+  .layout--submitting .submission-entry {
+    display: none;
+  }
 }

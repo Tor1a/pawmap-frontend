@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Place } from '../../shared/api'
 import { KakaoMap } from './KakaoMap'
-import { SELECTED_MARKER_IMAGE } from './markerImages'
+import { SELECTED_MARKER_IMAGE, SUBMISSION_PIN_IMAGE } from './markerImages'
 import { useMapStore } from './useMapStore'
 import { PLACE_DEFAULTS } from '../../test/fixtures/places'
 
@@ -14,6 +14,8 @@ const sdk = vi.hoisted(() => ({
   loading: true,
   panTo: vi.fn(),
   mapProps: {} as Record<string, (map: unknown) => void>,
+  // 크기 변화 처리(relayout)의 호출 순서를 기록한다.
+  calls: [] as string[],
   circles: [] as Record<string, unknown>[],
   /** onCreate로 넘길 지도. 없으면 panTo만 있는 지도 */
   createdMap: null as Record<string, unknown> | null,
@@ -23,7 +25,13 @@ const sdk = vi.hoisted(() => ({
 function defaultMap() {
   const { lat, lng } = useMapStore.getState().center
   const point = { getLat: () => lat, getLng: () => lng }
-  return { panTo: sdk.panTo, getCenter: () => point, getBounds: () => ({ getNorthEast: () => point }) }
+  return {
+    panTo: sdk.panTo,
+    getCenter: () => point,
+    getBounds: () => ({ getNorthEast: () => point }),
+    relayout: () => sdk.calls.push('relayout'),
+    setCenter: (c: unknown) => sdk.calls.push(`setCenter:${JSON.stringify(c)}`),
+  }
 }
 
 vi.mock('react-kakao-maps-sdk', () => ({
@@ -46,6 +54,7 @@ vi.mock('react-kakao-maps-sdk', () => ({
     }, [image])
     return <div data-testid={`marker-${title}`} data-image={src} />
   },
+  CustomOverlayMap: ({ children }: { children: ReactNode }) => <div data-testid="overlay">{children}</div>,
 }))
 
 const PLACES: Place[] = [
@@ -70,6 +79,7 @@ beforeEach(() => {
   })
   sdk.loading = false
   sdk.panTo.mockClear()
+  sdk.calls = []
   sdk.circles = []
   sdk.createdMap = null
 })
@@ -229,5 +239,108 @@ describe('KakaoMap 조회 범위 원', () => {
     })
     expect(props.zIndex as number).toBeLessThan(0)
     expect(Object.keys(props).filter((key) => key.startsWith('on'))).toEqual([])
+  })
+})
+
+describe('KakaoMap 목록에 없는 장소로 이동', () => {
+  it('선택한 장소가 목록에 없으면 selectedPosition으로 이동한다', () => {
+    const ui = (id: number | null, position?: { lat: number; lng: number }) => (
+      <KakaoMap places={PLACES} selectedPlaceId={id} onSelectPlace={vi.fn()} selectedPosition={position} />
+    )
+    const { rerender } = render(ui(null))
+    // 상세를 아직 못 불러와 좌표를 모를 때는 옮기지 않는다.
+    rerender(ui(99))
+    expect(sdk.panTo).not.toHaveBeenCalled()
+
+    rerender(ui(99, { lat: 37.9, lng: 127.9 }))
+    expect(sdk.panTo).toHaveBeenCalledTimes(1)
+    expect(sdk.panTo).toHaveBeenLastCalledWith(expect.objectContaining({ lat: 37.9, lng: 127.9 }))
+
+    // 같은 선택에서 좌표가 다시 들어와도 한 번만 옮긴다(사용자가 옮긴 지도를 되돌리지 않음).
+    rerender(ui(99, { lat: 37.9, lng: 127.9 }))
+    expect(sdk.panTo).toHaveBeenCalledTimes(1)
+  })
+
+  it('목록에 있는 장소는 selectedPosition보다 목록 좌표를 쓴다', () => {
+    render(<KakaoMap places={PLACES} selectedPlaceId={1} onSelectPlace={vi.fn()} selectedPosition={{ lat: 30, lng: 120 }} />)
+    expect(sdk.panTo).toHaveBeenLastCalledWith(expect.objectContaining({ lat: 37.1, lng: 127.1 }))
+  })
+})
+
+describe('KakaoMap 지도 상태(mapStatus)', () => {
+  it('앱 키가 없으면 error다', () => {
+    vi.stubEnv('VITE_KAKAO_MAP_APP_KEY', '')
+    renderMap(null)
+    expect(useMapStore.getState().mapStatus).toBe('error')
+  })
+
+  it('SDK를 불러오는 동안 loading, 다 불러오면 ready다', () => {
+    sdk.loading = true
+    const { select } = renderMap(null)
+    expect(useMapStore.getState().mapStatus).toBe('loading')
+
+    sdk.loading = false
+    act(() => select(null))
+    expect(useMapStore.getState().mapStatus).toBe('ready')
+  })
+})
+
+describe('KakaoMap 크기 변화', () => {
+  it('지도 영역 크기가 바뀌면 중심을 읽고 relayout한 뒤 그 중심으로 되돌린다', () => {
+    let resize = () => {}
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: () => void) {
+          resize = cb
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    // 지도 생성 때 보이는 범위를 한 번 읽으므로(BUG-R1) 크기 변화 전 기록은 지운다.
+    const point = { lat: 37.3, lng: 127.3, getLat: () => 37.3, getLng: () => 127.3 }
+    sdk.createdMap = {
+      ...defaultMap(),
+      getCenter: () => {
+        sdk.calls.push('getCenter')
+        return point
+      },
+      getBounds: () => ({ getNorthEast: () => point }),
+    }
+    renderMap(null)
+    sdk.calls = []
+    act(() => resize())
+    expect(sdk.calls).toEqual(['getCenter', 'relayout', `setCenter:${JSON.stringify({ lat: 37.3, lng: 127.3 })}`])
+  })
+})
+
+describe('KakaoMap 제보 핀', () => {
+  it('centerPin이 있으면 가운데 고정 핀과 꼬리표를 그리고, 지도를 움직이는 동안 들어 올린다', () => {
+    const point = { getLat: () => 37.5, getLng: () => 127 }
+    const map = { getCenter: () => point, getBounds: () => ({ getNorthEast: () => point }) }
+    render(<KakaoMap places={PLACES} selectedPlaceId={null} onSelectPlace={vi.fn()} centerPin={{ label: '제보 위치' }} />)
+    const pin = screen.getByTestId('center-pin')
+    expect(pin).toHaveTextContent('제보 위치')
+    expect(pin).toHaveAttribute('aria-hidden', 'true')
+    expect(pin).not.toHaveClass('center-pin--lifted')
+
+    act(() => sdk.mapProps.onDragStart(map))
+    expect(screen.getByTestId('center-pin')).toHaveClass('center-pin--lifted')
+    act(() => sdk.mapProps.onIdle(map))
+    expect(screen.getByTestId('center-pin')).not.toHaveClass('center-pin--lifted')
+  })
+
+  it('pinned가 있으면 그 좌표에 제보 핀 마커와 꼬리표를 그린다', () => {
+    const { rerender } = render(<KakaoMap places={PLACES} selectedPlaceId={null} onSelectPlace={vi.fn()} />)
+    expect(screen.queryByTestId('marker-제보 위치')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('center-pin')).not.toBeInTheDocument()
+
+    rerender(
+      <KakaoMap places={PLACES} selectedPlaceId={null} onSelectPlace={vi.fn()} pinned={{ position: { lat: 37.4, lng: 127.4 }, label: '제보 위치' }} />,
+    )
+    expect(screen.getByTestId('marker-제보 위치')).toHaveAttribute('data-image', SUBMISSION_PIN_IMAGE.src)
+    expect(screen.getByTestId('overlay')).toHaveTextContent('제보 위치')
+    expect(screen.queryByTestId('center-pin')).not.toBeInTheDocument()
   })
 })

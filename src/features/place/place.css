@@ -1,0 +1,24 @@
+/* "사용자 제보" 표시(토큰 5.2 B안, 정정 B). 값은 index.css :root 변수만 쓴다. */
+
+/* 배지: 카테고리 글자 바로 뒤, "반려동물 전용"보다 앞 */
+.user-badge {
+  padding: 0 7px;
+  border: 1px dashed var(--moss);
+  border-radius: 999px;
+  background: var(--paper);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.36;
+  color: var(--ink);
+}
+
+/* 제보 장소 안내(F-S-20): 상세 이름·주소 바로 아래, 외부 지도 링크 위. 닫기 없음 */
+.user-notice {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border: 1px dashed var(--moss);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  font-size: 0.85rem;
+  color: var(--ink);
+}

@@ -15,15 +15,9 @@ export const PET_POLICY_SCOPE_LABEL: Record<PetPolicyScope, string> = {
   UNKNOWN: '알 수 없음',
 }
 
-/** 카드·상세에 쓴다. 칩은 `CATEGORY_CHIP_LABEL` */
-export const CATEGORY_LABEL: Record<PlaceCategory, string> = {
-  CAFE: '카페',
-  RESTAURANT: '식당',
-  PARK: '공원',
-  ACCOMMODATION: '숙소',
-  TOURIST_SPOT: '관광지',
-  CULTURE: '문화시설',
-}
+// 카드·상세(CATEGORY_LABEL, categoryLabel)는 제보 폼과 함께 쓰려고 shared/lib/category.ts에 둔다.
+// 기존 import 경로를 지키려고 다시 내보낸다. 칩은 `CATEGORY_CHIP_LABEL`
+export { CATEGORY_LABEL, categoryLabel } from '../../shared/lib/category'
 
 /** F-01 업종 칩 이름. 줄 폭 때문에 카드(categoryLabel)보다 짧다(관광·문화). */
 export const CATEGORY_CHIP_LABEL: Record<PlaceCategory, string> = {
@@ -37,12 +31,6 @@ export const CATEGORY_CHIP_LABEL: Record<PlaceCategory, string> = {
 
 /** 업종 칩 순서(명세 1.1). */
 export const CATEGORY_ORDER: PlaceCategory[] = ['CAFE', 'RESTAURANT', 'ACCOMMODATION', 'PARK', 'TOURIST_SPOT', 'CULTURE']
-
-/** 명세에 없는 값이 런타임에 오면(백엔드가 값을 먼저 늘린 경우) 그대로 보여준다. */
-export function categoryLabel(category: PlaceCategory): string {
-  // 'constructor'처럼 객체가 상속한 속성 이름이 와도 등록된 값만 사용한다.
-  return Object.hasOwn(CATEGORY_LABEL, category) ? CATEGORY_LABEL[category] : category
-}
 
 /** C-02 크기 값 */
 export const SIZE_ALLOWANCE_LABEL: Record<SizeAllowance, string> = {

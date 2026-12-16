@@ -41,6 +41,8 @@ export async function customFetch<T>(url: string, options?: RequestInit): Promis
   if (!res.ok) {
     throw new ApiError(res.status, `${options?.method ?? 'GET'} ${url} 실패 (${res.status})`)
   }
-  const body = res.status === 204 ? undefined : await res.json()
+  // 204나 본문 없는 201(신고 등)은 JSON이 없다.
+  const text = res.status === 204 ? '' : await res.text()
+  const body = text === '' ? undefined : JSON.parse(text)
   return { data: body, status: res.status, headers: res.headers } as T
 }

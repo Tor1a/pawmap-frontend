@@ -19,3 +19,15 @@ export {
   VisitedArea,
 } from './generated/pawmap'
 export type { Review, ReviewPage, ReviewRequest } from './generated/pawmap'
+export { postApiReports, ReportRequestReason, ReportRequestTargetType } from './generated/pawmap'
+export type { ReportRequest } from './generated/pawmap'
+// 제보·신고 전송은 생성 요청 함수를 feature 훅의 useMutation으로 감싼다. 생성된 usePost*는 useQuery 기반이라 내보내지 않는다.
+export { PlaceSubmissionRequestCategory, postApiPlaceSubmissions, useGetApiPlaceSubmissionsNearby } from './generated/pawmap'
+export type { PlaceSubmissionRequest, PlaceSubmissionResult, SubmissionCandidate } from './generated/pawmap'
+// 제보·신고 뒤 무효화에 쓰는 쿼리 키
+export {
+  getGetApiPlacesIdQueryKey,
+  getGetApiPlacesIdReviewSummaryQueryKey,
+  getGetApiPlacesQueryKey,
+  getGetApiPlaceSubmissionsNearbyQueryKey,
+} from './generated/pawmap'
