@@ -1,13 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { http } from 'msw'
+import { http, HttpResponse } from 'msw'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { postApiAuthProviderLogin, refreshSession, useSession } from '../../shared/api'
 import { getApiPlaceSubmissionsNearby } from '../../shared/api/generated/pawmap'
 import { expireMockSession, MOCK_MEMBER } from '../../shared/api/mocks/handlers'
 import { server } from '../../test/server'
-import { readCachedMemberId, useCurrentMember, useLogout, useRefreshMemberOnSignIn } from './useAuthActions'
+import { readCachedMemberId, useCurrentMember, useCurrentMemberCheck, useLogout, useRefreshMemberOnSignIn, type MemberCheck } from './useAuthActions'
 
 // U-auth: 로그인 왕복 초안의 작성 회원 식별(설계안 0절 R2-26, 1.3절, dev-lead 결재 C1).
 // 실제 앱처럼 StrictMode로 렌더한다(이펙트가 두 번 돌아도 구독·요청이 한 번이어야 한다).
@@ -160,6 +160,56 @@ describe('useRefreshMemberOnSignIn — 페이지 안에서 다시 로그인되�
     await waitFor(() => expect(readCachedMemberId(client)).toBe(MOCK_MEMBER.id))
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(meRequests()).toBe(1)
+  })
+
+  it('첫 /api/members/me가 진행 중일 때 세션이 풀렸다가 다른 회원으로 다시 로그인되면, 이전 응답으로 대조하지 않고 새로 받는다 (Codex 3 #1)', async () => {
+    const OTHER = { ...MOCK_MEMBER, id: MOCK_MEMBER.id + 1, nickname: '다른 회원' }
+    let releaseFirst = () => {}
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve
+    })
+    let calls = 0
+    server.use(
+      http.get('*/api/members/me', async () => {
+        calls++
+        // 첫 요청(이전 회원 A)은 붙잡았다가 A로 답한다. 그 뒤 요청은 바로 B로 답한다.
+        if (calls === 1) {
+          await firstGate
+          return HttpResponse.json(MOCK_MEMBER)
+        }
+        return HttpResponse.json(OTHER)
+      }),
+    )
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    const seen: MemberCheck[] = []
+    const { result } = renderHook(
+      () => {
+        useRefreshMemberOnSignIn()
+        useCurrentMember()
+        const check = useCurrentMemberCheck()
+        seen.push(check)
+        return check
+      },
+      { wrapper, reactStrictMode: true },
+    )
+
+    // A로 로그인: 첫 /me가 나가 붙잡힌다.
+    const tokenA = await mockLogin()
+    act(() => useSession.getState().signIn(tokenA))
+    await waitFor(() => expect(calls).toBe(1))
+    // 그 사이 세션이 풀리고(리프레시 실패), 다른 탭에서 로그인한 B로 이 탭이 다시 로그인된다.
+    act(() => useSession.getState().signOut())
+    act(() => useSession.getState().signIn('token-b'))
+    // 늦게 온 A의 응답
+    await act(async () => releaseFirst())
+
+    await waitFor(() => expect(result.current).toEqual({ status: 'ready', memberId: OTHER.id }))
+    expect(seen).not.toContainEqual({ status: 'ready', memberId: MOCK_MEMBER.id })
+    expect(readCachedMemberId(client)).toBe(OTHER.id)
+    // 취소한 A 요청 1건 + 새 세션의 요청 1건. 다시 받기가 겹쳐 더 나가지 않는다.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(calls).toBe(2)
   })
 
   it('signedIn → signedIn(토큰만 바뀜)에서는 다시 받지 않는다(남은 한계, 결재 C1-4)', async () => {

@@ -74,6 +74,8 @@ export function readCachedMemberId(queryClient: QueryClient): number | null {
  * 다른 탭에서 다른 회원이 로그인한 뒤 이 탭이 다시 로그인되면 캐시가 이전 회원으로 남기 때문이다.
  * - 캐시가 있을 때만 건다. 첫 로그인·리프레시 복구에서는 캐시가 없어 요청이 늘지 않는다(C1-2).
  * - 무효화만 하고 요청은 관찰자(useCurrentMember)가 켜질 때 한 번 나간다. 그동안 readCachedMemberId는 null이다.
+ * - 첫 요청이 아직 진행 중이면(캐시가 비어 있음) 그 요청을 취소하고 다시 받는다. 이전 세션의 늦은 응답으로
+ *   대조하지 않기 위해서다(Codex 3 #1). 취소하면 결과가 비어 있는 상태로 돌아가므로 그동안 대조는 waiting이다.
  * - signedIn → signedIn(토큰만 갱신)은 잡지 않는다(C1-4, 기존부터 있던 한계).
  * 앱에 한 번만 마운트되는 곳에서 부른다. useCurrentMember 안에 두지 않는다(부르는 곳이 여럿이다).
  */
@@ -84,6 +86,12 @@ export function useRefreshMemberOnSignIn() {
       useSession.subscribe((state, prev) => {
         if (state.status !== 'signedIn' || prev.status === 'signedIn') return
         const queryKey = getGetApiMembersMeQueryKey()
+        if (queryClient.getQueryState(queryKey)?.fetchStatus === 'fetching') {
+          void queryClient
+            .cancelQueries({ queryKey, exact: true })
+            .then(() => queryClient.invalidateQueries({ queryKey, exact: true }))
+          return
+        }
         if (queryClient.getQueryData(queryKey) === undefined) return
         void queryClient.invalidateQueries({ queryKey, exact: true })
       }),
