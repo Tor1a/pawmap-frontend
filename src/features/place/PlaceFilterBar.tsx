@@ -1,0 +1,80 @@
+import { useId, type ReactNode, type Ref } from 'react'
+import { CATEGORY_CHIP_LABEL, CATEGORY_ORDER, FILTER_DESCRIPTION, FILTER_LABEL } from './labels'
+import type { PlaceFilters, PlaceFilterToggle } from './usePlaceFilters'
+
+type Props = {
+  filters: PlaceFilters
+  activeCount: number
+  onToggleCategory: (category: NonNullable<PlaceFilters['category']>) => void
+  onToggle: (key: PlaceFilterToggle) => void
+  onReset: () => void
+  /** 초기화 뒤 포커스를 옮길 첫 업종 칩("카페") */
+  firstCategoryRef?: Ref<HTMLButtonElement>
+  /** 조건 칩 뒤, 같은 가로 스크롤 영역에 둘 다른 필터(반려동물 종류). */
+  children?: ReactNode
+}
+
+const TOGGLES: PlaceFilterToggle[] = ['largeDogOk', 'noExtraFee', 'dedicatedOnly']
+
+function Chip({ pressed, label, ...rest }: { pressed: boolean; label: string; onClick: () => void; 'aria-describedby'?: string; ref?: Ref<HTMLButtonElement> }) {
+  return (
+    <button type="button" className="filter-chip" aria-pressed={pressed} {...rest}>
+      {pressed && (
+        <span className="filter-chip__check" aria-hidden="true">
+          ✓
+        </span>
+      )}
+      {label}
+    </button>
+  )
+}
+
+/**
+ * 필터 두 줄(확정 명세 1.1).
+ * 1줄: 업종 칩 6개(하나만, 다시 누르면 꺼짐). 2줄: 가로 스크롤 영역[조건 칩 3개 + children] │ 수 배지 + 필터 초기화.
+ */
+export function PlaceFilterBar({ filters, activeCount, onToggleCategory, onToggle, onReset, firstCategoryRef, children }: Props) {
+  const descriptionId = useId()
+  return (
+    <div className="filter-bar">
+      <div className="filter-bar__row filter-bar__categories" role="group" aria-label={FILTER_LABEL.categoryGroup}>
+        {CATEGORY_ORDER.map((category, i) => (
+          <Chip
+            key={category}
+            ref={i === 0 ? firstCategoryRef : undefined}
+            pressed={filters.category === category}
+            label={CATEGORY_CHIP_LABEL[category]}
+            onClick={() => onToggleCategory(category)}
+          />
+        ))}
+      </div>
+      <div className="filter-bar__row filter-bar__second">
+        <div className="filter-bar__scroll">
+          <div className="filter-bar__conditions" role="group" aria-label={FILTER_LABEL.conditionGroup}>
+            {TOGGLES.map((key) => (
+              <Chip
+                key={key}
+                pressed={filters[key]}
+                label={FILTER_LABEL[key]}
+                aria-describedby={`${descriptionId}-${key}`}
+                onClick={() => onToggle(key)}
+              />
+            ))}
+          </div>
+          {children}
+        </div>
+        {activeCount > 0 && (
+          <button type="button" className="filter-reset" aria-label={FILTER_LABEL.resetWithCount(activeCount)} onClick={onReset}>
+            <span className="filter-reset__count">{activeCount}</span>
+            {FILTER_LABEL.reset}
+          </button>
+        )}
+      </div>
+      {TOGGLES.map((key) => (
+        <span key={key} id={`${descriptionId}-${key}`} hidden>
+          {FILTER_DESCRIPTION[key]}
+        </span>
+      ))}
+    </div>
+  )
+}

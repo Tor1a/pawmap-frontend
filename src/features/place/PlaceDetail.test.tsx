@@ -5,7 +5,7 @@ import type { Place } from '../../shared/api'
 import { server } from '../../test/server'
 import { renderWithQuery } from '../../test/render'
 import { PlaceDetail } from './PlaceDetail'
-import { PLACE_DEFAULTS } from '../../test/fixtures/places'
+import { PLACE_DEFAULTS, TEST_PLACES } from '../../test/fixtures/places'
 
 const BASE: Place = {
   id: 500,
@@ -23,6 +23,19 @@ function respondWith(place: Place) {
 }
 
 describe('PlaceDetail', () => {
+  it('부모가 장소 id를 key로 준 children(리뷰)과 요약의 key가 겹치지 않는다', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const place = TEST_PLACES[0]
+    renderWithQuery(
+      <PlaceDetail placeId={place.id} onClose={vi.fn()}>
+        <p key={place.id}>리뷰 자리</p>
+      </PlaceDetail>,
+    )
+    await screen.findByRole('heading', { name: place.name })
+    expect(error.mock.calls.filter((args) => String(args[0]).includes('same key'))).toEqual([])
+    error.mockRestore()
+  })
+
   it('카카오 장소 ID가 없으면 카카오맵·네이버 지도는 이름과 주소 앞부분으로 검색하고, 길찾기는 이름과 좌표로 새 탭에서 연다', async () => {
     respondWith({ ...BASE, name: '카페, 숲길', address: '경기도 양평군 옥천면 상곡길 35-4' })
     renderWithQuery(<PlaceDetail placeId={500} onClose={vi.fn()} />)
@@ -77,13 +90,15 @@ describe('PlaceDetail', () => {
           conditions: '목줄 착용',
           extraFee: '1마리 1만원',
           verifiedOn: '2026-10-01',
+          decidesSize: false,
+          decidesExtraFee: false,
         },
-        { source: 'KCISA', sourceName: '출처 나', scope: 'UNKNOWN', allowedPets: ['CAT'], verifiedOn: '2025-03-02' },
+        { source: 'KCISA', sourceName: '출처 나', scope: 'UNKNOWN', allowedPets: ['CAT'], verifiedOn: '2025-03-02', decidesSize: false, decidesExtraFee: false },
       ],
     })
     renderWithQuery(<PlaceDetail placeId={500} onClose={vi.fn()} />)
 
-    const evidence = await screen.findByRole('region', { name: '동반 근거' })
+    const evidence = await screen.findByRole('region', { name: '출처별 동반 근거' })
     const items = within(evidence).getAllByRole('listitem')
     expect(items).toHaveLength(2)
 
@@ -107,7 +122,7 @@ describe('PlaceDetail', () => {
     respondWith(BASE)
     renderWithQuery(<PlaceDetail placeId={500} onClose={vi.fn()} />)
 
-    const evidence = await screen.findByRole('region', { name: '동반 근거' })
+    const evidence = await screen.findByRole('region', { name: '출처별 동반 근거' })
     expect(within(evidence).getByText('출처가 확인된 동반 근거가 없습니다.')).toBeInTheDocument()
   })
 
@@ -126,5 +141,24 @@ describe('PlaceDetail', () => {
     )
 
     expect(await screen.findByText('리뷰 영역')).toBeInTheDocument()
+  })
+
+  it('이름 바로 아래에 동반 조건 요약을, 식약처 근거가 있으면 배지와 안내를 보여준다', async () => {
+    respondWith(TEST_PLACES.find((p) => p.id === 3)!)
+    renderWithQuery(<PlaceDetail placeId={500} onClose={vi.fn()} />)
+
+    const heading = await screen.findByRole('heading', { name: '테스트 장소 03' })
+    const summary = screen.getByRole('region', { name: '동반 조건 요약' })
+    expect(heading.nextElementSibling).toBe(summary)
+    expect(screen.getByText('식약처 등록 업소')).toBeInTheDocument()
+    expect(screen.getByRole('note')).toHaveTextContent('식약처 등록 업소 안내')
+  })
+
+  it('식약처 근거가 없으면 배지와 안내가 없다', async () => {
+    respondWith(TEST_PLACES.find((p) => p.id === 1)!)
+    renderWithQuery(<PlaceDetail placeId={500} onClose={vi.fn()} />)
+    await screen.findByRole('region', { name: '동반 조건 요약' })
+    expect(screen.queryByText(/식약처/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('note')).not.toBeInTheDocument()
   })
 })

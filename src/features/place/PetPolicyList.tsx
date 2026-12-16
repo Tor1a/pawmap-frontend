@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import type { PetPolicy } from '../../shared/api'
-import { PET_POLICY_SCOPE_LABEL, PET_TYPE_LABEL } from './labels'
+import { PET_POLICY_LIST_TITLE, PET_POLICY_SCOPE_LABEL, PET_TYPE_LABEL } from './labels'
 
 type Props = {
   policies: PetPolicy[]
@@ -12,7 +12,7 @@ export function PetPolicyList({ policies }: Props) {
   return (
     <section className="pet-policies" aria-labelledby={titleId}>
       <h3 id={titleId} className="pet-policies__title">
-        동반 근거
+        {PET_POLICY_LIST_TITLE}
       </h3>
       {policies.length === 0 ? (
         <p className="pet-policies__empty">출처가 확인된 동반 근거가 없습니다.</p>
