@@ -117,6 +117,10 @@
   color: var(--moss);
 }
 
+.sidebar__hint + .sidebar__hint {
+  margin-top: -8px;
+}
+
 /* 기본(PC): 상세는 고정하고 목록만 스크롤한다. */
 .sidebar__body {
   display: flex;
@@ -159,6 +163,118 @@
 .pet-filter__option[aria-pressed='true'] {
   background: var(--forest);
   color: #fff;
+}
+
+/* 탐색 필터 두 줄(docs/design/explore-filters.md 1.1, components.md 12절 2.1) */
+.filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.filter-bar__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* 업종 줄은 360폭에서 한 줄에 들어가지만 글꼴 차이로 넘칠 때를 대비해 가로 스크롤을 둔다. */
+.filter-bar__categories,
+.filter-bar__scroll {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.filter-bar__scroll {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* 휠만 있는 마우스로도 가로로 넘길 수 있게 마우스 기기에서는 얇은 막대를 보인다. */
+@media (pointer: fine) {
+  .filter-bar__categories,
+  .filter-bar__scroll {
+    scrollbar-width: thin;
+  }
+}
+
+.filter-bar__conditions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.filter-bar__scroll .pet-filter {
+  flex: none;
+}
+
+.filter-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--moss);
+  font-size: 0.9rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.filter-chip:hover {
+  color: var(--ink);
+}
+
+.filter-chip[aria-pressed='true'] {
+  border-color: var(--forest);
+  background: var(--forest);
+  color: #fff;
+}
+
+.filter-chip__check {
+  font-weight: 600;
+}
+
+.filter-reset {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 4px 0 10px;
+  border: none;
+  border-left: 1px solid var(--line);
+  background: none;
+  color: var(--forest);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.filter-reset__count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--forest);
+  color: #fff;
+  font-size: 0.75rem;
+  line-height: 1;
+  text-decoration: none;
 }
 
 /* 장소 목록: 카드 상자 대신 얇은 선으로 나눈 한 줄씩의 목록 */
@@ -251,6 +367,53 @@
   color: var(--ochre-ink);
 }
 
+/* 식약처 등록 업소: 전용(ochre)·사용자 제보(점선)와 다른 색 */
+.mfds-badge {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--forest-soft);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--forest-deep);
+}
+
+/* 카드 크기·요금 한 줄(명세 1.2) */
+.place-card__facts {
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--moss);
+}
+
+.place-card__prefix {
+  color: var(--moss);
+}
+
+/* 값 모양(명세 1.2 표). "확인 안 됨"에는 초록·체크를 쓰지 않는다. 카드와 상세 요약이 같이 쓴다. */
+.fact-value {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.fact-value__symbol {
+  margin-right: 0.25em;
+}
+
+.fact-value[data-value='LARGE_OK'],
+.fact-value[data-value='NONE'] {
+  font-weight: 600;
+  color: var(--forest);
+}
+
+.fact-value[data-value='CONDITIONAL'] {
+  font-weight: 600;
+  color: var(--ochre-ink);
+}
+
+.fact-value[data-value='UNKNOWN'] {
+  font-weight: 400;
+  color: var(--moss);
+}
+
 /* 장소 상세: 지도 위 안내판처럼 위쪽에 숲색 띠를 둔다. */
 .place-detail {
   position: relative;
@@ -263,7 +426,7 @@
   box-shadow: 0 2px 0 var(--line);
   /* PC: 동반 근거가 길어도 목록이 남도록 상세 높이를 제한하고 안에서 스크롤한다. */
   flex-shrink: 0;
-  max-height: 55%;
+  max-height: max(55%, 340px);
   overflow-y: auto;
 }
 
@@ -345,6 +508,139 @@
   font-weight: 600;
 }
 
+/* 상세 동반 조건 요약(명세 1.3, components.md 12절 2.4·2.5) */
+.pet-summary {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+}
+
+/* 접기 버튼(㉮)은 제목 줄 오른쪽 끝. 좁으면 제목 아래로 내려가도 된다. */
+.pet-summary__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 8px;
+  margin: 0 0 4px;
+}
+
+.pet-summary__title {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+/* 줄 수 판정(useSummaryFold)이 줄 높이 20px를 기준으로 한다. */
+.pet-summary__fields {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 12px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.pet-summary__row {
+  display: contents;
+}
+
+.pet-summary__fields dt {
+  color: var(--moss);
+}
+
+.pet-summary__fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pet-summary__original {
+  font-weight: 400;
+  color: var(--moss);
+}
+
+.pet-summary__conditions {
+  white-space: pre-line;
+}
+
+/* 시각적으로만 접는다. 원문 전체는 DOM에 남아 화면 읽기 도구가 읽는다. */
+.pet-summary .is-folded {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--fold-lines);
+}
+
+/* 보이는 높이 24px, 터치 영역 44px(::after로 위·아래 10px씩) */
+.cond-toggle {
+  position: relative;
+  min-width: 44px;
+  height: 24px;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: var(--forest);
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 24px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cond-toggle::after {
+  content: '';
+  position: absolute;
+  top: -10px;
+  right: 0;
+  bottom: -10px;
+  left: 0;
+}
+
+.cond-toggle:hover {
+  color: var(--forest-deep);
+}
+
+.pet-summary__source {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 8px;
+  margin: 6px 0 0;
+  font-size: 0.78rem;
+  color: var(--moss);
+}
+
+.pet-summary__source + .pet-summary__source {
+  margin-top: 2px;
+}
+
+.pet-summary__scale {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  color: var(--moss);
+}
+
+.mfds-note {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 0.85rem;
+  color: var(--ink);
+}
+
+.mfds-note__title {
+  display: block;
+  font-weight: 600;
+  color: var(--forest-deep);
+}
+
+.mfds-note p {
+  margin: 0;
+}
+
 .pet-policies {
   margin-top: 16px;
   padding-top: 14px;
@@ -418,7 +714,21 @@
   color: var(--moss);
 }
 
-/* 목록 오류의 [다시 시도]. 빈 목록 보조 진입점(review-button)에는 적용하지 않는다. */
+.list-message p {
+  margin: 0;
+}
+
+.list-message__title {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.list-message .list-message__hint {
+  margin-top: 4px;
+  font-size: 0.85rem;
+}
+
+/* 목록 오류의 [다시 시도]와 필터 0곳의 [필터 초기화]. 빈 목록 보조 진입점(.list-entry 안 review-button)에는 적용하지 않는다. */
 .list-message > button {
   margin-left: 4px;
   padding: 4px 12px;
@@ -427,6 +737,14 @@
   background: var(--surface);
   color: var(--forest);
   font-weight: 500;
+}
+
+/* 안내 안 버튼(다시 시도·필터 초기화): 터치 영역 44px, 안내 위 12px */
+.list-message .list-message__action {
+  min-width: 44px;
+  min-height: 44px;
+  margin: 12px 0 0;
+  padding: 0 16px;
 }
 
 .map-area {
@@ -449,24 +767,43 @@
   text-align: center;
 }
 
+/* 모바일 판정은 폭 하나다(C-4). shared/lib/useMediaQuery.ts의 MOBILE_QUERY와 같은 조건이다. */
 @media (max-width: 720px) {
+  /* minmax(0, 1fr): 가로 스크롤 필터 줄의 내용 폭이 격자를 넓히지 않게 한다(B-1). */
   .layout {
-    grid-template-columns: 1fr;
-    grid-template-rows: 45vh 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 45vh minmax(0, 1fr);
   }
 
   .map-area {
     grid-row: 1;
   }
 
+  /* 사이드바 전체가 스크롤된다. 머리는 고정하지 않고 목록과 함께 올라간다(명세 1.3). */
   .sidebar {
     grid-row: 2;
+    min-width: 0;
+    overflow-y: auto;
     border-right: none;
     border-top: 1px solid var(--line);
   }
 
+  .sidebar__header,
+  .sidebar__body {
+    flex: none;
+  }
+
+  .sidebar__list {
+    overflow-y: visible;
+  }
+
   .sidebar__header {
     padding: 16px 16px 12px;
+  }
+
+  /* 상세가 열린 동안 브랜드 줄만 남긴 머리 */
+  .sidebar__header--collapsed {
+    padding: 10px 16px;
   }
 
   .brand__name {
@@ -480,17 +817,44 @@
 
   .place-detail {
     margin: 12px 12px 4px;
+    max-height: none;
+    overflow-y: visible;
   }
 }
 
-/* 모바일이나 낮은 화면(휴대폰 가로 등): 목록이 좁아지지 않도록 상세와 목록을 함께 스크롤한다. */
-@media (max-width: 720px), (max-height: 600px) {
+/* 데스크톱(폭 720 초과) 전용. 모바일 분기의 계산 결과가 바뀌지 않도록 데스크톱 조건 안에 둔다(S-5).
+   목록 최소 높이 160px(카드 한 장 146 + 14)을 보장하고, 남는 높이가 모자라면 본문 전체가 스크롤되어
+   목록과 다시 시도 버튼에 닿는다(명세 1.3-1 규칙 3). */
+@media (width > 720px) {
+  .sidebar__body {
+    overflow-y: auto;
+  }
+
+  .sidebar__list {
+    flex: 1 1 0;
+    min-height: 160px;
+  }
+}
+
+/* 짧은 데스크톱 창: 상세가 열린 동안 접힌 머리(명세 1.3-1 규칙 1).
+   shared/lib/useMediaQuery.ts의 SHORT_DESKTOP_QUERY와 같은 조건이다. */
+@media (width > 720px) and (max-height: 700px) {
+  .sidebar__header--collapsed {
+    padding: 10px 20px;
+  }
+}
+
+/* 넓고 낮은 화면(휴대폰 가로 등): 목록이 좁아지지 않도록 상세와 목록을 함께 스크롤한다.
+   폭 720px 이하는 위 모바일 분기(사이드바 전체 스크롤)가 맡는다(C-4).
+   shared/lib/useMediaQuery.ts의 BODY_SCROLL_DESKTOP_QUERY와 같은 조건이다. */
+@media (width > 720px) and (max-height: 600px) {
   .sidebar__body {
     display: block;
     overflow-y: auto;
   }
 
   .sidebar__list {
+    min-height: 0;
     overflow-y: visible;
   }
 
@@ -832,6 +1196,13 @@
   cursor: not-allowed;
 }
 
+/* 탐색 필터 칩·초기화도 같은 모양으로 막는다(반려동물 필터와 같은 규칙). */
+.filter-bar--disabled .filter-chip,
+.filter-bar--disabled .filter-reset {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .location-search__input:disabled {
   background: var(--paper);
   cursor: not-allowed;
@@ -907,13 +1278,14 @@
     order: 3;
   }
 
-  /* 근처 확인부터(S-04~): 머리를 브랜드 줄(로그인·로그아웃)만 남기고 접는다. 검색·필터·진입점은 어차피 비활성이다. */
+  /* 근처 확인부터(S-04~): 머리를 브랜드 줄(로그인·로그아웃)만 남기고 접는다. 검색·필터(탐색 필터 줄 포함)·진입점은 어차피 비활성이다. */
   .layout--submitting .sidebar__header {
     padding: 10px 16px;
   }
 
   .layout--submitting .sidebar__hint,
   .layout--submitting .location-search,
+  .layout--submitting .filter-bar,
   .layout--submitting .submission-entry {
     display: none;
   }

@@ -11,7 +11,16 @@ import { EMPTY_REVIEW_SUMMARY } from './places'
 export const SUBMISSION_CENTER = { lat: 37.57, lng: 126.982 } as const
 
 // 제보 근거의 scope는 제보 리뷰의 visitedArea로 정해진다(INDOOR는 ALL_AREAS, 그 밖은 PARTIAL). 기본은 실내까지 간 제보다.
-const userPolicy: PetPolicy = { source: 'USER', sourceName: '사용자 제보', scope: 'ALL_AREAS', allowedPets: ['DOG'], verifiedOn: '2026-12-01' }
+// 제보에는 크기·요금 정보가 없어 장소 값이 UNKNOWN이고, 어느 근거도 값을 정하지 않는다(decides* false).
+const userPolicy: PetPolicy = {
+  source: 'USER',
+  sourceName: '사용자 제보',
+  scope: 'ALL_AREAS',
+  allowedPets: ['DOG'],
+  verifiedOn: '2026-12-01',
+  decidesSize: false,
+  decidesExtraFee: false,
+}
 
 const base: Omit<Place, 'id' | 'name' | 'lat' | 'lng'> = {
   category: 'CAFE',
@@ -20,6 +29,8 @@ const base: Omit<Place, 'id' | 'name' | 'lat' | 'lng'> = {
   petPolicies: [userPolicy],
   reviewSummary: EMPTY_REVIEW_SUMMARY,
   userSubmitted: true,
+  sizeAllowance: 'UNKNOWN',
+  extraFeeStatus: 'UNKNOWN',
 }
 
 export const TEST_SUBMITTED_PLACES: Place[] = [

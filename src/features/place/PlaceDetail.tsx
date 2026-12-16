@@ -2,9 +2,11 @@ import { useImperativeHandle, useRef, type ReactNode, type Ref } from 'react'
 import { ApiError, type Place } from '../../shared/api'
 import { kakaoMapRouteUrl, kakaoMapViewUrl, naverMapViewUrl } from './mapLinks'
 import { USER_SUBMITTED_BADGE, USER_SUBMITTED_NOTICE } from './copy'
-import { categoryLabel, PET_TYPE_LABEL } from './labels'
+import { categoryLabel, DEDICATED_BADGE, MFDS_BADGE, PET_TYPE_LABEL } from './labels'
 import './place.css'
 import { PetPolicyList } from './PetPolicyList'
+import { PetPolicySummary } from './PetPolicySummary'
+import { isMfdsRegistered } from './placeFacts'
 import { usePlaceDetail } from './usePlaceDetail'
 
 type Props = {
@@ -51,11 +53,15 @@ export function PlaceDetail({ placeId, onClose, children, afterLinks, notFound, 
           <p className="place-detail__category">
             {categoryLabel(place.category)}
             {place.userSubmitted && <span className="user-badge">{USER_SUBMITTED_BADGE}</span>}
-            {place.petDedicated && <span className="dedicated-badge">반려동물 전용</span>}
+            {place.petDedicated && <span className="dedicated-badge">{DEDICATED_BADGE}</span>}
+            {isMfdsRegistered(place) && <span className="mfds-badge">{MFDS_BADGE}</span>}
           </p>
           <h2 ref={nameRef} className="place-detail__name" tabIndex={-1}>
             {place.name}
           </h2>
+          {/* 동반 근거 요약을 이름 바로 아래에 둔다(상세 첫 화면). 출처별 전체 근거는 아래 PetPolicyList. */}
+          {/* 장소가 바뀌면 펼침 상태를 새로 시작한다. 같은 줄의 children(리뷰)도 장소 id를 key로 쓰므로 접두어를 붙인다. */}
+          <PetPolicySummary key={`summary-${place.id}`} place={place} />
           {place.address && <p className="place-detail__address">{place.address}</p>}
           {place.userSubmitted && <p className="user-notice">{USER_SUBMITTED_NOTICE}</p>}
           <p className="place-detail__links">

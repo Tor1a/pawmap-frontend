@@ -13,7 +13,7 @@ import { ReportScope } from './ReportScope'
 
 const PLACE_ID = 900_500
 const SUBMITTED = {
-  id: PLACE_ID, name: '제보 카페', category: 'CAFE', lat: 37.5665, lng: 126.978,
+  id: PLACE_ID, name: '제보 카페', category: 'CAFE' as const, lat: 37.5665, lng: 126.978,
   allowedPets: ['DOG' as const], petDedicated: false, petPolicies: [], ...PLACE_DEFAULTS,
 }
 const PLACE_TARGET: ReportTarget = { type: 'PLACE', id: PLACE_ID, placeId: PLACE_ID, subject: '제보 카페' }

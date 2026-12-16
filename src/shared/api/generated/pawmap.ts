@@ -29,6 +29,47 @@ export const PetType = {
 } as const;
 
 /**
+ * TOURIST_SPOT: 관광지·여행지·레포츠, CULTURE: 박물관·미술관·문예회관·문화시설
+ */
+export type PlaceCategory = typeof PlaceCategory[keyof typeof PlaceCategory];
+
+
+export const PlaceCategory = {
+  CAFE: 'CAFE',
+  RESTAURANT: 'RESTAURANT',
+  PARK: 'PARK',
+  ACCOMMODATION: 'ACCOMMODATION',
+  TOURIST_SPOT: 'TOURIST_SPOT',
+  CULTURE: 'CULTURE',
+} as const;
+
+/**
+ * 장소가 받아 주는 개 크기(소형 10kg 이하, 중형 11~24kg, 대형 25kg 이상). UP_TO_SMALL: 소형까지, UP_TO_MEDIUM: 중형까지, LARGE_OK: 대형 가능, CONDITIONAL: 대형견이 조건(구역·요일·입마개 등)에서만 가능하거나 원문 해석이 갈림, UNKNOWN: 크기 정보 없음·분류 못 함. 근거마다 sizeLimit과 conditions 원문을 함께 보고 정한다. 근거가 여럿이면 UP_TO_SMALL < UP_TO_MEDIUM < CONDITIONAL < LARGE_OK 중 가장 좁은 값이며 UNKNOWN 근거는 비교에서 뺀다. 분류 규칙이 바뀌어도 값 목록은 그대로다
+ */
+export type SizeAllowance = typeof SizeAllowance[keyof typeof SizeAllowance];
+
+
+export const SizeAllowance = {
+  UP_TO_SMALL: 'UP_TO_SMALL',
+  UP_TO_MEDIUM: 'UP_TO_MEDIUM',
+  LARGE_OK: 'LARGE_OK',
+  CONDITIONAL: 'CONDITIONAL',
+  UNKNOWN: 'UNKNOWN',
+} as const;
+
+/**
+ * 반려동물 추가 요금. NONE: 없음으로 확인, CHARGED: 있음(금액·예치금·견당 요금·"변동" 포함), UNKNOWN: 요금 정보 없음. 근거마다 extraFee, conditions, sizeLimit 원문을 함께 보고 정한다(extraFee가 없거나 "없음"이어도 conditions나 sizeLimit에 예치금·입장료 등 요금 문구가 있으면 CHARGED). 근거가 여럿이면 하나라도 CHARGED면 CHARGED, UNKNOWN을 뺀 나머지가 모두 NONE이면 NONE
+ */
+export type ExtraFeeStatus = typeof ExtraFeeStatus[keyof typeof ExtraFeeStatus];
+
+
+export const ExtraFeeStatus = {
+  NONE: 'NONE',
+  CHARGED: 'CHARGED',
+  UNKNOWN: 'UNKNOWN',
+} as const;
+
+/**
  * KTO: 한국관광공사, KCISA: 한국문화정보원, MFDS: 식품의약품안전처, USER: 회원 제보(sourceName "사용자 제보")
  */
 export type PetPolicySource = typeof PetPolicySource[keyof typeof PetPolicySource];
@@ -72,6 +113,10 @@ export interface PetPolicy {
   extraFee?: string;
   /** 출처가 이 정보를 작성·수정한 날짜 */
   verifiedOn: string;
+  /** 이 근거가 장소의 sizeAllowance를 정했는지. 장소 값과 같은 분류를 낸 근거 중 petPolicies 순서로 첫 근거 하나만 true. 장소 값이 UNKNOWN이면 모두 false */
+  decidesSize: boolean;
+  /** 이 근거가 장소의 extraFeeStatus를 정했는지. 규칙은 decidesSize와 같다 */
+  decidesExtraFee: boolean;
 }
 
 export type ReviewSummaryPets = {
@@ -106,8 +151,7 @@ export interface ReviewSummary {
 export interface Place {
   id: number;
   name: string;
-  /** 예: CAFE, RESTAURANT, PARK, ACCOMMODATION, TOURIST_SPOT(관광지·여행지·레포츠), CULTURE(박물관·미술관·문예회관·문화시설) */
-  category: string;
+  category: PlaceCategory;
   address?: string;
   lat: number;
   lng: number;
@@ -115,6 +159,8 @@ export interface Place {
   allowedPets: PetType[];
   /** 애견카페처럼 반려동물 전용 장소인지 */
   petDedicated: boolean;
+  sizeAllowance: SizeAllowance;
+  extraFeeStatus: ExtraFeeStatus;
   /** 출처별 반려동물 동반 근거. verifiedOn 최신순 */
   petPolicies: PetPolicy[];
   reviewSummary: ReviewSummary;
@@ -128,7 +174,7 @@ export interface Place {
 }
 
 /**
- * REGION: 행정구역·주소, PLACE: 장소·역·명소
+ * REGION: 행정구역·주소, PLACE: 장소·역·명소. 업종 정보로 가게(음식점·카페·편의점·병원·대형마트·백화점 등)로 분류된 장소는 후보에서 빼므로 PLACE는 역·명소·숙박·문화시설·시장·쇼핑몰·주차장 등이 온다. 업종을 판별할 수 없는 장소는 포함될 수 있다
  */
 export type LocationCandidateKind = typeof LocationCandidateKind[keyof typeof LocationCandidateKind];
 
@@ -139,7 +185,7 @@ export const LocationCandidateKind = {
 } as const;
 
 export interface LocationCandidate {
-  /** REGION: 행정구역·주소, PLACE: 장소·역·명소 */
+  /** REGION: 행정구역·주소, PLACE: 장소·역·명소. 업종 정보로 가게(음식점·카페·편의점·병원·대형마트·백화점 등)로 분류된 장소는 후보에서 빼므로 PLACE는 역·명소·숙박·문화시설·시장·쇼핑몰·주차장 등이 온다. 업종을 판별할 수 없는 장소는 포함될 수 있다 */
   kind: LocationCandidateKind;
   name: string;
   /** PLACE만. 도로명 주소 우선, 없으면 지번 주소. 없으면 키 생략 */

@@ -1,35 +1,73 @@
 import type { ReactNode } from 'react'
 import type { Place } from '../../shared/api'
+import { FILTER_LABEL, LIST_MESSAGE } from './labels'
 import { PlaceCard } from './PlaceCard'
 
 type Props = {
+  /** 화면 필터로 이미 거른 목록 */
   places: Place[] | undefined
   isPending: boolean
   isError: boolean
   onRetry: () => void
   selectedPlaceId: number | null
   onSelect: (id: number) => void
-  /** 빈 목록 안내 아래 둘째 줄에 놓을 것(예: 장소 제보 보조 진입점). 없으면 안내 한 줄만 그린다 */
+  /** 켜진 필터(반려동물 종류 포함)가 하나라도 있는지 */
+  filtersActive: boolean
+  onResetFilters: () => void
+  /** 조회 반경이 상한에 걸렸으면 그 거리(km). 지도 기능을 import하지 않도록 App이 넘긴다. */
+  clampedKm?: number
+  /** 빈 목록 안내 아래에 놓을 것(예: 장소 제보 보조 진입점). 필터 유무와 관계없이 빈 목록의 마지막 줄에 그린다 */
   emptyAction?: ReactNode
 }
 
-export function PlaceList({ places, isPending, isError, onRetry, selectedPlaceId, onSelect, emptyAction }: Props) {
-  if (isPending) return <p className="list-message" role="status">주변 장소를 찾는 중…</p>
+export function PlaceList({
+  places,
+  isPending,
+  isError,
+  onRetry,
+  selectedPlaceId,
+  onSelect,
+  filtersActive,
+  onResetFilters,
+  clampedKm,
+  emptyAction,
+}: Props) {
+  if (isPending)
+    return (
+      <p className="list-message" role="status">
+        {filtersActive ? LIST_MESSAGE.loadingFiltered : LIST_MESSAGE.loading}
+      </p>
+    )
   if (isError)
     return (
       <div className="list-message" role="alert">
-        장소를 불러오지 못했습니다.{' '}
-        <button type="button" onClick={onRetry}>
-          다시 시도
+        <p className="list-message__title">{LIST_MESSAGE.error}</p>
+        <p className="list-message__hint">{filtersActive ? LIST_MESSAGE.errorFilteredHint : LIST_MESSAGE.errorHint}</p>
+        <button type="button" className="list-message__action" onClick={onRetry}>
+          {LIST_MESSAGE.retry}
         </button>
       </div>
     )
   if (!places || places.length === 0) {
-    const message = '이 근처에는 조건에 맞는 장소가 없어요. 지도를 옮겨 보세요.'
-    if (!emptyAction) return <p className="list-message">{message}</p>
+    if (!filtersActive) {
+      if (!emptyAction) return <p className="list-message">{LIST_MESSAGE.empty}</p>
+      return (
+        <div className="list-message">
+          <p className="list-message__text">{LIST_MESSAGE.empty}</p>
+          {emptyAction}
+        </div>
+      )
+    }
+    // 필터 결과 0곳은 오류가 아니므로 role="alert"를 쓰지 않는다(AC-0-1).
     return (
       <div className="list-message">
-        <p className="list-message__text">{message}</p>
+        <p className="list-message__title">{LIST_MESSAGE.emptyFiltered}</p>
+        <p className="list-message__hint">
+          {clampedKm === undefined ? LIST_MESSAGE.emptyFilteredHint : LIST_MESSAGE.emptyFilteredClampedHint(clampedKm)}
+        </p>
+        <button type="button" className="list-message__action" onClick={onResetFilters}>
+          {FILTER_LABEL.reset}
+        </button>
         {emptyAction}
       </div>
     )

@@ -16,24 +16,36 @@ const sdk = vi.hoisted(() => ({
   mapProps: {} as Record<string, (map: unknown) => void>,
   // 크기 변화 처리(relayout)의 호출 순서를 기록한다.
   calls: [] as string[],
+  circles: [] as Record<string, unknown>[],
+  /** onCreate로 넘길 지도. 없으면 panTo만 있는 지도 */
+  createdMap: null as Record<string, unknown> | null,
 }))
+
+// 기본 지도: 지금 저장된 중심을 보이고 범위가 아주 좁다(반경은 최소값). 생성 시 setView가 상태를 바꾸지 않는다.
+function defaultMap() {
+  const { lat, lng } = useMapStore.getState().center
+  const point = { getLat: () => lat, getLng: () => lng }
+  return {
+    panTo: sdk.panTo,
+    getCenter: () => point,
+    getBounds: () => ({ getNorthEast: () => point }),
+    relayout: () => sdk.calls.push('relayout'),
+    setCenter: (c: unknown) => sdk.calls.push(`setCenter:${JSON.stringify(c)}`),
+  }
+}
 
 vi.mock('react-kakao-maps-sdk', () => ({
   useKakaoLoader: () => [sdk.loading, undefined],
   Map: ({ children, onCreate, ...props }: { children: ReactNode; onCreate?: (map: unknown) => void }) => {
     sdk.mapProps = props as typeof sdk.mapProps
     useEffect(() => {
-      onCreate?.({
-        panTo: sdk.panTo,
-        getCenter: () => {
-          sdk.calls.push('getCenter')
-          return { lat: 37.3, lng: 127.3 }
-        },
-        relayout: () => sdk.calls.push('relayout'),
-        setCenter: (c: unknown) => sdk.calls.push(`setCenter:${JSON.stringify(c)}`),
-      })
+      onCreate?.(sdk.createdMap ?? defaultMap())
     }, [onCreate])
     return <div data-testid="map">{children}</div>
+  },
+  Circle: (props: Record<string, unknown>) => {
+    sdk.circles.push(props)
+    return <div data-testid="range-circle" />
   },
   MapMarker: ({ title, image }: { title: string; image?: { src: string } }) => {
     const [src, setSrc] = useState(image?.src ?? 'default')
@@ -68,6 +80,8 @@ beforeEach(() => {
   sdk.loading = false
   sdk.panTo.mockClear()
   sdk.calls = []
+  sdk.circles = []
+  sdk.createdMap = null
 })
 
 afterEach(() => {
@@ -114,7 +128,11 @@ describe('KakaoMap 선택 장소로 이동', () => {
 })
 
 describe('KakaoMap 사용자 탐색 감지', () => {
-  const map = { getCenter: () => ({ getLat: () => 37.5, getLng: () => 127 }) }
+  const map = {
+    getCenter: () => ({ getLat: () => 37.5, getLng: () => 127 }),
+    // 중심에서 북동쪽 모서리까지 약 4.6km
+    getBounds: () => ({ getNorthEast: () => ({ getLat: () => 37.53, getLng: () => 127.04 }) }),
+  }
 
   it.each(['onDragStart', 'onZoomStart'])('%s가 발생하면 탐색한 것으로 표시한다', (event) => {
     renderMap(null)
@@ -137,6 +155,90 @@ describe('KakaoMap 사용자 탐색 감지', () => {
     act(() => sdk.mapProps.onIdle(map))
     expect(useMapStore.getState().center).toEqual({ lat: 37.5, lng: 127 })
     expect(useMapStore.getState().explored).toBe(false)
+  })
+
+  it('BUG-R1: 첫 onIdle이 오지 않아도 지도를 만들 때 보이는 범위로 반경을 한 번 정한다(탐색으로 보지 않음)', () => {
+    sdk.createdMap = { panTo: sdk.panTo, ...map }
+    const views: unknown[] = []
+    const unsubscribe = useMapStore.subscribe((s, prev) => {
+      if (s.radius !== prev.radius || s.center !== prev.center) views.push({ center: s.center, radius: s.radius })
+    })
+    renderMap(null)
+    unsubscribe()
+    expect(useMapStore.getState().center).toEqual({ lat: 37.5, lng: 127 })
+    expect(useMapStore.getState().radius).toBe(5000)
+    expect(useMapStore.getState().explored).toBe(false)
+    expect(views).toHaveLength(1)
+
+    // 그 뒤 같은 화면의 onIdle이 와도 중심·반경은 같다(같은 쿼리 키라 요청이 늘지 않는다).
+    act(() => sdk.mapProps.onIdle(map))
+    expect(useMapStore.getState().radius).toBe(5000)
+  })
+
+  it('onIdle에서 보이는 범위로 반경을 정해 중심과 함께 저장한다', () => {
+    renderMap(null)
+    act(() => sdk.mapProps.onIdle(map))
+    expect(useMapStore.getState().center).toEqual({ lat: 37.5, lng: 127 })
+    expect(useMapStore.getState().radius).toBe(5000)
+    expect(useMapStore.getState().radiusClamped).toBe(false)
+  })
+
+  it('화면이 50km보다 넓으면 반경 50000과 상한 표시를 저장하고, 다시 좁히면 표시를 지운다', () => {
+    renderMap(null)
+    const wide = {
+      getCenter: () => ({ getLat: () => 37.5, getLng: () => 127 }),
+      // 북쪽으로 약 0.6도(약 67km)
+      getBounds: () => ({ getNorthEast: () => ({ getLat: () => 38.1, getLng: () => 127 }) }),
+    }
+    act(() => sdk.mapProps.onIdle(wide))
+    expect(useMapStore.getState().radius).toBe(50_000)
+    expect(useMapStore.getState().radiusClamped).toBe(true)
+
+    act(() => sdk.mapProps.onIdle(map))
+    expect(useMapStore.getState().radius).toBe(5000)
+    expect(useMapStore.getState().radiusClamped).toBe(false)
+  })
+
+  it('아주 가까운 화면(중심과 모서리가 같음)도 최소 반경 3000을 저장한다', () => {
+    renderMap(null)
+    const tiny = {
+      getCenter: () => ({ getLat: () => 37.5, getLng: () => 127 }),
+      getBounds: () => ({ getNorthEast: () => ({ getLat: () => 37.5, getLng: () => 127 }) }),
+    }
+    act(() => sdk.mapProps.onIdle(tiny))
+    expect(useMapStore.getState().radius).toBe(3000)
+  })
+})
+
+describe('KakaoMap 조회 범위 원', () => {
+  it('rangeCircle이 없으면 원을 그리지 않는다', () => {
+    renderMap(null)
+    expect(screen.queryByTestId('range-circle')).not.toBeInTheDocument()
+  })
+
+  it('rangeCircle이 있으면 그 중심·반지름으로 숲색 테두리 원을 핀보다 아래에, 누를 수 없게 그린다', () => {
+    render(
+      <KakaoMap
+        places={PLACES}
+        selectedPlaceId={null}
+        onSelectPlace={vi.fn()}
+        rangeCircle={{ center: { lat: 33.46, lng: 126.31 }, radius: 50_000 }}
+      />,
+    )
+    expect(screen.getByTestId('range-circle')).toBeInTheDocument()
+    const props = sdk.circles.at(-1)!
+    expect(props).toMatchObject({
+      center: { lat: 33.46, lng: 126.31 },
+      radius: 50_000,
+      strokeColor: '#2e6a4c',
+      strokeWeight: 2,
+      strokeOpacity: 1,
+      strokeStyle: 'solid',
+      fillColor: '#2e6a4c',
+      fillOpacity: 0.06,
+    })
+    expect(props.zIndex as number).toBeLessThan(0)
+    expect(Object.keys(props).filter((key) => key.startsWith('on'))).toEqual([])
   })
 })
 
@@ -196,7 +298,18 @@ describe('KakaoMap 크기 변화', () => {
         disconnect() {}
       },
     )
+    // 지도 생성 때 보이는 범위를 한 번 읽으므로(BUG-R1) 크기 변화 전 기록은 지운다.
+    const point = { lat: 37.3, lng: 127.3, getLat: () => 37.3, getLng: () => 127.3 }
+    sdk.createdMap = {
+      ...defaultMap(),
+      getCenter: () => {
+        sdk.calls.push('getCenter')
+        return point
+      },
+      getBounds: () => ({ getNorthEast: () => point }),
+    }
     renderMap(null)
+    sdk.calls = []
     act(() => resize())
     expect(sdk.calls).toEqual(['getCenter', 'relayout', `setCenter:${JSON.stringify({ lat: 37.3, lng: 127.3 })}`])
   })
@@ -204,7 +317,8 @@ describe('KakaoMap 크기 변화', () => {
 
 describe('KakaoMap 제보 핀', () => {
   it('centerPin이 있으면 가운데 고정 핀과 꼬리표를 그리고, 지도를 움직이는 동안 들어 올린다', () => {
-    const map = { getCenter: () => ({ getLat: () => 37.5, getLng: () => 127 }) }
+    const point = { getLat: () => 37.5, getLng: () => 127 }
+    const map = { getCenter: () => point, getBounds: () => ({ getNorthEast: () => point }) }
     render(<KakaoMap places={PLACES} selectedPlaceId={null} onSelectPlace={vi.fn()} centerPin={{ label: '제보 위치' }} />)
     const pin = screen.getByTestId('center-pin')
     expect(pin).toHaveTextContent('제보 위치')

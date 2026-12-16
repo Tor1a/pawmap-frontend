@@ -575,11 +575,15 @@ export function createSubmissionHandlers(places: Place[]) {
         mockCommunity.places.push({
           id: placeId,
           name,
-          category,
+          // 제보 카테고리와 장소 카테고리는 명세상 같은 여섯 값이다(위에서 검사함).
+          category: category as Place['category'],
           lat,
           lng,
           allowedPets: review.value.pets,
           petDedicated: false,
+          // 제보에는 크기·요금 정보가 없다. 장소 값이 UNKNOWN이면 어느 근거도 값을 정하지 않는다(명세 PetPolicy.decidesSize).
+          sizeAllowance: 'UNKNOWN',
+          extraFeeStatus: 'UNKNOWN',
           petPolicies: [
             {
               source: 'USER',
@@ -587,6 +591,8 @@ export function createSubmissionHandlers(places: Place[]) {
               scope: submittedScope(review.value.visitedArea),
               allowedPets: review.value.pets,
               verifiedOn: new Date().toISOString().slice(0, 10),
+              decidesSize: false,
+              decidesExtraFee: false,
             },
           ],
           reviewSummary: summarize([]),
@@ -706,8 +712,23 @@ export function seedMockReviewsForPlace(placeId: number, n: number): number[] {
  * 개발 목업은 빈 데이터로 시작하는 원칙을 지키므로 콘솔에서 부를 때만 쓴다.
  */
 export function seedMockDemo(center: { lat: number; lng: number }) {
-  const base = { category: 'CAFE', allowedPets: ['DOG'] as Place['allowedPets'], petDedicated: false, userSubmitted: true }
-  const policy = { source: 'USER' as const, sourceName: '사용자 제보', scope: 'UNKNOWN' as const, allowedPets: ['DOG'] as Place['allowedPets'], verifiedOn: new Date().toISOString().slice(0, 10) }
+  const base = {
+    category: 'CAFE' as Place['category'],
+    allowedPets: ['DOG'] as Place['allowedPets'],
+    petDedicated: false,
+    userSubmitted: true,
+    sizeAllowance: 'UNKNOWN' as const,
+    extraFeeStatus: 'UNKNOWN' as const,
+  }
+  const policy = {
+    source: 'USER' as const,
+    sourceName: '사용자 제보',
+    scope: 'UNKNOWN' as const,
+    allowedPets: ['DOG'] as Place['allowedPets'],
+    verifiedOn: new Date().toISOString().slice(0, 10),
+    decidesSize: false,
+    decidesExtraFee: false,
+  }
   const names = ['목업 제보 카페', '목업 제보 공원']
   names.forEach((name, i) => {
     const id = mockCommunity.nextPlaceId++

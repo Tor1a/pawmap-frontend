@@ -38,7 +38,8 @@ vi.mock('./features/map/KakaoMap', () => ({
 }))
 
 const [CAFE, PARK] = TEST_SUBMITTED_PLACES
-const BAKERY: Place = { ...CAFE, id: 9100, name: '테스트 빵집', category: 'BAKERY', lat: 37.5701, lng: 126.982 }
+const BAKERY: Place = { ...CAFE, id: 9100, name: '테스트 빵집', // 명세에 없는 카테고리가 런타임에 오는 경우(그대로 보인다)
+  category: 'BAKERY' as Place['category'], lat: 37.5701, lng: 126.982 }
 /** 근처 100m 안에 아무것도 없는 곳 */
 const EMPTY_SPOT = { lat: 35.1, lng: 129.04 }
 const C01 = "제보하려면 위의 '로그인'을 눌러 주세요."
@@ -207,6 +208,38 @@ describe('제보 진입점(S-00~S-02)', () => {
     expect(screen.getByText(C01)).toBeInTheDocument()
 
     await user.click(within(list).getAllByRole('button')[0])
+    expect(screen.queryByText(C01)).not.toBeInTheDocument()
+  })
+})
+
+describe('탐색 필터와 함께(develop 병합)', () => {
+  it('제보 중에는 업종·조건 칩과 필터 초기화도 반려동물 필터처럼 막고, 켠 값은 그대로 보인다', async () => {
+    const user = await renderSignedIn()
+    await user.click(screen.getByRole('button', { name: '카페' }))
+    await user.click(entry())
+    await screen.findByRole('heading', { level: 2, name: '제보할 위치 정하기' })
+
+    expect(screen.getByRole('button', { name: '카페' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '카페' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '대형견 가능' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '켜진 필터 1개, 필터 초기화' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '강아지' })).toBeDisabled()
+  })
+
+  it('S-02 띠는 업종·조건 필터를 바꾸면 사라진다(반려동물 필터와 같은 규칙)', async () => {
+    useSession.setState({ accessToken: null, status: 'signedOut' })
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await screen.findByRole('list', { name: '장소 목록' })
+
+    await user.click(entry())
+    expect(screen.getByText(C01)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '대형견 가능' }))
+    expect(screen.queryByText(C01)).not.toBeInTheDocument()
+
+    await user.click(entry())
+    expect(screen.getByText(C01)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '카페' }))
     expect(screen.queryByText(C01)).not.toBeInTheDocument()
   })
 })

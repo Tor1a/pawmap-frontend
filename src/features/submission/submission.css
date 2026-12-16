@@ -1,6 +1,6 @@
 /* 장소 제보 흐름. 값은 index.css :root 변수만 쓴다. 좁은 화면 배치 수정자(layout--*)는 App.css에 있다. */
 
-/* ── 진입점(사이드바 머리 필터 줄 오른쪽) ── */
+/* ── 진입점(사이드바 머리 탐색 필터 줄 아래, 오른쪽) ── */
 .submission-entry__row {
   display: flex;
   align-items: center;
@@ -8,8 +8,14 @@
   gap: 8px;
 }
 
+.submission-entry {
+  margin-top: 8px;
+}
+
+/* 반려동물 필터가 탐색 필터 줄로 옮겨 간 뒤 진입점은 이 줄에 홀로 놓인다. 오른쪽 자리를 지킨다. */
 .submission-entry__button {
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 .submission-entry__reason {

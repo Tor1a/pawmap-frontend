@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
-import { CustomOverlayMap, Map, MapMarker, useKakaoLoader } from 'react-kakao-maps-sdk'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Circle, CustomOverlayMap, Map, MapMarker, useKakaoLoader } from 'react-kakao-maps-sdk'
 import type { Place } from '../../shared/api'
-import type { LatLng } from '../../shared/lib/geo'
+import { viewRadius, type LatLng } from '../../shared/lib/geo'
 import { CenterPin } from './CenterPin'
 import { DEFAULT_MARKER_IMAGE, SELECTED_MARKER_IMAGE, SUBMISSION_PIN_IMAGE } from './markerImages'
 import { useMapStore } from './useMapStore'
@@ -17,7 +17,12 @@ type Props = {
   centerPin?: { label: string }
   /** 있으면 그 좌표에 고정 마커와 꼬리표를 그린다(확정한 위치). 지도와 함께 움직인다 */
   pinned?: { position: LatLng; label: string }
+  /** 조회 범위 원. 반경이 상한에 걸렸을 때만 넘긴다(명세 1.5). */
+  rangeCircle?: { center: LatLng; radius: number }
 }
+
+// 조회 범위 원 색. src/index.css의 --forest와 같다(markerImages.ts와 같은 방식).
+const RANGE_CIRCLE_COLOR = '#2e6a4c'
 
 export function KakaoMap(props: Props) {
   const appKey = import.meta.env.VITE_KAKAO_MAP_APP_KEY
@@ -44,11 +49,12 @@ function LoadedKakaoMap({
   selectedPosition,
   centerPin,
   pinned,
+  rangeCircle,
   appKey,
 }: Props & { appKey: string }) {
   const [loading, error] = useKakaoLoader({ appkey: appKey })
   const center = useMapStore((s) => s.center)
-  const setCenter = useMapStore((s) => s.setCenter)
+  const setView = useMapStore((s) => s.setView)
   const markExplored = useMapStore((s) => s.markExplored)
   const markDragged = useMapStore((s) => s.markDragged)
   const setMapStatus = useMapStore((s) => s.setMapStatus)
@@ -61,6 +67,28 @@ function LoadedKakaoMap({
   useEffect(() => {
     setMapStatus(error ? 'error' : loading ? 'loading' : 'ready')
   }, [loading, error, setMapStatus])
+
+  // 지금 보이는 범위로 중심과 반경을 정한다. 한 번에 바꿔 요청이 한 번만 나가게 한다.
+  const applyView = useCallback(
+    (m: kakao.maps.Map) => {
+      const c = m.getCenter()
+      const ne = m.getBounds().getNorthEast()
+      const center = { lat: c.getLat(), lng: c.getLng() }
+      const { radius, clamped } = viewRadius(center, { lat: ne.getLat(), lng: ne.getLng() })
+      setView({ center, radius, radiusClamped: clamped })
+    },
+    [setView],
+  )
+
+  // SDK는 onCreate가 바뀌면 다시 부르므로 참조를 고정한다.
+  const handleCreate = useCallback(
+    (m: kakao.maps.Map) => {
+      setMap(m)
+      // BUG-R1: 첫 진입에서 첫 onIdle이 오지 않아 반경이 기본값에 머문다. 만들 때 보이는 범위로 한 번 정한다.
+      applyView(m)
+    },
+    [applyView],
+  )
 
   // 장소를 고르면 지도를 그 장소로 이동한다.
   // 목록에 없는 장소(필터·반경 밖)는 selectedPosition으로 옮긴다.
@@ -102,7 +130,7 @@ function LoadedKakaoMap({
         center={center}
         level={5}
         className="map"
-        onCreate={setMap}
+        onCreate={handleCreate}
         // onIdle은 지도 생성이나 코드로 옮긴 뒤에도 발생하므로, 탐색 여부는 사용자 조작으로만 판단한다.
         onDragStart={() => {
           markDragged()
@@ -113,11 +141,24 @@ function LoadedKakaoMap({
           setMoving(true)
         }}
         onIdle={(m) => {
-          const c = m.getCenter()
-          setCenter({ lat: c.getLat(), lng: c.getLng() })
+          applyView(m)
           setMoving(false)
         }}
       >
+        {rangeCircle && (
+          // 핀보다 아래에 그리고 클릭 처리를 두지 않는다.
+          <Circle
+            center={rangeCircle.center}
+            radius={rangeCircle.radius}
+            strokeColor={RANGE_CIRCLE_COLOR}
+            strokeWeight={2}
+            strokeOpacity={1}
+            strokeStyle="solid"
+            fillColor={RANGE_CIRCLE_COLOR}
+            fillOpacity={0.06}
+            zIndex={-1}
+          />
+        )}
         {places.map((place) => {
           const selected = place.id === selectedPlaceId
           return (
