@@ -1,5 +1,5 @@
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query'
-import { useImperativeHandle, useMemo, useRef, type Ref } from 'react'
+import { useEffect, useImperativeHandle, useMemo, useRef, type Ref } from 'react'
 import { PlaceDetail, type PlaceDetailHandle } from './features/place/PlaceDetail'
 import { usePlaceDetail } from './features/place/usePlaceDetail'
 import { PlaceHiddenNotice } from './features/report/PlaceHiddenNotice'
@@ -12,7 +12,7 @@ import { ReportScope, type ReportScopeHandle } from './features/report/ReportSco
 import { ReviewSection } from './features/review/ReviewSection'
 import { reviewListQueryKey } from './features/review/useReviews'
 import { LANDING } from './features/submission/copy'
-import { ApiError, type ReportRequestTargetType } from './shared/api'
+import { ApiError, useSession, type ReportRequestTargetType } from './shared/api'
 import { NoticeBand } from './shared/ui/NoticeBand'
 import { useLandingView, type Landing } from './useLanding'
 import { useReportRestore, type ReportRestore } from './useReportRestore'
@@ -73,6 +73,20 @@ export function SidebarDetail({
   )
   const restore = reportRestore?.placeId === placeId ? reportRestore : null
   const restoreOutcome = useReportRestore(restore, placeId)
+  // 회원 대조 뒤 아직 판정 전(상세·리뷰를 기다리는 중)에 세션이 끝나면(직접 로그아웃 등) 복원 요청을 버린다.
+  // 그대로 두면 상세가 도착한 뒤 로그아웃한 화면에 이전 회원의 사유·메모가 열린다(Codex 3 #2, AC-F-R-13-21 취지).
+  // 이미 열렸거나 복원 불가로 정해진 뒤에는 건드리지 않는다(열린 입력·R-10 띠는 지금 규칙대로).
+  const restorePending = restoreOutcome === 'pending'
+  useEffect(() => {
+    if (!restorePending) return
+    if (useSession.getState().status === 'signedOut') {
+      onCloseReportRestore?.()
+      return
+    }
+    return useSession.subscribe((state) => {
+      if (state.status === 'signedOut') onCloseReportRestore?.()
+    })
+  }, [restorePending, onCloseReportRestore])
   // 펼칠 대상이 확인되면 ReportScope에 넘긴다. 받는 쪽은 처음 한 번만 쓴다(결재 C2-4).
   const scopeRestore = useMemo(
     () =>

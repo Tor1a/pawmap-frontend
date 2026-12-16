@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useMapStore } from './features/map/useMapStore'
 import { postApiAuthProviderLogin, useSession, type MemberSummary, type Place } from './shared/api'
 import { getApiPlaceSubmissionsNearby } from './shared/api/generated/pawmap'
-import { expireMockSession, MOCK_MEMBER, resetMockCommunity, seedMockReporterIds, seedMockReviews, seedMockSubmittedPlace, type MockReview } from './shared/api/mocks/handlers'
+import { expireMockSession, MOCK_MEMBER, problem, resetMockCommunity, seedMockReporterIds, seedMockReviews, seedMockSubmittedPlace, type MockReview } from './shared/api/mocks/handlers'
 import { LOGIN_DRAFT_KEY, saveLoginDraft } from './shared/lib/loginDraft'
 import { PLACE_DEFAULTS } from './test/fixtures/places'
 import { lastDeparture, reopen, resetDepartures, returnFromLogin } from './test/loginRoundTrip'
@@ -429,6 +429,72 @@ describe('fe-senior: 복원 불가(R-10)', () => {
     expect(sessionStorage.getItem(LOGIN_DRAFT_KEY)).toBeNull()
     expectNoForbidden()
   })
+})
+
+describe('fe-senior: Codex 3 반영 회귀', () => {
+  it('회원 대조 뒤 상세를 기다리는 동안 직접 로그아웃하면, 상세가 와도 이전 신고 입력과 W-34가 열리지 않는다 (Codex 3 #2, AC-F-R-13-21 취지)', async () => {
+    const user = await openPlaceSignedIn()
+    await leaveFromPlaceReport401(user)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.get(`*/api/places/${PLACE_ID}`, async () => {
+        await gate
+      }),
+    )
+    const seen = recordRequests()
+    await comeBack()
+    // 회원 대조가 끝나 저장본이 지워진 뒤(복원 요청은 상세를 기다리는 중)
+    await waitFor(() => expect(meRequests(seen)).toHaveLength(1))
+    await waitFor(() => expect(sessionStorage.getItem(LOGIN_DRAFT_KEY)).toBeNull())
+    await user.click(screen.getByRole('button', { name: '로그아웃' }))
+    await screen.findByRole('button', { name: '로그인' })
+
+    await act(async () => release())
+    await screen.findByRole('heading', { level: 2, name: PLACE.name })
+    // 판정이 났을 시간을 준다(복원이 남아 있었다면 이 사이에 입력이 열린다).
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)))
+    expect(screen.queryByRole('form', { name: '장소 신고 입력' })).not.toBeInTheDocument()
+    expect(screen.queryByText(W34)).not.toBeInTheDocument()
+    expect(screen.queryByText(W35)).not.toBeInTheDocument()
+    expect(screen.queryByDisplayValue(MEMO)).not.toBeInTheDocument()
+  })
+
+  it('내 리뷰 응답이 늦는 동안 다음 쪽이 실패하면 같은 쪽을 다시 요청하지 않고, 내 리뷰가 오면 W-35 (Codex 3 #3)', async () => {
+    seedMockReviews(othersReviews(1, 25))
+    const user = await openPlaceSignedIn()
+    await user.click(await screen.findByRole('button', { name: '더 보기' }))
+    await leaveFromReviewReport(user, 10)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.get('*/api/members/me/reviews', async () => {
+        await gate
+      }),
+      // 실제 망처럼 실패 응답이 조금 늦게 와야 '받는 중'이 한 번 그려지고, 그 뒤 '받는 중 아님'으로 돌아올 때 다시 요청하는지가 드러난다.
+      http.get(`*/api/places/${PLACE_ID}/reviews`, async ({ request }) => {
+        if (new URL(request.url).searchParams.get('page') !== '1') return undefined
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        return problem(request, 400, '테스트 실패')
+      }),
+    )
+    const seen = recordRequests()
+    await comeBack()
+    await waitFor(() => expect(reviewPageRequests(seen, 1)).toHaveLength(1))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1000)))
+    expect(reviewPageRequests(seen, 1)).toHaveLength(1)
+    expect(screen.queryByText(W35)).not.toBeInTheDocument()
+
+    await act(async () => release())
+    expect(await screen.findByText(W35)).toBeInTheDocument()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)))
+    expect(reviewPageRequests(seen, 1)).toHaveLength(1)
+    expect(screen.queryByRole('form', { name: '리뷰 신고 입력' })).not.toBeInTheDocument()
+  }, 15000)
 })
 
 describe('fe-senior: 복원하지 않는 경우와 저장값', () => {

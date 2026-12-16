@@ -83,7 +83,10 @@ export function useReportRestore(restore: ReportRestore | null, placeId: number)
   if (restore && fixed === null && (live === 'open' || live === 'failed')) setDecided({ for: restore, outcome: live })
 
   const loaded = list.data?.pages.length ?? 0
-  const wantNext = fixed === null && reviewTarget && live === 'pending' && list.data !== undefined && loaded < (restore?.pages ?? 1)
+  // 목록 조회가 실패한 상태면 다음 쪽을 다시 요청하지 않는다. 내 리뷰가 늦으면 판정이 pending에 머물러
+  // '받는 중'이 끝날 때마다 같은 쪽을 거듭 요청할 수 있다(Codex 3 #3). 판정은 내 리뷰가 온 뒤 목록 오류로 failed가 된다.
+  const wantNext =
+    fixed === null && reviewTarget && live === 'pending' && list.data !== undefined && !list.isError && loaded < (restore?.pages ?? 1)
   const { hasNextPage, isFetching, fetchNextPage } = list
   useEffect(() => {
     if (wantNext && hasNextPage && !isFetching) void fetchNextPage({ cancelRefetch: false })
