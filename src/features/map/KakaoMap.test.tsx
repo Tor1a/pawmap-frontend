@@ -14,16 +14,30 @@ const sdk = vi.hoisted(() => ({
   loading: true,
   panTo: vi.fn(),
   mapProps: {} as Record<string, (map: unknown) => void>,
+  circles: [] as Record<string, unknown>[],
+  /** onCreate로 넘길 지도. 없으면 panTo만 있는 지도 */
+  createdMap: null as Record<string, unknown> | null,
 }))
+
+// 기본 지도: 지금 저장된 중심을 보이고 범위가 아주 좁다(반경은 최소값). 생성 시 setView가 상태를 바꾸지 않는다.
+function defaultMap() {
+  const { lat, lng } = useMapStore.getState().center
+  const point = { getLat: () => lat, getLng: () => lng }
+  return { panTo: sdk.panTo, getCenter: () => point, getBounds: () => ({ getNorthEast: () => point }) }
+}
 
 vi.mock('react-kakao-maps-sdk', () => ({
   useKakaoLoader: () => [sdk.loading, undefined],
   Map: ({ children, onCreate, ...props }: { children: ReactNode; onCreate?: (map: unknown) => void }) => {
     sdk.mapProps = props as typeof sdk.mapProps
     useEffect(() => {
-      onCreate?.({ panTo: sdk.panTo })
+      onCreate?.(sdk.createdMap ?? defaultMap())
     }, [onCreate])
     return <div data-testid="map">{children}</div>
+  },
+  Circle: (props: Record<string, unknown>) => {
+    sdk.circles.push(props)
+    return <div data-testid="range-circle" />
   },
   MapMarker: ({ title, image }: { title: string; image?: { src: string } }) => {
     const [src, setSrc] = useState(image?.src ?? 'default')
@@ -56,6 +70,8 @@ beforeEach(() => {
   })
   sdk.loading = false
   sdk.panTo.mockClear()
+  sdk.circles = []
+  sdk.createdMap = null
 })
 
 afterEach(() => {
@@ -131,6 +147,24 @@ describe('KakaoMap 사용자 탐색 감지', () => {
     expect(useMapStore.getState().explored).toBe(false)
   })
 
+  it('BUG-R1: 첫 onIdle이 오지 않아도 지도를 만들 때 보이는 범위로 반경을 한 번 정한다(탐색으로 보지 않음)', () => {
+    sdk.createdMap = { panTo: sdk.panTo, ...map }
+    const views: unknown[] = []
+    const unsubscribe = useMapStore.subscribe((s, prev) => {
+      if (s.radius !== prev.radius || s.center !== prev.center) views.push({ center: s.center, radius: s.radius })
+    })
+    renderMap(null)
+    unsubscribe()
+    expect(useMapStore.getState().center).toEqual({ lat: 37.5, lng: 127 })
+    expect(useMapStore.getState().radius).toBe(5000)
+    expect(useMapStore.getState().explored).toBe(false)
+    expect(views).toHaveLength(1)
+
+    // 그 뒤 같은 화면의 onIdle이 와도 중심·반경은 같다(같은 쿼리 키라 요청이 늘지 않는다).
+    act(() => sdk.mapProps.onIdle(map))
+    expect(useMapStore.getState().radius).toBe(5000)
+  })
+
   it('onIdle에서 보이는 범위로 반경을 정해 중심과 함께 저장한다', () => {
     renderMap(null)
     act(() => sdk.mapProps.onIdle(map))
@@ -163,5 +197,37 @@ describe('KakaoMap 사용자 탐색 감지', () => {
     }
     act(() => sdk.mapProps.onIdle(tiny))
     expect(useMapStore.getState().radius).toBe(3000)
+  })
+})
+
+describe('KakaoMap 조회 범위 원', () => {
+  it('rangeCircle이 없으면 원을 그리지 않는다', () => {
+    renderMap(null)
+    expect(screen.queryByTestId('range-circle')).not.toBeInTheDocument()
+  })
+
+  it('rangeCircle이 있으면 그 중심·반지름으로 숲색 테두리 원을 핀보다 아래에, 누를 수 없게 그린다', () => {
+    render(
+      <KakaoMap
+        places={PLACES}
+        selectedPlaceId={null}
+        onSelectPlace={vi.fn()}
+        rangeCircle={{ center: { lat: 33.46, lng: 126.31 }, radius: 50_000 }}
+      />,
+    )
+    expect(screen.getByTestId('range-circle')).toBeInTheDocument()
+    const props = sdk.circles.at(-1)!
+    expect(props).toMatchObject({
+      center: { lat: 33.46, lng: 126.31 },
+      radius: 50_000,
+      strokeColor: '#2e6a4c',
+      strokeWeight: 2,
+      strokeOpacity: 1,
+      strokeStyle: 'solid',
+      fillColor: '#2e6a4c',
+      fillOpacity: 0.06,
+    })
+    expect(props.zIndex as number).toBeLessThan(0)
+    expect(Object.keys(props).filter((key) => key.startsWith('on'))).toEqual([])
   })
 })
