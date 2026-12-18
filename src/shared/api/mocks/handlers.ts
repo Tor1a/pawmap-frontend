@@ -420,12 +420,92 @@ export function seedMockReporterIds(target: ReportTarget, memberIds: number[]) {
   mockCommunity.reporters.set(key, set)
 }
 
-/** 넘겨받은 장소 + 회원 제보 장소 - 숨긴 장소. 제보 장소의 리뷰 요약은 보이는 목업 리뷰로 계산한다. */
+/** 넘겨받은 장소 + 개발 도구로 넣은 장소 + 회원 제보 장소 - 숨긴 장소. 제보 장소의 리뷰 요약은 보이는 목업 리뷰로 계산한다. */
 function allPlaces(places: Place[]): Place[] {
   const submitted = mockCommunity.places
     .filter((p) => !mockCommunity.hiddenPlaceIds.has(p.id))
     .map((p) => ({ ...p, reviewSummary: summarize(mockReviews.items.filter((r) => r.placeId === p.id && !r.hidden)) }))
-  return [...places, ...submitted]
+  return [...places, ...mockSeeded.places, ...submitted]
+}
+
+/** 개발 도구 seedPlaces로 넣은 장소(지도 핀 묶기 확인용). 공공데이터 장소처럼 목록·지도에 나온다. */
+const mockSeeded = {
+  places: [] as Place[],
+  nextId: 800_001,
+}
+
+/** seedPlaces 입력. 좌표만 있으면 나머지는 목업 기본값으로 채운다. */
+export type SeedPlaceInput = Pick<Place, 'lat' | 'lng'> & Partial<Place>
+
+/**
+ * 장소 목업을 넣고 넣은 id를 돌려준다. id를 주지 않으면 800001부터 붙이고, 이름을 주지 않으면 "목업 장소 {id}"다.
+ * 개발 목업은 빈 데이터로 시작하는 원칙을 지키므로 개발 서버 콘솔(pawmapMock.seedPlaces)에서 부를 때만 쓴다.
+ */
+export function seedMockPlaces(inputs: SeedPlaceInput[]): number[] {
+  // 명시한 id가 이미 쓰이고 있거나 이번 입력 안에서 겹치면 아무것도 넣지 않고 오류를 던진다.
+  const explicit = new Set<number>()
+  for (const { id } of inputs) {
+    if (id === undefined) continue
+    if (isPlaceIdUsed(id) || explicit.has(id)) throw new Error(`장소 id ${id}는 이미 쓰고 있습니다.`)
+    explicit.add(id)
+  }
+  return inputs.map((input) => {
+    let id = input.id
+    if (id === undefined) {
+      // 자동으로 붙일 때는 쓰고 있거나 이번 입력이 따로 정한 id를 건너뛴다.
+      while (isPlaceIdUsed(mockSeeded.nextId) || explicit.has(mockSeeded.nextId)) mockSeeded.nextId++
+      id = mockSeeded.nextId++
+    }
+    mockSeeded.nextId = Math.max(mockSeeded.nextId, id + 1)
+    // OpenAPI: allowedPets는 petPolicies의 allowedPets 합집합. 정책을 주지 않으면 허용 동물(기본 DOG)을 담은 정책 하나를 둔다.
+    const petPolicies = input.petPolicies ?? [{ ...SEED_POLICY, allowedPets: input.allowedPets ?? ['DOG'] }]
+    const allowedPets = [...new Set(petPolicies.flatMap((policy) => policy.allowedPets))]
+    mockSeeded.places.push({
+      name: `목업 장소 ${id}`,
+      category: 'CAFE',
+      petDedicated: false,
+      userSubmitted: false,
+      sizeAllowance: 'UNKNOWN',
+      extraFeeStatus: 'UNKNOWN',
+      reviewSummary: summarize([]),
+      ...input,
+      id,
+      petPolicies,
+      allowedPets,
+    })
+    return id
+  })
+}
+
+/** seedPlaces 기본 근거. 허용 동물만 장소마다 채운다. */
+const SEED_POLICY: PetPolicy = {
+  source: 'KTO',
+  sourceName: '목업 출처',
+  scope: 'UNKNOWN',
+  allowedPets: ['DOG'],
+  verifiedOn: '2026-01-01',
+  decidesSize: false,
+  decidesExtraFee: false,
+}
+
+/** 장소 id가 목업 어디에서든(개발 도구로 넣은 장소, 회원 제보, 은퇴 장소) 이미 쓰이는지 */
+function isPlaceIdUsed(id: number): boolean {
+  return (
+    mockSeeded.places.some((p) => p.id === id) ||
+    mockCommunity.places.some((p) => p.id === id) ||
+    mockCommunity.retiredPlaces.some((p) => p.id === id)
+  )
+}
+
+/** 회원 제보 장소에 붙일 새 id. 개발 도구로 넣은 장소와 겹치면 건너뛴다. */
+function nextCommunityPlaceId(): number {
+  while (isPlaceIdUsed(mockCommunity.nextPlaceId)) mockCommunity.nextPlaceId++
+  return mockCommunity.nextPlaceId++
+}
+
+export function resetMockSeededPlaces() {
+  mockSeeded.places = []
+  mockSeeded.nextId = 800_001
 }
 
 /**
@@ -571,7 +651,7 @@ export function createSubmissionHandlers(places: Place[]) {
       } else if (existing) {
         placeId = existing.id
       } else {
-        placeId = mockCommunity.nextPlaceId++
+        placeId = nextCommunityPlaceId()
         mockCommunity.places.push({
           id: placeId,
           name,
@@ -731,7 +811,7 @@ export function seedMockDemo(center: { lat: number; lng: number }) {
   }
   const names = ['목업 제보 카페', '목업 제보 공원']
   names.forEach((name, i) => {
-    const id = mockCommunity.nextPlaceId++
+    const id = nextCommunityPlaceId()
     const place: Place = {
       ...base,
       id,

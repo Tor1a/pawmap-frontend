@@ -10,10 +10,13 @@ import {
   resetMockCommunity,
   resetMockFailures,
   resetMockReviews,
+  resetMockSeededPlaces,
   seedMockDemo,
+  seedMockPlaces,
   seedMockReporters,
   seedMockReviewsForPlace,
   type MockFailure,
+  type SeedPlaceInput,
 } from './handlers'
 
 // 실제 장소처럼 보이는 가짜 데이터를 두지 않기 위해 개발 모드 목업은 빈 목록으로 응답한다.
@@ -38,11 +41,17 @@ const pawmapMock = {
   seedDemo: (center = { lat: 37.5665, lng: 126.978 }) => seedMockDemo(center),
   /** 목업 제보 장소 하나에 다른 회원들의 리뷰 n개를 최신으로 넣고 id를 넣은 순서대로 돌려준다(QA M3). 예: seedReviews(900001, 11) */
   seedReviews: (placeId: number, n: number): number[] => seedMockReviewsForPlace(placeId, n),
-  /** 유도한 오류, 제보·신고 상태, 목업 리뷰를 모두 비운다. 로그인 상태는 그대로 둔다. */
+  /**
+   * 장소 목업을 넣고 id를 돌려준다(지도 핀 묶기 확인용). 좌표만 주면 나머지는 기본값이다.
+   * 예: seedPlaces([{ lat: 37.5665, lng: 126.978 }, { lat: 37.5666, lng: 126.9781, name: '목업 카페' }])
+   */
+  seedPlaces: (places: SeedPlaceInput[]): number[] => seedMockPlaces(places),
+  /** 유도한 오류, 제보·신고 상태, 목업 리뷰, 넣은 장소 목업을 모두 비운다. 로그인 상태는 그대로 둔다. */
   reset: () => {
     resetMockFailures()
     resetMockCommunity()
     resetMockReviews()
+    resetMockSeededPlaces()
   },
 }
 

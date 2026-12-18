@@ -109,6 +109,8 @@ export function useSubmissionAssembly({ places, selectedPlaceId, openPlace, clea
       selectedPosition,
       centerPin: flow.step === 'pick' ? { label: PIN_LABEL } : undefined,
       pinned: flow.step === 'nearby' || flow.step === 'form' ? { position: flow.point, label: PIN_LABEL } : undefined,
+      // 제보 중에는 묶음 동그라미를 눌러도 확대하지 않는다(F-6).
+      clustersInert: active,
     },
   }
 }

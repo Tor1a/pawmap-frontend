@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { Place } from '../../shared/api'
 import { USER_SUBMITTED_BADGE } from './copy'
 import { FeeValue, SizeValue } from './FactValue'
@@ -11,7 +12,11 @@ type Props = {
   onSelect: (id: number) => void
 }
 
-export function PlaceCard({ place, selected, onSelect }: Props) {
+/**
+ * 목록 카드. 선택이 바뀌어도 바뀐 카드만 다시 그리도록 memo로 감싼다(A3).
+ * place는 같은 조회 결과면 같은 객체이고, onSelect는 PlaceList가 참조를 고정해 넘긴다.
+ */
+export const PlaceCard = memo(function PlaceCard({ place, selected, onSelect }: Props) {
   return (
     <button
       type="button"
@@ -54,4 +59,4 @@ export function PlaceCard({ place, selected, onSelect }: Props) {
       )}
     </button>
   )
-}
+})
