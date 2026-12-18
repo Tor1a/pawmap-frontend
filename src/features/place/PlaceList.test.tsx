@@ -116,3 +116,37 @@ describe('PlaceList 빈 목록 slot(emptyAction)', () => {
     expect(box.lastElementChild).toHaveAccessibleName('장소 제보')
   })
 })
+
+describe('PlaceList 선택 처리(A3)', () => {
+  const places = TEST_PLACES.slice(0, 3)
+  const ui = (onSelect: (id: number) => void, selectedPlaceId: number | null) => (
+    <PlaceList {...base} places={places} onSelect={onSelect} selectedPlaceId={selectedPlaceId} />
+  )
+
+  it('부모가 새 onSelect로 다시 렌더해도 카드를 누르면 최신 onSelect가 불린다', async () => {
+    const first = vi.fn()
+    const latest = vi.fn()
+    const { rerender } = render(ui(first, null))
+    rerender(ui(latest, null))
+
+    await userEvent.click(screen.getByRole('button', { name: new RegExp(places[1].name) }))
+    expect(latest).toHaveBeenCalledTimes(1)
+    expect(latest).toHaveBeenCalledWith(places[1].id)
+    expect(first).not.toHaveBeenCalled()
+  })
+
+  it('선택한 카드에만 aria-current가 붙고, 선택이 바뀌면 따라 바뀐다', () => {
+    const onSelect = vi.fn()
+    const current = () =>
+      screen
+        .getAllByRole('button')
+        .filter((card) => card.hasAttribute('aria-current'))
+        .map((card) => card.getAttribute('data-place-id'))
+    const { rerender } = render(ui(onSelect, places[0].id))
+    expect(current()).toEqual([String(places[0].id)])
+    rerender(ui(onSelect, places[2].id))
+    expect(current()).toEqual([String(places[2].id)])
+    rerender(ui(onSelect, null))
+    expect(current()).toEqual([])
+  })
+})

@@ -10,6 +10,9 @@
   min-height: 0;
   border-right: 1px solid var(--line);
   background: var(--paper);
+  /* 모바일에서는 이 상자가 스크롤된다. 카드의 content-visibility 어림 높이가 실제 높이로 바뀔 때
+     브라우저 스크롤 보정이 목록을 스스로 움직이지 않게 한다(.sidebar__list와 같은 이유). */
+  overflow-anchor: none;
 }
 
 /* 헤더 뒤 등고선 무늬: 이 화면의 유일한 장식으로, 산책 지도의 느낌을 만든다. */
@@ -127,6 +130,8 @@
   flex: 1;
   flex-direction: column;
   min-height: 0;
+  /* 데스크톱에서는 이 상자도 스크롤된다. 스크롤 보정을 끄는 이유는 .sidebar와 같다. */
+  overflow-anchor: none;
 }
 
 .sidebar__list {
@@ -286,6 +291,13 @@
 
 .place-list li + li {
   border-top: 1px solid var(--line);
+}
+
+/* 화면 밖 카드는 그리기를 미룬다(장소가 많을 때 선택·첫 그리기 시간을 줄임). 높이는 카드 한 장 어림값으로 둔다.
+   바깥 포커스 테두리가 잘리므로 카드 포커스 테두리는 안쪽(outline-offset: -2px)을 유지한다. */
+.place-list > li {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 130px;
 }
 
 .place-card {

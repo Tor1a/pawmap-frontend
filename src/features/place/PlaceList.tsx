@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Place } from '../../shared/api'
 import { FILTER_LABEL, LIST_MESSAGE } from './labels'
 import { PlaceCard } from './PlaceCard'
@@ -32,6 +32,14 @@ export function PlaceList({
   clampedKm,
   emptyAction,
 }: Props) {
+  // 부모가 렌더마다 새 onSelect를 넘겨도 카드(memo)가 다시 그려지지 않게 참조를 고정한다(A3).
+  // 누를 때는 ref로 최신 onSelect를 부른다.
+  const onSelectRef = useRef(onSelect)
+  useLayoutEffect(() => {
+    onSelectRef.current = onSelect
+  })
+  const selectStable = useCallback((id: number) => onSelectRef.current(id), [])
+
   if (isPending)
     return (
       <p className="list-message" role="status">
@@ -77,7 +85,7 @@ export function PlaceList({
     <ul className="place-list" aria-label="장소 목록">
       {places.map((place) => (
         <li key={place.id}>
-          <PlaceCard place={place} selected={place.id === selectedPlaceId} onSelect={onSelect} />
+          <PlaceCard place={place} selected={place.id === selectedPlaceId} onSelect={selectStable} />
         </li>
       ))}
     </ul>
