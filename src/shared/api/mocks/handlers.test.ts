@@ -10,7 +10,7 @@ import type {
   ReviewSummary,
   SubmissionCandidate,
 } from '../generated/pawmap'
-import { MOCK_MEMBER, expireMockSession, failMock, resetMockCommunity, resetMockReviews, seedMockDemo, seedMockReviewsForPlace, seedMockReporterIds, seedMockReporters, seedMockRetiredPlace, seedMockReviews, seedMockSubmittedPlace, type MockReview } from './handlers'
+import { MOCK_MEMBER, expireMockSession, failMock, resetMockCommunity, resetMockReviews, seedMockDemo, seedMockPlaces, seedMockReviewsForPlace, seedMockReporterIds, seedMockReporters, seedMockRetiredPlace, seedMockReviews, seedMockSubmittedPlace, type MockReview } from './handlers'
 import { failOnce } from '../../../test/mockFailures'
 import { OTHER_MEMBER_ID, SUBMISSION_CENTER, TEST_SUBMITTED_PLACES } from '../../../test/fixtures/submissions'
 import { TEST_PLACES, PLACE_DEFAULTS } from '../../../test/fixtures/places'
@@ -595,5 +595,66 @@ describe('목업 도구 seedReviews(QA 요청 M3)', () => {
     const placeId = await firstDemoPlace()
     const ids = seedMockReviewsForPlace(placeId, 3)
     for (const id of ids) expect((await reportReview(id)).status).toBe(201)
+  })
+})
+
+describe('목업 도구 seedPlaces', () => {
+  const CENTER = { lat: 37.5, lng: 127 }
+  const all = () => getPlaces(`lat=${CENTER.lat}&lng=${CENTER.lng}&radius=50000`)
+  const seeded = async (ids: number[]) => (await all()).filter((p) => ids.includes(p.id))
+
+  it('seedPlaces로 직접 정한 900001 id가 있어도 seedDemo()는 그 id를 건너뛴다(Codex ②)', async () => {
+    seedMockPlaces([{ id: 900_001, lat: CENTER.lat, lng: CENTER.lng, name: '목업 직접 id' }])
+    seedMockDemo(CENTER)
+    const places = await all()
+    const ids = places.map((p) => p.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(places.filter((p) => p.id === 900_001).map((p) => p.name)).toEqual(['목업 직접 id'])
+    expect(places.filter((p) => p.name.startsWith('목업 제보')).map((p) => p.id)).toEqual([900_002, 900_003])
+  })
+
+  it('자동 id는 이미 쓰는 id를 건너뛴다', async () => {
+    seedMockPlaces([{ id: 800_001, lat: CENTER.lat, lng: CENTER.lng }])
+    const ids = seedMockPlaces([{ lat: CENTER.lat, lng: CENTER.lng }, { lat: CENTER.lat, lng: CENTER.lng }])
+    expect(ids).toEqual([800_002, 800_003])
+  })
+
+  it('이미 쓰는 id를 명시하면 오류를 던지고 아무것도 넣지 않는다', async () => {
+    seedMockDemo(CENTER)
+    expect(() => seedMockPlaces([{ lat: CENTER.lat, lng: CENTER.lng, name: '목업 새 장소' }, { id: 900_001, lat: CENTER.lat, lng: CENTER.lng }])).toThrow(/900001|900,001/)
+    expect(() => seedMockPlaces([{ id: 700_000, lat: CENTER.lat, lng: CENTER.lng }, { id: 700_000, lat: CENTER.lat, lng: CENTER.lng }])).toThrow()
+    expect((await all()).some((p) => p.name === '목업 새 장소' || p.id === 700_000)).toBe(false)
+  })
+
+  it('allowedPets는 petPolicies의 allowedPets 합집합이다(Codex ③). 기본은 강아지 정책 하나', async () => {
+    const [dog, cat, both] = seedMockPlaces([
+      { lat: CENTER.lat, lng: CENTER.lng },
+      { lat: CENTER.lat, lng: CENTER.lng, allowedPets: ['CAT'] },
+      { lat: CENTER.lat, lng: CENTER.lng, allowedPets: ['DOG', 'CAT'] },
+    ])
+    for (const place of await seeded([dog, cat, both])) {
+      expect(place.petPolicies).toHaveLength(1)
+      expect(new Set(place.allowedPets)).toEqual(new Set(place.petPolicies.flatMap((policy) => policy.allowedPets)))
+    }
+    const byId = Object.fromEntries((await seeded([dog, cat, both])).map((p) => [p.id, p.allowedPets]))
+    expect(byId[dog]).toEqual(['DOG'])
+    expect(byId[cat]).toEqual(['CAT'])
+    expect(byId[both].sort()).toEqual(['CAT', 'DOG'])
+  })
+
+  it('petPolicies를 직접 주면 그 합집합이 allowedPets가 된다', async () => {
+    const policy = (allowedPets: Place['allowedPets']) => ({
+      source: 'KTO' as const, sourceName: '목업', scope: 'UNKNOWN' as const, allowedPets, verifiedOn: '2026-01-01', decidesSize: false, decidesExtraFee: false,
+    })
+    const [id] = seedMockPlaces([{ lat: CENTER.lat, lng: CENTER.lng, allowedPets: ['DOG'], petPolicies: [policy(['CAT']), policy(['CAT'])] }])
+    const [place] = await seeded([id])
+    expect(place.allowedPets).toEqual(['CAT'])
+  })
+
+  it('고양이로 조회하면 고양이 가능 장소만 나온다(petType 필터와 정책이 맞는다)', async () => {
+    const [dog, cat] = seedMockPlaces([{ lat: CENTER.lat, lng: CENTER.lng }, { lat: CENTER.lat, lng: CENTER.lng, allowedPets: ['CAT'] }])
+    const ids = (await getPlaces(`lat=${CENTER.lat}&lng=${CENTER.lng}&radius=50000&petType=CAT`)).map((p) => p.id)
+    expect(ids).toContain(cat)
+    expect(ids).not.toContain(dog)
   })
 })

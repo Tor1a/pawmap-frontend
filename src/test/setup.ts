@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll } from 'vitest'
-import { resetMockAuth, resetMockCommunity, resetMockFailures, resetMockReviews } from '../shared/api/mocks/handlers'
+import { resetMockAuth, resetMockCommunity, resetMockFailures, resetMockReviews, resetMockSeededPlaces } from '../shared/api/mocks/handlers'
 import { useSession } from '../shared/api/session'
 import { installMatchMedia, resetMatchMedia } from './media'
 import { server } from './server'
@@ -23,6 +23,7 @@ afterEach(() => {
   resetMockReviews()
   resetMockCommunity()
   resetMockFailures()
+  resetMockSeededPlaces()
   resetMatchMedia()
   useSession.setState({ accessToken: null, status: 'unknown' })
   cleanup()
