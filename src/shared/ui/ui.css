@@ -116,3 +116,9 @@
   margin-right: 4px;
   font-weight: 700;
 }
+
+/* 닫기 그림(CloseIcon): 글자 줄 높이 때문에 아래로 밀리지 않게 블록으로 두고 버튼 가운데에 놓는다. */
+.close-icon {
+  display: block;
+  margin: 0 auto;
+}
