@@ -123,7 +123,7 @@ async function openSignedIn(center: { lat: number; lng: number } = SUBMISSION_CE
   await rememberSignIn()
   await reopen('/')
   await screen.findByRole('button', { name: '로그아웃' })
-  act(() => useMapStore.setState({ center: { ...center }, explored: true }))
+  act(() => useMapStore.setState({ center: { ...center }, focusCenter: { ...center }, explored: true }))
   await waitFor(() => expect(entry()).toBeEnabled())
   return userEvent.setup()
 }
@@ -445,7 +445,7 @@ describe('fe-senior: 복원하지 않는 경우', () => {
     await leaveFromSubmit401(user)
     const releaseMe = hold('get', '/api/members/me')
     await comeBack()
-    act(() => useMapStore.setState({ center: { ...SUBMISSION_CENTER }, explored: true }))
+    act(() => useMapStore.setState({ center: { ...SUBMISSION_CENTER }, focusCenter: { ...SUBMISSION_CENTER }, explored: true }))
     const list = await screen.findByRole('list', { name: '장소 목록' })
     await user.click(await within(list).findByRole('button', { name: /테스트 제보 카페/ }))
     await screen.findByRole('heading', { level: 2, name: '테스트 제보 카페' })

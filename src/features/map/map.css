@@ -6,10 +6,11 @@
   height: 100%;
 }
 
-/* 핀 끝(아래 가운데)이 지도 정중앙에 오도록 자기 크기만큼 위·왼쪽으로 당긴다. */
+/* 핀 끝(아래 가운데)이 지도 정중앙에 오도록 자기 크기만큼 위·왼쪽으로 당긴다.
+   초점 영역이 있으면 KakaoMap이 --center-pin-y로 핀 끝 y를 영역 가운데로 바꾼다. */
 .center-pin {
   position: absolute;
-  top: 50%;
+  top: var(--center-pin-y, 50%);
   left: 50%;
   z-index: 2;
   display: flex;
@@ -45,7 +46,7 @@
 /* 핀 끝 아래 그림자 점. 핀을 들어 올려도 제자리에 남아 위치를 알려 준다. */
 .center-pin__shadow {
   position: absolute;
-  top: 50%;
+  top: var(--center-pin-y, 50%);
   left: 50%;
   z-index: 1;
   width: 14px;
@@ -55,6 +56,19 @@
   opacity: 0.25;
   transform: translate(-50%, -50%);
   pointer-events: none;
+}
+
+/* 잠금 중(올림 단계 28px 띠)에만 틀이 쌓임 문맥을 만들어 막이 틀 밖의 검색 줄·떠 있는 버튼을 넘지 않게 한다.
+   틀 안 순서: SDK 지도 < 가운데 핀 그림자(1)·핀(2) < 잠금 막(3). */
+.map-frame--locked {
+  isolation: isolate;
+}
+
+/* 잠금 막(명세 5절). 지도 조작만 막는 투명한 막이라 아래 지도·축척 막대가 그대로 보인다. 로고 링크 상자는 비워 둔다. */
+.map-lock {
+  position: absolute;
+  z-index: 3;
+  touch-action: none;
 }
 
 /* 확정한 위치 마커의 꼬리표. 마커(높이 49px) 위에 놓이도록 아래 여백을 둔다. */
