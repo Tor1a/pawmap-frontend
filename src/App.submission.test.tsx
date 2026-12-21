@@ -89,7 +89,7 @@ const bandOf = (text: string) => screen.getByText(text).closest('.notice-band') 
 
 async function renderSignedIn(center: { lat: number; lng: number } = SUBMISSION_CENTER) {
   await signIn()
-  useMapStore.setState({ center: { ...center }, explored: true })
+  useMapStore.setState({ center: { ...center }, focusCenter: { ...center }, explored: true })
   const user = userEvent.setup()
   renderWithQuery(<App />)
   await waitFor(() => expect(screen.queryByText('주변 장소를 찾는 중…')).not.toBeInTheDocument())
@@ -351,6 +351,18 @@ describe('위치 고르기와 근처 확인(S-03~S-06)', () => {
       `GET /api/place-submissions/nearby?lat=${SUBMISSION_CENTER.lat}&lng=${SUBMISSION_CENTER.lng}`,
       `GET /api/place-submissions/nearby?lat=${EMPTY_SPOT.lat}&lng=${EMPTY_SPOT.lng}`,
     ])
+  })
+
+  it('위치 확정은 조회 중심(center)이 아니라 보이는 중심(focusCenter, 가운데 핀 끝)을 쓴다 (PR-C0 C0-4 ④)', async () => {
+    const seen = recordRequests()
+    const user = await renderSignedIn()
+    await startPick(user)
+    // 시트와 함께 쓰면 조회 중심(가상 틀 가운데)과 보이는 중심(초점 영역 가운데)이 다르다.
+    act(() => useMapStore.setState({ center: { ...EMPTY_SPOT }, focusCenter: { ...SUBMISSION_CENTER } }))
+    await user.click(screen.getByRole('button', { name: '이 위치로 정하기' }))
+    await screen.findByRole('heading', { level: 2, name: '근처 장소 확인' })
+    expect(map()).toHaveAttribute('data-pinned', `제보 위치@${SUBMISSION_CENTER.lat},${SUBMISSION_CENTER.lng}`)
+    expect(submissionRequests(seen)).toEqual([`GET /api/place-submissions/nearby?lat=${SUBMISSION_CENTER.lat}&lng=${SUBMISSION_CENTER.lng}`])
   })
 
   it('제보 중 지도 마커를 누르면 입력이 없으므로 제보를 닫고 그 장소 상세를 연다 (P-C-06)', async () => {

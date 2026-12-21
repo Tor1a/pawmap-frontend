@@ -28,7 +28,8 @@ export function useSubmissionAssembly({ places, selectedPlaceId, openPlace, clea
   const mapStatus = useMapStore((s) => s.mapStatus)
 
   const submission = useSubmissionFlow({
-    readCenter: () => useMapStore.getState().center,
+    // 제보 좌표는 보이는 중심(초점 영역 가운데 = 가운데 핀 끝)이다. 조회 중심(center)은 가상 틀 기준이라 다를 수 있다.
+    readCenter: () => useMapStore.getState().focusCenter,
     onStart: clearSelection,
     onExit: (exit) => {
       if (exit.kind === 'place') {

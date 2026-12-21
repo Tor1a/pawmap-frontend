@@ -1,6 +1,8 @@
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Place } from '../../shared/api'
 import { KakaoMap } from './KakaoMap'
@@ -15,11 +17,14 @@ import { setViewportMatches } from '../../test/media'
 // - MapMarker: image가 undefined로 바뀌면 setImage를 생략한다 (마운트 시 이미지만 유지).
 const sdk = vi.hoisted(() => ({
   loading: true,
+  error: undefined as Error | undefined,
   panTo: vi.fn(),
   setLevel: vi.fn(),
   mapProps: {} as Record<string, (map: unknown) => void>,
   // 크기 변화 처리(relayout)의 호출 순서를 기록한다.
   calls: [] as string[],
+  /** 래퍼 Map이 렌더마다 받은 center prop */
+  centerProps: [] as unknown[],
   circles: [] as Record<string, unknown>[],
   /** onCreate로 넘길 지도. 없으면 기본 지도 */
   createdMap: null as Record<string, unknown> | null,
@@ -34,7 +39,7 @@ const WCONG_PER_DEGREE = 1_000_000
 type Listener = { target: unknown; type: string; handler: () => void }
 type FakeOverlay = { options: { content: HTMLElement; zIndex: number; clickable: boolean; position: FakeLatLng }; map: unknown }
 type FakeMarker = { options: { title: string; zIndex: number }; map: unknown }
-type FakeLatLng = { lat: number; lng: number }
+type FakeLatLng = { lat: number; lng: number; getLat?: () => number; getLng?: () => number }
 const fake = {
   overlays: [] as FakeOverlay[],
   markers: [] as FakeMarker[],
@@ -81,7 +86,14 @@ const fakeKakao = {
     LatLng,
     Coords,
     Size: class {},
-    Point: class {},
+    Point: class {
+      readonly x: number
+      readonly y: number
+      constructor(x: number, y: number) {
+        this.x = x
+        this.y = y
+      }
+    },
     MarkerImage: class {},
     CustomOverlay: class {
       map: unknown = null
@@ -147,13 +159,37 @@ function defaultMap() {
 }
 
 vi.mock('react-kakao-maps-sdk', () => ({
-  useKakaoLoader: () => [sdk.loading, undefined],
-  Map: ({ children, onCreate, ...props }: { children: ReactNode; onCreate?: (map: unknown) => void }) => {
-    sdk.mapProps = props as typeof sdk.mapProps
-    useEffect(() => {
-      onCreate?.(sdk.createdMap ?? defaultMap())
-    }, [onCreate])
-    return <div data-testid="map">{children}</div>
+  useKakaoLoader: () => [sdk.loading, sdk.error],
+  // 실제 래퍼(Map.js)와 같은 순서: 지도는 한 번만 만들고, 같은 커밋에서 onCreate 레이아웃 effect → 중심 비교 레이아웃 effect.
+  // 중심 effect는 돌 때마다 calls에 'centerEffect'를 남기고, 지도 중심과 center prop이 다르면 setCenter(center prop)로 되돌린다.
+  Map: ({ children, onCreate, ...props }: { children: ReactNode; onCreate?: (map: unknown) => void; center: FakeLatLng; keyboardShortcuts?: boolean }) => {
+    sdk.mapProps = props as unknown as typeof sdk.mapProps
+    sdk.centerProps.push(props.center)
+    type FakeMap = { getCenter: () => FakeLatLng; setCenter: (c: unknown) => void }
+    // 실제처럼 지도는 첫 커밋의 레이아웃 effect에서 한 번 만들고, onCreate는 그다음 커밋에서 부른다.
+    const [map, setMap] = useState<FakeMap>()
+    useLayoutEffect(() => {
+      setMap((sdk.createdMap ?? defaultMap()) as FakeMap)
+    }, [])
+    useLayoutEffect(() => {
+      if (!map) return
+      sdk.calls.push('onCreate')
+      onCreate?.(map)
+      sdk.calls.push('onCreate:done')
+    }, [map, onCreate])
+    useLayoutEffect(() => {
+      if (!map) return
+      sdk.calls.push('centerEffect')
+      const now = map.getCenter()
+      const lat = typeof now.getLat === 'function' ? now.getLat() : now.lat
+      const lng = typeof now.getLng === 'function' ? now.getLng() : now.lng
+      if (lat !== props.center.lat || lng !== props.center.lng) map.setCenter(new LatLng(props.center.lat, props.center.lng))
+    }, [map, props.center.lat, props.center.lng])
+    // 래퍼처럼 undefined면 설정을 건너뛴다(useKakaoMapsSetEffect).
+    useLayoutEffect(() => {
+      if (map && props.keyboardShortcuts !== undefined) (map as { setKeyboardShortcuts?: (v: boolean) => void }).setKeyboardShortcuts?.(props.keyboardShortcuts)
+    }, [map, props.keyboardShortcuts])
+    return <div data-testid="map">{map && children}</div>
   },
   Circle: (props: Record<string, unknown>) => {
     sdk.circles.push(props)
@@ -189,9 +225,11 @@ beforeEach(() => {
   vi.stubEnv('VITE_KAKAO_MAP_APP_KEY', 'test-key')
   vi.stubGlobal('kakao', fakeKakao)
   sdk.loading = false
+  sdk.error = undefined
   sdk.panTo.mockClear()
   sdk.setLevel.mockClear()
   sdk.calls = []
+  sdk.centerProps = []
   sdk.circles = []
   sdk.createdMap = null
   sdk.level = 5
@@ -711,5 +749,998 @@ describe('KakaoMap 묶기 층 SDK 객체 수명(C4)', () => {
     expect(fake.listeners).toEqual([])
     expect(fake.removed.filter((l) => l.target === map).map((l) => l.type).sort()).toEqual(['idle', 'zoom_changed'])
     expect(fake.removed.filter((l) => l.type === 'click')).toHaveLength(fake.markers.length)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 지도 틀(PR-C0): viewport, 이동 처리기, 위쪽 기준 크기 대응, 가상 틀 조회, 초점, 잠금 막
+// ---------------------------------------------------------------------------
+
+// jsdom은 CSS를 읽지 않으므로 규칙은 파일 글자로 대조한다.
+const mapCss = readFileSync(resolve(import.meta.dirname, 'map.css'), 'utf8')
+
+/** 틀(.map-frame)의 크기. clientWidth·clientHeight 대역이 읽는다 */
+const frameSize = { w: 360, h: 780 }
+
+type StatefulMap = ReturnType<typeof statefulMap>
+/**
+ * 상태가 있는 지도 대역(M-A). setCenter가 getCenter 반환값을 바꾸고, relayout은 지금 틀 크기를 받아들인다.
+ * 투영은 틀 가운데 = 지도 중심인 평면(레벨별 pxScale과 같은 비율)이다. panTo는 기록만 하고 지도를 옮기지 않는다
+ * (애니메이션 중). 끝난 것으로 하려면 finishPan()을 부른다.
+ */
+function statefulMap(start: { lat: number; lng: number } = useMapStore.getState().focusCenter, opts: { keyboard?: boolean; syncIdle?: boolean; snapPx?: number } = {}) {
+  let center = { ...start }
+  let size = { ...frameSize }
+  let keyboard = opts.keyboard ?? false
+  let lastPan: LatLng | null = null
+  const k = () => WCONG_PER_DEGREE / pxScale(sdk.level) // 1도당 px
+  const toPoint = (p: LatLng) => ({ x: size.w / 2 + (p.lng - center.lng) * k(), y: size.h / 2 - (p.lat - center.lat) * k() })
+  const fromPoint = (p: { x: number; y: number }) => new LatLng(center.lat - (p.y - size.h / 2) / k(), center.lng + (p.x - size.w / 2) / k())
+  const map = {
+    getLevel: () => sdk.level,
+    setLevel: sdk.setLevel,
+    getCenter: () => new LatLng(center.lat, center.lng),
+    setCenter: (p: LatLng) => {
+      sdk.calls.push(`setCenter:${JSON.stringify(p)}`)
+      center = { lat: p.lat, lng: p.lng }
+      // 실제 SDK는 setCenter 안에서 idle을 동기로 낸다(C0-1 첫날 실측).
+      if (opts.syncIdle) sdk.mapProps.onIdle?.(map)
+      // snapPx: 호출이 끝난 뒤 다시 읽으면 중심이 그만큼(화면 px, 북쪽) 어긋나 있다(C0-5 D-1, 축소 상태 실측 약 1px).
+      if (opts.snapPx) center = { lat: center.lat + opts.snapPx / k(), lng: center.lng }
+    },
+    panTo: (p: LatLng) => {
+      sdk.calls.push('panTo')
+      sdk.panTo(p)
+      lastPan = p
+    },
+    relayout: () => {
+      sdk.calls.push('relayout')
+      size = { ...frameSize }
+    },
+    getBounds: () => ({ getNorthEast: () => fromPoint({ x: size.w, y: 0 }), getSouthWest: () => fromPoint({ x: 0, y: size.h }) }),
+    getProjection: () => ({
+      containerPointFromCoords: (p: LatLng) => {
+        sdk.calls.push('project')
+        return toPoint(p)
+      },
+      coordsFromContainerPoint: (p: { x: number; y: number }) => {
+        sdk.calls.push('unproject')
+        return fromPoint(p)
+      },
+    }),
+    getKeyboardShortcuts: () => keyboard,
+    setKeyboardShortcuts: (v: boolean) => {
+      keyboard = v
+    },
+    // 시험 도우미(SDK에 없음)
+    /** 틀 안 화면점의 좌표(기록하지 않음) */
+    at: (x: number, y: number) => fromPoint({ x, y }),
+    /** 좌표의 틀 안 화면점(기록하지 않음) */
+    pointOf: (p: { lat: number; lng: number }) => toPoint(new LatLng(p.lat, p.lng)),
+    /** 진행 중인 panTo가 끝난 것으로 한다 */
+    finishPan: () => {
+      if (lastPan) center = { lat: lastPan.lat, lng: lastPan.lng }
+    },
+    /** 사용자가 끌어 옮긴 것처럼 중심을 화면 px만큼 옮긴다(기록하지 않음) */
+    dragBy: (dx: number, dy: number) => {
+      const c = fromPoint({ x: size.w / 2 + dx, y: size.h / 2 + dy })
+      center = { lat: c.lat, lng: c.lng }
+    },
+    keyboard: () => keyboard,
+  }
+  sdk.createdMap = map as unknown as Record<string, unknown>
+  return map
+}
+
+/** ResizeObserver 대역. resize()가 콜백을 부른다 */
+function stubResizeObserver() {
+  const ro = { resize: () => {} }
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(cb: () => void) {
+        ro.resize = cb
+      }
+      observe() {}
+      disconnect() {}
+    },
+  )
+  return ro
+}
+
+/** 틀 크기를 바꾸고 ResizeObserver를 부른다 */
+function resizeFrame(ro: { resize: () => void }, h: number, w = frameSize.w) {
+  frameSize.h = h
+  frameSize.w = w
+  act(() => ro.resize())
+}
+
+/** 조회값(center·radius·radiusClamped)이 바뀐 횟수 = 조회 키가 바뀌어 요청이 나갈 수 있는 횟수 */
+function countViews() {
+  const views: unknown[] = []
+  const unsubscribe = useMapStore.subscribe((s, prev) => {
+    if (s.center !== prev.center || s.radius !== prev.radius || s.radiusClamped !== prev.radiusClamped) views.push(s.center)
+  })
+  return { views, unsubscribe }
+}
+
+const idle = (map: StatefulMap) => act(() => sdk.mapProps.onIdle(map))
+const lastSetCenter = () => sdk.calls.filter((c) => c.startsWith('setCenter:')).at(-1)
+
+describe('KakaoMap 지도 틀(PR-C0)', () => {
+  let sizeSpies: { mockRestore: () => void }[] = []
+  beforeEach(() => {
+    frameSize.w = 360
+    frameSize.h = 780
+    sdk.level = 8
+    const size = (key: 'w' | 'h') =>
+      function (this: HTMLElement) {
+        return this.classList?.contains('map-frame') ? frameSize[key] : 0
+      }
+    sizeSpies = [
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(size('w')),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(size('h')),
+    ]
+  })
+  afterEach(() => {
+    for (const spy of sizeSpies) spy.mockRestore()
+    vi.useRealTimers()
+  })
+
+  type CanvasProps = Partial<Parameters<typeof KakaoMap>[0]>
+  function renderCanvas(props: CanvasProps = {}) {
+    const onSelectPlace = vi.fn()
+    const ui = (next: CanvasProps) => <KakaoMap places={[]} selectedPlaceId={null} onSelectPlace={onSelectPlace} {...props} {...next} />
+    const result = render(ui({}))
+    return { ...result, onSelectPlace, update: (next: CanvasProps) => result.rerender(ui({ ...next })) }
+  }
+
+  describe('③ 단계 변경 때 조회 키 불변(/api/places 0건)', () => {
+    it('틀 높이를 780→273→636→100으로 바꾸고 idle이 와도 조회값이 한 번도 바뀌지 않는다', () => {
+      const ro = stubResizeObserver()
+      const map = statefulMap()
+      renderCanvas({ viewport: { anchor: 'top', queryHeight: 780 } })
+      const { center, radius } = useMapStore.getState()
+      const { views, unsubscribe } = countViews()
+      for (const h of [273, 636, 100]) {
+        resizeFrame(ro, h)
+        idle(map)
+      }
+      unsubscribe()
+      expect(views).toHaveLength(0)
+      expect(useMapStore.getState().center).toBe(center)
+      expect(useMapStore.getState().radius).toBe(radius)
+    })
+
+    it('건너뛰기가 풀린 뒤(400ms)의 idle도 키 비교로 바뀌지 않는다(주 장치는 키 비교)', () => {
+      vi.useFakeTimers()
+      const ro = stubResizeObserver()
+      const map = statefulMap()
+      renderCanvas({ viewport: { anchor: 'top', queryHeight: 780 } })
+      const { views, unsubscribe } = countViews()
+      for (const h of [273, 636, 100]) {
+        resizeFrame(ro, h)
+        act(() => vi.advanceTimersByTime(400))
+        idle(map)
+      }
+      unsubscribe()
+      expect(views).toHaveLength(0)
+    })
+
+    it('대조: 사용자가 끌어 옮긴 뒤 idle이면 한 번 바뀐다', () => {
+      const ro = stubResizeObserver()
+      const map = statefulMap()
+      renderCanvas({ viewport: { anchor: 'top', queryHeight: 780 } })
+      resizeFrame(ro, 273)
+      const { views, unsubscribe } = countViews()
+      act(() => sdk.mapProps.onDragStart(map))
+      map.dragBy(0, 100)
+      idle(map)
+      unsubscribe()
+      expect(views).toHaveLength(1)
+    })
+  })
+
+  describe('③-a 단계 변경과 panTo가 겹칠 때', () => {
+    const AREA = { top: 72, bottom: 273 }
+    // 내림(틀 636)에서 화면 y 500에 있는 장소를 누르면 시트가 중간(틀 273)으로 간다.
+    // syncIdle: 실제 SDK처럼 setCenter 안에서 idle을 동기로 낸다(C0-3 지적 1).
+    function setupPinTap(props: CanvasProps = {}, syncIdle = false) {
+      const ro = stubResizeObserver()
+      frameSize.h = 636
+      const map = statefulMap(undefined, { syncIdle })
+      const view = renderCanvas({ viewport: { anchor: 'top', queryHeight: 780, focusArea: AREA }, centerPin: { label: '핀' }, ...props })
+      // 첫 이동이 지도를 옮기므로 장소 자리는 그린 뒤에 정한다.
+      const far = map.at(180, 500)
+      const place = near(7, 'P', far.lat, far.lng)
+      return { ro, map, place, ...view }
+    }
+
+    it.each([false, true])('panTo → 크기 변화 → idle이면 조회 1회이고, 크기 변화 처리 안(setCenter 바로 뒤)에서 panTo를 한 번 다시 건다(동기 idle %s)', (syncIdle) => {
+      const { ro, map, update, place } = setupPinTap({}, syncIdle)
+      const { views, unsubscribe } = countViews()
+      update({ places: [place], selectedPlaceId: 7 })
+      expect(sdk.panTo).toHaveBeenCalledTimes(1)
+      expect(screen.getByTestId('center-pin')).not.toHaveClass('center-pin--lifted')
+
+      sdk.calls = []
+      resizeFrame(ro, 273)
+      expect(sdk.panTo).toHaveBeenCalledTimes(2)
+      const setCenterAt = sdk.calls.findIndex((c) => c.startsWith('setCenter:'))
+      expect(sdk.calls[setCenterAt - 1]).toBe('relayout')
+      expect(sdk.calls.indexOf('panTo')).toBeGreaterThan(setCenterAt)
+
+      map.finishPan()
+      // 다시 건 panTo의 목표에서 장소는 새 초점 영역 가운데에 있다.
+      expect(map.pointOf(place).y).toBeCloseTo(172.5, 6)
+      idle(map)
+      unsubscribe()
+      expect(views).toHaveLength(1)
+    })
+
+    it('ⓐ panTo → 끌기 시작 → 크기 변화이면 다시 걸지 않는다(사용자 끌기 우선)', () => {
+      const { ro, map, update, place } = setupPinTap()
+      update({ places: [place], selectedPlaceId: 7 })
+      act(() => sdk.mapProps.onDragStart(map))
+      resizeFrame(ro, 273)
+      expect(sdk.panTo).toHaveBeenCalledTimes(1)
+    })
+
+    it('ⓑ panTo → 선택 해제 → 크기 변화이면 다시 걸지 않는다', () => {
+      const { ro, update, place } = setupPinTap()
+      update({ places: [place], selectedPlaceId: 7 })
+      update({ places: [place], selectedPlaceId: null })
+      resizeFrame(ro, 273)
+      expect(sdk.panTo).toHaveBeenCalledTimes(1)
+    })
+
+    it('ⓒ panTo → idle → 크기 변화이면 다시 걸지 않는다', () => {
+      const { ro, map, update, place } = setupPinTap()
+      update({ places: [place], selectedPlaceId: 7 })
+      map.finishPan()
+      idle(map)
+      resizeFrame(ro, 273)
+      expect(sdk.panTo).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([false, true])('ⓓ 이미 초점 가운데인 장소(이동량 0)면 panTo도 표시도 없고, 뒤 크기 변화에서 건너뛰기가 켜진다(동기 idle %s)', (syncIdle) => {
+      const ro = stubResizeObserver()
+      frameSize.h = 636
+      const map = statefulMap(undefined, { syncIdle })
+      const { update } = renderCanvas({ viewport: { anchor: 'top', queryHeight: 780, focusArea: AREA } })
+      idle(map) // 첫 이동 뒤의 idle
+      const spot = map.at(180, 172.5)
+      const place = near(8, 'Q', spot.lat, spot.lng)
+      update({ places: [place], selectedPlaceId: 8 })
+      expect(sdk.panTo).not.toHaveBeenCalled()
+
+      resizeFrame(ro, 273)
+      // 건너뛰기가 켜졌으므로 그 사이 지도가 움직여도 idle은 조회값을 바꾸지 않는다.
+      const { views, unsubscribe } = countViews()
+      map.dragBy(0, 100)
+      idle(map)
+      unsubscribe()
+      expect(views).toHaveLength(0)
+    })
+
+    it('ⓔ panTo 뒤 idle이 오지 않아도 1000ms 뒤 크기 변화에서는 다시 걸지 않는다', () => {
+      vi.useFakeTimers()
+      const { ro, update, place } = setupPinTap()
+      update({ places: [place], selectedPlaceId: 7 })
+      act(() => vi.advanceTimersByTime(1000))
+      resizeFrame(ro, 273)
+      expect(sdk.panTo).toHaveBeenCalledTimes(1)
+    })
+
+    it('(C0-4 ②) A로 panTo 중 초점 영역 안의 B를 고르면 A의 목표를 지워, 크기 변화에서 A로 다시 걸지 않는다', () => {
+      const { ro, map, update, place } = setupPinTap({ viewport: { anchor: 'top', queryHeight: 780, focusArea: AREA, panOnlyIfOutside: true } })
+      const inside = map.at(180, 200)
+      const placeB = near(9, 'B2', inside.lat, inside.lng)
+      update({ places: [place, placeB], selectedPlaceId: 7 })
+      expect(sdk.panTo).toHaveBeenCalledTimes(1)
+      update({ places: [place, placeB], selectedPlaceId: 9 })
+      expect(sdk.panTo).toHaveBeenCalledTimes(1)
+      resizeFrame(ro, 273)
+      expect(sdk.panTo).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([false, true])('L-A: 끌기로 켠 "이동 중"은 1000ms가 지나도 풀리지 않아, 끄는 도중 크기 변화가 끌기 뒤 idle을 삼키지 않는다(동기 idle %s)', (syncIdle) => {
+      vi.useFakeTimers()
+      const { ro, map } = setupPinTap({}, syncIdle)
+      act(() => sdk.mapProps.onDragStart(map))
+      act(() => vi.advanceTimersByTime(1500))
+      resizeFrame(ro, 273)
+      const { views, unsubscribe } = countViews()
+      map.dragBy(0, 100)
+      idle(map)
+      unsubscribe()
+      expect(views).toHaveLength(1)
+    })
+
+    it('처리기 이동은 가운데 핀을 들지 않는다', () => {
+      setupPinTap()
+      act(() => useMapStore.getState().setCenter({ lat: 37.6, lng: 127.1 }))
+      expect(screen.getByTestId('center-pin')).not.toHaveClass('center-pin--lifted')
+    })
+  })
+
+  describe('③-b viewport 없음', () => {
+    it('크기 변화 뒤 idle에서도 지금처럼 조회값을 다시 정하고(건너뛰기 없음) 가운데 핀을 내린다', () => {
+      const ro = stubResizeObserver()
+      const map = statefulMap()
+      renderCanvas({ centerPin: { label: '핀' } })
+      act(() => sdk.mapProps.onDragStart(map))
+      expect(screen.getByTestId('center-pin')).toHaveClass('center-pin--lifted')
+      resizeFrame(ro, 400)
+      const { views, unsubscribe } = countViews()
+      map.dragBy(0, 100)
+      idle(map)
+      unsubscribe()
+      expect(views).toHaveLength(1)
+      expect(screen.getByTestId('center-pin')).not.toHaveClass('center-pin--lifted')
+    })
+
+    it('크기만 바뀐 뒤 바로 온 idle도 조회값을 다시 계산한다(창 크기 변경은 지금처럼)', () => {
+      const ro = stubResizeObserver()
+      const map = statefulMap()
+      renderCanvas()
+      const { views, unsubscribe } = countViews()
+      resizeFrame(ro, 300)
+      idle(map)
+      unsubscribe()
+      // 보이는 틀이 작아져 반경(키)이 바뀌었다.
+      expect(views).toHaveLength(1)
+    })
+  })
+
+  describe('④ 위쪽 기준 크기 대응', () => {
+    it('바뀌기 전 투영 → relayout → setCenter 순서로 동기 처리하고 rAF를 쓰지 않으며, 위쪽 끝이 제자리다', () => {
+      const raf = vi.spyOn(window, 'requestAnimationFrame')
+      const ro = stubResizeObserver()
+      const map = statefulMap()
+      renderCanvas({ viewport: { anchor: 'top' } })
+      const topCenter = map.at(180, 0)
+      sdk.calls = []
+      resizeFrame(ro, 273)
+      expect(sdk.calls.slice(0, 3)).toEqual(['unproject', 'relayout', expect.stringMatching(/^setCenter:/)])
+      expect(raf).not.toHaveBeenCalled()
+      const p = map.pointOf(topCenter)
+      expect(p.x).toBeCloseTo(180, 6)
+      expect(p.y).toBeCloseTo(0, 6)
+      raf.mockRestore()
+    })
+
+    it('생성 직후 첫 알림(크기 같음)은 아무것도 하지 않는다', () => {
+      const ro = stubResizeObserver()
+      statefulMap()
+      renderCanvas({ viewport: { anchor: 'top' } })
+      sdk.calls = []
+      act(() => ro.resize())
+      expect(sdk.calls).toEqual([])
+    })
+
+    it('폭이 바뀌면(화면 회전) 이전 가로 가운데 경도가 새 가로 가운데에 오고 위쪽 끝 위도도 그대로다', () => {
+      const ro = stubResizeObserver()
+      const map = statefulMap()
+      renderCanvas({ viewport: { anchor: 'top' } })
+      const topCenter = map.at(180, 0)
+      resizeFrame(ro, 360, 780)
+      const p = map.pointOf(topCenter)
+      expect(p.x).toBeCloseTo(390, 6)
+      expect(p.y).toBeCloseTo(0, 6)
+    })
+  })
+
+  describe('⑤ 선택 핀 가림 없음', () => {
+    const vp = (area = { top: 72, bottom: 273 }) => ({ anchor: 'top' as const, queryHeight: 780, focusArea: area, panOnlyIfOutside: true })
+
+    it('영역 안 장소는 옮기지 않는다', () => {
+      stubResizeObserver()
+      frameSize.h = 636
+      const map = statefulMap()
+      const { update } = renderCanvas({ viewport: vp() })
+      const spot = map.at(100, 200)
+      const place = near(5, 'S', spot.lat, spot.lng)
+      update({ places: [place], selectedPlaceId: 5 })
+      expect(sdk.panTo).not.toHaveBeenCalled()
+    })
+
+    it.each([636, 100])('틀 %i: y 90(검색 줄 아래 머리가 가림) 장소는 옮긴 뒤 영역 가운데(172.5)에 온다', (h) => {
+      stubResizeObserver()
+      frameSize.h = h
+      const map = statefulMap()
+      const { update } = renderCanvas({ viewport: vp() })
+      const spot = map.at(100, 90)
+      const place = near(5, 'S', spot.lat, spot.lng)
+      update({ places: [place], selectedPlaceId: 5 })
+      expect(sdk.panTo).toHaveBeenCalledTimes(1)
+      map.finishPan()
+      // 가로는 틀 가운데로, 세로는 영역 가운데로 온다.
+      const p = map.pointOf(place)
+      expect(p.x).toBeCloseTo(180, 6)
+      expect(p.y).toBeCloseTo(172.5, 6)
+    })
+
+    it('panOnlyIfOutside가 없으면 영역 안 장소도 영역 가운데로 옮긴다', () => {
+      stubResizeObserver()
+      frameSize.h = 636
+      const map = statefulMap()
+      const { update } = renderCanvas({ viewport: { anchor: 'top', focusArea: { top: 72, bottom: 273 } } })
+      const spot = map.at(100, 200)
+      const place = near(5, 'S', spot.lat, spot.lng)
+      update({ places: [place], selectedPlaceId: 5 })
+      map.finishPan()
+      expect(map.pointOf(place).y).toBeCloseTo(172.5, 6)
+    })
+
+    it('viewport가 없으면 지금처럼 장소 좌표로 panTo한다', () => {
+      stubResizeObserver()
+      const map = statefulMap()
+      const spot = map.at(100, 90)
+      const place = near(5, 'S', spot.lat, spot.lng)
+      const { update } = renderCanvas({ places: [place] })
+      update({ places: [place], selectedPlaceId: 5 })
+      expect(sdk.panTo).toHaveBeenLastCalledWith(expect.objectContaining({ lat: spot.lat, lng: spot.lng }))
+    })
+  })
+
+  describe('⑥ 이동 처리기', () => {
+    it('handleCreate 안(onCreate 흐름)에서 등록되고 언마운트하면 해제된다', () => {
+      const unsubscribe = useMapStore.subscribe((s, prev) => {
+        if (s.mover !== prev.mover) sdk.calls.push(s.mover ? 'mover' : 'mover:null')
+      })
+      statefulMap()
+      const { unmount } = renderCanvas()
+      const at = sdk.calls.indexOf('mover')
+      expect(sdk.calls.indexOf('onCreate')).toBeLessThan(at)
+      expect(at).toBeLessThan(sdk.calls.indexOf('onCreate:done'))
+      unmount()
+      unsubscribe()
+      expect(useMapStore.getState().mover).toBeNull()
+    })
+
+    it('지도 로딩이 실패하면 처리기를 해제하고, 이동 요청은 조회 중심만 바꾼다', () => {
+      statefulMap()
+      const { update } = renderCanvas()
+      expect(useMapStore.getState().mover).not.toBeNull()
+      sdk.error = new Error('load')
+      update({})
+      expect(useMapStore.getState().mover).toBeNull()
+      act(() => useMapStore.getState().setCenter({ lat: 35.1, lng: 129 }))
+      expect(useMapStore.getState().center).toEqual({ lat: 35.1, lng: 129 })
+    })
+
+    it('viewport가 없으면 setCenter 1회, 투영 0회이고 조회값은 보이는 틀 그대로다', () => {
+      statefulMap()
+      renderCanvas()
+      sdk.calls = []
+      act(() => useMapStore.getState().setCenter({ lat: 37.6, lng: 127.1 }))
+      expect(sdk.calls.filter((c) => c.startsWith('setCenter:'))).toHaveLength(1)
+      expect(sdk.calls.filter((c) => c === 'project' || c === 'unproject')).toEqual([])
+      expect(useMapStore.getState().center).toEqual({ lat: 37.6, lng: 127.1 })
+      expect(useMapStore.getState().focusCenter).toEqual({ lat: 37.6, lng: 127.1 })
+    })
+
+    it('viewport가 있으면 두 단계(target을 가운데로 → 초점 영역 가운데로) setCenter이고 보이는 중심 = target이다', () => {
+      frameSize.h = 636
+      const map = statefulMap()
+      renderCanvas({ viewport: { anchor: 'top', queryHeight: 780, focusArea: { top: 72, bottom: 273 } } })
+      sdk.calls = []
+      const target = { lat: 37.6, lng: 127.1 }
+      act(() => useMapStore.getState().setCenter(target))
+      const moves = sdk.calls.filter((c) => c.startsWith('setCenter:'))
+      expect(moves).toHaveLength(2)
+      expect(moves[0]).toBe(`setCenter:${JSON.stringify(target)}`)
+      expect(useMapStore.getState().focusCenter).toEqual(target)
+      const p = map.pointOf(target)
+      expect(p.x).toBeCloseTo(180, 6)
+      expect(p.y).toBeCloseTo(172.5, 6)
+      // 조회 중심은 가상 틀(높이 780) 가운데다.
+      const q = useMapStore.getState().center
+      const qp = map.pointOf(q)
+      expect(qp.y).toBeCloseTo(390, 6)
+    })
+
+    it('스토어 center가 바뀌어도 래퍼 center prop은 처음 값 그대로다', () => {
+      statefulMap()
+      renderCanvas()
+      act(() => useMapStore.getState().setCenter({ lat: 37.6, lng: 127.1 }))
+      act(() => useMapStore.getState().focusLocation({ lat: 33.4889, lng: 126.5 }, '제주'))
+      expect(new Set(sdk.centerProps.map((c) => JSON.stringify(c)))).toEqual(new Set([JSON.stringify(useMapStore.getInitialState().focusCenter)]))
+    })
+
+    it('(N-3) focusArea를 {72,273}에서 {72,600}으로 바꾼 뒤 setCenter(X)면 X가 새 영역 가운데(336)에 놓이고 onCreate는 한 번이다', () => {
+      frameSize.h = 636
+      const map = statefulMap()
+      const { update } = renderCanvas({ viewport: { anchor: 'top', queryHeight: 780, focusArea: { top: 72, bottom: 273 } } })
+      update({ viewport: { anchor: 'top', queryHeight: 780, focusArea: { top: 72, bottom: 600 } } })
+      const X = { lat: 37.6, lng: 127.1 }
+      act(() => useMapStore.getState().setCenter(X))
+      expect(map.pointOf(X).y).toBeCloseTo(336, 6)
+      expect(sdk.calls.filter((c) => c === 'onCreate')).toHaveLength(1)
+    })
+  })
+
+  describe('⑥ SDK가 setCenter 안에서 idle을 동기로 낼 때(실측 동작)', () => {
+    it.each([
+      ['viewport 있음', { anchor: 'top' as const, queryHeight: 780, focusArea: { top: 72, bottom: 273 } }, 273],
+      ['viewport 없음', undefined, 780],
+    ])('%s: 지명 검색 1회에 조회값이 한 번만 바뀌고, 그 뒤 idle의 키와 같다(요청 1건)', (_, viewport, h) => {
+      frameSize.h = h
+      const map = statefulMap(undefined, { syncIdle: true })
+      renderCanvas({ viewport })
+      const { views, unsubscribe } = countViews()
+      act(() => useMapStore.getState().focusLocation({ lat: 33.4996, lng: 126.5312 }, '제주'))
+      expect(views).toHaveLength(1)
+      idle(map)
+      unsubscribe()
+      expect(views).toHaveLength(1)
+    })
+  })
+
+  describe('C0-4 반영(동기 idle)', () => {
+    it('③ 끄는 도중 이동 요청이 오면 처리기가 끝날 때 가운데 핀을 내린다(develop과 같음)', () => {
+      const map = statefulMap(undefined, { syncIdle: true })
+      renderCanvas({ centerPin: { label: '핀' } })
+      act(() => sdk.mapProps.onDragStart(map))
+      expect(screen.getByTestId('center-pin')).toHaveClass('center-pin--lifted')
+      act(() => useMapStore.getState().setCenter({ lat: 37.6, lng: 127.1 }))
+      expect(screen.getByTestId('center-pin')).not.toHaveClass('center-pin--lifted')
+    })
+
+    it('① 위쪽 기준에서 폭이 바뀌면(화면 회전) idle을 기다리지 않고 조회값을 한 번 다시 정한다', () => {
+      const ro = stubResizeObserver()
+      const map = statefulMap(undefined, { syncIdle: true })
+      renderCanvas({ viewport: { anchor: 'top', queryHeight: 780 } })
+      const { views, unsubscribe } = countViews()
+      resizeFrame(ro, 360, 780)
+      expect(views).toHaveLength(1)
+      // 그 뒤 idle은 키가 같아 바꾸지 않는다.
+      idle(map)
+      unsubscribe()
+      expect(views).toHaveLength(1)
+    })
+
+    it('① 폭이 그대로면(높이만 바뀜) 조회값을 바꾸지 않는다', () => {
+      const ro = stubResizeObserver()
+      statefulMap(undefined, { syncIdle: true })
+      renderCanvas({ viewport: { anchor: 'top', queryHeight: 780 } })
+      const { views, unsubscribe } = countViews()
+      resizeFrame(ro, 273)
+      unsubscribe()
+      expect(views).toHaveLength(0)
+    })
+  })
+
+  // viewport 없음: 첫 이동은 develop applyView처럼 지도에서 읽고(BUG-R1), 나머지 이동은 develop setCenter·focusLocation처럼
+  // 후보 좌표 그대로다(C0-5 D-1). 대역은 setCenter 뒤 다시 읽으면 1px 어긋나는 지도(축소 상태 실측)다.
+  describe('C0-5 D-1 viewport 없는 처리기는 후보 좌표 그대로(develop과 같음)', () => {
+    it('setCenter 뒤 다시 읽은 중심이 1px 어긋나도 지명 검색의 조회 중심·보이는 중심은 후보 좌표와 정확히 같고, 키는 한 번만 바뀐다', () => {
+      const map = statefulMap(undefined, { syncIdle: true, snapPx: 1 })
+      renderCanvas()
+      const target = { lat: 37.5759, lng: 126.9768 }
+      const { views, unsubscribe } = countViews()
+      act(() => useMapStore.getState().focusLocation(target, '광화문'))
+      expect(useMapStore.getState().center).toEqual(target)
+      expect(useMapStore.getState().focusCenter).toEqual(target)
+      expect(views).toHaveLength(1)
+      // 반경은 지금처럼 지도에서 정한다(보이는 틀 기준).
+      expect(useMapStore.getState().radius).toBeGreaterThanOrEqual(3000)
+      expect(map.getCenter().lat).not.toBe(target.lat)
+      unsubscribe()
+    })
+
+    // 현재 위치(useCurrentLocation)·제보 재중심(useSubmissionAssembly onRecenter)도 이 경로(스토어 setCenter)로 처리기를 부른다.
+    it('setCenter 경로도 1px 어긋나는 지도에서 조회 중심·보이는 중심이 후보 좌표와 정확히 같고, 키는 한 번만 바뀐다', () => {
+      const map = statefulMap(undefined, { syncIdle: true, snapPx: 1 })
+      renderCanvas()
+      const target = { lat: 37.5547, lng: 126.9707 }
+      const { views, unsubscribe } = countViews()
+      act(() => useMapStore.getState().setCenter(target))
+      expect(useMapStore.getState().center).toEqual(target)
+      expect(useMapStore.getState().focusCenter).toEqual(target)
+      expect(views).toHaveLength(1)
+      expect(map.getCenter().lat).not.toBe(target.lat)
+      unsubscribe()
+    })
+
+    it('ⓐ 첫 이동은 지도에서 읽은 중심을 쓰고(BUG-R1), 그 뒤 같은 화면의 idle에서 조회값이 바뀌지 않는다', () => {
+      const { views, unsubscribe } = countViews()
+      const map = statefulMap(undefined, { syncIdle: true, snapPx: 1 })
+      renderCanvas()
+      const read = { lat: map.getCenter().getLat(), lng: map.getCenter().getLng() }
+      expect(read).not.toEqual(useMapStore.getInitialState().focusCenter)
+      expect(useMapStore.getState().center).toEqual(read)
+      expect(useMapStore.getState().focusCenter).toEqual(read)
+      expect(views).toHaveLength(1)
+      idle(map)
+      expect(views).toHaveLength(1)
+      unsubscribe()
+    })
+
+    it('ⓑ 첫 이동도 처리기를 지나 setCenter 안의 동기 idle을 건너뛰므로, 생성부터 첫 이동까지 조회값 변경이 정확히 1회다', () => {
+      const { views, unsubscribe } = countViews()
+      statefulMap(undefined, { syncIdle: true, snapPx: 1 })
+      renderCanvas()
+      expect(views).toHaveLength(1)
+      unsubscribe()
+    })
+
+    it('ⓒ queryHeight 없이 focusArea만 있으면 조회 중심은 후보 좌표, 보이는 중심은 지도에서 읽은 영역 가운데다', () => {
+      stubResizeObserver()
+      frameSize.h = 636
+      const map = statefulMap(undefined, { syncIdle: true, snapPx: 1 })
+      const area = { top: 72, bottom: 273 }
+      renderCanvas({ viewport: { anchor: 'top', focusArea: area } })
+      const target = { lat: 37.5759, lng: 126.9768 }
+      const { views, unsubscribe } = countViews()
+      act(() => useMapStore.getState().focusLocation(target, '광화문'))
+      expect(useMapStore.getState().center).toEqual(target)
+      const mid = map.at(frameSize.w / 2, (area.top + area.bottom) / 2)
+      const { focusCenter } = useMapStore.getState()
+      expect(focusCenter).not.toEqual(target)
+      expect(focusCenter.lat).toBeCloseTo(mid.lat, 9)
+      expect(focusCenter.lng).toBeCloseTo(mid.lng, 9)
+      expect(views).toHaveLength(1)
+      unsubscribe()
+    })
+  })
+
+  describe('⑥-a 로딩 중 setCenter(X) → 로딩 끝', () => {
+    const X = { lat: 35.1, lng: 129.04 }
+
+    it('래퍼가 처음 받은 center가 X이고 첫 호출이 X로 한 번 불리며 조회값이 X 기준이다', () => {
+      sdk.loading = true
+      const { update } = renderCanvas()
+      act(() => useMapStore.getState().setCenter(X))
+      statefulMap()
+      sdk.loading = false
+      act(() => update({}))
+      expect(sdk.centerProps[0]).toEqual(X)
+      expect(sdk.calls.filter((c) => c.startsWith('setCenter:'))).toEqual([`setCenter:${JSON.stringify(X)}`])
+      expect(useMapStore.getState().center).toEqual(X)
+      expect(useMapStore.getState().center).not.toEqual(useMapStore.getInitialState().center)
+    })
+
+    it('(M-A) 초점 영역이 있을 때 생성 뒤 마지막 setCenter는 X를 영역 가운데(172.5)에 두는 중심이고, 래퍼 중심 effect 뒤에 일어나 되돌려지지 않는다', () => {
+      sdk.loading = true
+      frameSize.h = 273
+      const { update } = renderCanvas({ viewport: { anchor: 'top', queryHeight: 780, focusArea: { top: 72, bottom: 273 } } })
+      act(() => useMapStore.getState().setCenter(X))
+      const map = statefulMap()
+      sdk.loading = false
+      act(() => update({}))
+      // 첫 이동(두 단계: X → X를 영역 가운데에 두는 중심)은 모두 래퍼 중심 effect(onCreate와 같은 커밋) 뒤, 다음 커밋에서 일어난다.
+      // 그래서 래퍼가 첫 center prop(X)으로 되돌리는 setCenter가 그 뒤에 없다.
+      const moves = sdk.calls.flatMap((c, i) => (c.startsWith('setCenter:') ? [i] : []))
+      expect(moves).toHaveLength(2)
+      expect(sdk.calls[moves[0]]).toBe(`setCenter:${JSON.stringify(X)}`)
+      for (const i of moves) {
+        expect(i).toBeGreaterThan(sdk.calls.indexOf('centerEffect'))
+        expect(i).toBeGreaterThan(sdk.calls.indexOf('onCreate:done'))
+      }
+      expect(lastSetCenter()).not.toBe(`setCenter:${JSON.stringify(X)}`)
+      const p = map.pointOf(X)
+      expect(p.x).toBeCloseTo(180, 6)
+      expect(p.y).toBeCloseTo(172.5, 6)
+    })
+  })
+
+  describe('⑥-b 보이는 중심(focusCenter) 갱신', () => {
+    it('키가 같은 작은 끌기(약 5m) 뒤 idle은 조회값을 바꾸지 않지만 보이는 중심은 새 중심이다', () => {
+      const map = statefulMap({ lat: 37.5, lng: 127 })
+      renderCanvas()
+      const { views, unsubscribe } = countViews()
+      act(() => sdk.mapProps.onDragStart(map))
+      map.dragBy(0, -0.5) // 레벨 8에서 0.5px ≈ 4.4m 북쪽
+      idle(map)
+      unsubscribe()
+      expect(views).toHaveLength(0)
+      expect(useMapStore.getState().focusCenter).toEqual({ lat: map.getCenter().lat, lng: map.getCenter().lng })
+      expect(useMapStore.getState().focusCenter.lat).toBeGreaterThan(37.5)
+    })
+
+    it('focusArea만 바뀌면 보이는 중심과 가운데 핀 y가 함께 바뀌고 조회값은 그대로다', () => {
+      frameSize.h = 636
+      const map = statefulMap()
+      const { update } = renderCanvas({ centerPin: { label: '핀' }, viewport: { anchor: 'top', queryHeight: 780, focusArea: { top: 72, bottom: 600 } } })
+      const { views, unsubscribe } = countViews()
+      update({ centerPin: { label: '핀' }, viewport: { anchor: 'top', queryHeight: 780, focusArea: { top: 72, bottom: 273 } } })
+      unsubscribe()
+      expect(views).toHaveLength(0)
+      expect(map.pointOf(useMapStore.getState().focusCenter).y).toBeCloseTo(172.5, 6)
+      expect(screen.getByTestId('center-pin').style.getPropertyValue('--center-pin-y')).toBe('172.5px')
+    })
+
+    it('건너뛴 idle 뒤에도 보이는 중심은 새 값이다', () => {
+      const ro = stubResizeObserver()
+      const map = statefulMap()
+      renderCanvas({ viewport: { anchor: 'top', queryHeight: 780 } })
+      resizeFrame(ro, 273)
+      const { views, unsubscribe } = countViews()
+      map.dragBy(0, 40)
+      idle(map)
+      unsubscribe()
+      expect(views).toHaveLength(0)
+      expect(useMapStore.getState().focusCenter).toEqual({ lat: map.getCenter().lat, lng: map.getCenter().lng })
+    })
+  })
+
+  describe('⑧ 잠금 막(로고 보임)', () => {
+    const locks = (container: HTMLElement) => Array.from(container.querySelectorAll<HTMLElement>('.map-lock'))
+
+    it('lock이 있으면 투명한 막 세 장이 로고 링크 상자만 비우고, 누름은 onPointerDown으로 가며 키보드 조작을 끈다', () => {
+      const onPointerDown = vi.fn()
+      statefulMap()
+      const { container, onSelectPlace } = renderCanvas({ places: PLACES, selectedPlaceId: 1, viewport: { anchor: 'top', lock: { onPointerDown } } })
+      const shown = locks(container)
+      expect(shown).toHaveLength(3)
+      expect(shown.map((el) => [el.style.left, el.style.right, el.style.top, el.style.bottom, el.style.width, el.style.height])).toEqual([
+        ['0px', '0px', '0px', '24px', '', ''],
+        ['0px', '', '', '0px', '96px', '24px'],
+        ['152px', '0px', '', '0px', '', '24px'],
+      ])
+      for (const el of shown) {
+        expect(el).toHaveAttribute('aria-hidden', 'true')
+        expect(el).not.toHaveAttribute('tabindex')
+        expect(el.style.background).toBe('')
+        expect(el.style.backgroundColor).toBe('')
+        expect(el.style.backgroundImage).toBe('')
+        expect(el.style.opacity).toBe('')
+        expect(el.style.boxShadow).toBe('')
+      }
+      fireEvent.pointerDown(shown[0])
+      fireEvent.click(shown[0])
+      expect(onPointerDown).toHaveBeenCalledTimes(1)
+      expect(onSelectPlace).not.toHaveBeenCalled()
+      expect((sdk.mapProps as Record<string, unknown>).keyboardShortcuts).toBe(false)
+      expect(container.querySelector('.map-frame')).toHaveClass('map-frame--locked')
+    })
+
+    it('map.css의 막 규칙은 touch-action: none이고 배경·불투명도·그림자가 없다', () => {
+      const rule = /\.map-lock\s*\{([^}]*)\}/.exec(mapCss)?.[1] ?? ''
+      expect(rule).toMatch(/touch-action:\s*none/)
+      expect(rule).toMatch(/z-index:\s*3/)
+      expect(rule).not.toMatch(/background|opacity|box-shadow|filter/)
+      expect(/\.map-frame--locked\s*\{([^}]*)\}/.exec(mapCss)?.[1]).toMatch(/isolation:\s*isolate/)
+    })
+
+    it('lock이 없으면 막·클래스가 없고 키보드 설정을 넘기지 않는다(지금과 같음)', () => {
+      statefulMap()
+      const { container } = renderCanvas({ viewport: { anchor: 'top' } })
+      expect(locks(container)).toHaveLength(0)
+      expect(container.querySelector('.map-frame')).not.toHaveClass('map-frame--locked')
+      expect((sdk.mapProps as Record<string, unknown>).keyboardShortcuts).toBeUndefined()
+    })
+
+    it('(D-1) 잠금 → 해제 뒤 키보드 설정이 잠금 전 값과 같다', () => {
+      const map = statefulMap(undefined, { keyboard: true })
+      const { update, container } = renderCanvas({ viewport: { anchor: 'top' } })
+      expect(map.keyboard()).toBe(true)
+      update({ viewport: { anchor: 'top', lock: {} } })
+      expect(map.keyboard()).toBe(false)
+      update({ viewport: { anchor: 'top' } })
+      expect(map.keyboard()).toBe(true)
+      expect(locks(container)).toHaveLength(0)
+    })
+  })
+
+  describe('③-a 보강(C0-2): 순서를 바꾼 겹침', () => {
+    const AREA = { top: 72, bottom: 273 }
+    function setup() {
+      const ro = stubResizeObserver()
+      frameSize.h = 636
+      const map = statefulMap()
+      const view = renderCanvas({ viewport: { anchor: 'top', queryHeight: 780, focusArea: AREA }, centerPin: { label: '핀' } })
+      const far = map.at(180, 500)
+      const place = near(7, 'P', far.lat, far.lng)
+      return { ro, map, place, ...view }
+    }
+
+    it('크기 변화 → panTo → idle: panTo는 한 번뿐이고(다시 걸 것이 없음) 조회는 1회다', () => {
+      const { ro, map, update, place } = setup()
+      const { views, unsubscribe } = countViews()
+      resizeFrame(ro, 273)
+      update({ places: [place], selectedPlaceId: 7 })
+      expect(sdk.panTo).toHaveBeenCalledTimes(1)
+      map.finishPan()
+      expect(map.pointOf(place).y).toBeCloseTo(172.5, 6)
+      idle(map)
+      unsubscribe()
+      expect(views).toHaveLength(1)
+    })
+
+    it('크기 변화 → idle → panTo → idle: 앞 idle은 조회를 바꾸지 않고 뒤 idle에서만 1회다', () => {
+      const { ro, map, update, place } = setup()
+      const { views, unsubscribe } = countViews()
+      resizeFrame(ro, 273)
+      idle(map)
+      expect(views).toHaveLength(0)
+      update({ places: [place], selectedPlaceId: 7 })
+      map.finishPan()
+      idle(map)
+      unsubscribe()
+      expect(views).toHaveLength(1)
+      expect(sdk.panTo).toHaveBeenCalledTimes(1)
+    })
+
+    it('panTo → 크기 변화 → 크기 변화: 크기가 바뀔 때마다 한 번씩 다시 걸고, 마지막 목표에서 장소가 영역 가운데다', () => {
+      const { ro, map, update, place } = setup()
+      update({ places: [place], selectedPlaceId: 7 })
+      resizeFrame(ro, 273)
+      resizeFrame(ro, 100)
+      expect(sdk.panTo).toHaveBeenCalledTimes(3)
+      map.finishPan()
+      expect(map.pointOf(place).y).toBeCloseTo(172.5, 6)
+    })
+
+    it('panTo → 크기 변화 → 끌기 시작 → 크기 변화: 첫 크기 변화에서만 다시 건다', () => {
+      const { ro, map, update, place } = setup()
+      update({ places: [place], selectedPlaceId: 7 })
+      resizeFrame(ro, 273)
+      expect(sdk.panTo).toHaveBeenCalledTimes(2)
+      act(() => sdk.mapProps.onDragStart(map))
+      resizeFrame(ro, 636)
+      expect(sdk.panTo).toHaveBeenCalledTimes(2)
+    })
+
+    it('panTo → 크기 변화 → idle → 크기 변화: idle 뒤 크기 변화에서는 다시 걸지 않는다', () => {
+      const { ro, map, update, place } = setup()
+      update({ places: [place], selectedPlaceId: 7 })
+      resizeFrame(ro, 273)
+      map.finishPan()
+      idle(map)
+      resizeFrame(ro, 636)
+      expect(sdk.panTo).toHaveBeenCalledTimes(2)
+    })
+
+    it('panTo → 크기 변화 → 선택 해제 → 크기 변화: 해제 뒤에는 다시 걸지 않는다', () => {
+      const { ro, update, place } = setup()
+      update({ places: [place], selectedPlaceId: 7 })
+      resizeFrame(ro, 273)
+      update({ places: [place], selectedPlaceId: null })
+      resizeFrame(ro, 636)
+      expect(sdk.panTo).toHaveBeenCalledTimes(2)
+    })
+
+    it('panTo → 크기 변화 → 처리기 호출(setCenter) → 크기 변화: 처리기가 panTarget을 지워 다시 걸지 않는다', () => {
+      const { ro, update, place } = setup()
+      update({ places: [place], selectedPlaceId: 7 })
+      resizeFrame(ro, 273)
+      act(() => useMapStore.getState().setCenter({ lat: 37.6, lng: 127.1 }))
+      resizeFrame(ro, 636)
+      expect(sdk.panTo).toHaveBeenCalledTimes(2)
+    })
+
+    it('panTo → 확대 시작 → 크기 변화: 다시 걸지 않는다', () => {
+      const { ro, map, update, place } = setup()
+      update({ places: [place], selectedPlaceId: 7 })
+      act(() => sdk.mapProps.onZoomStart(map))
+      resizeFrame(ro, 273)
+      expect(sdk.panTo).toHaveBeenCalledTimes(1)
+    })
+
+    it('다시 걸기 시간 제한 경계: 999ms 뒤 크기 변화는 다시 걸고 1000ms 뒤는 걸지 않는다', () => {
+      vi.useFakeTimers()
+      const first = setup()
+      first.update({ places: [first.place], selectedPlaceId: 7 })
+      act(() => vi.advanceTimersByTime(999))
+      resizeFrame(first.ro, 273)
+      expect(sdk.panTo).toHaveBeenCalledTimes(2)
+      first.unmount()
+
+      sdk.panTo.mockClear()
+      useMapStore.setState(useMapStore.getInitialState())
+      const second = setup()
+      second.update({ places: [second.place], selectedPlaceId: 7 })
+      act(() => vi.advanceTimersByTime(1000))
+      resizeFrame(second.ro, 273)
+      expect(sdk.panTo).toHaveBeenCalledTimes(1)
+    })
+
+    it('건너뛰기 시간 경계: 크기 변화 399ms 뒤 idle은 조회를 건너뛰고 400ms 뒤 idle은 지도 변화를 반영한다', () => {
+      vi.useFakeTimers()
+      const ro = stubResizeObserver()
+      const map = statefulMap()
+      renderCanvas({ viewport: { anchor: 'top', queryHeight: 780 } })
+      resizeFrame(ro, 273)
+      act(() => vi.advanceTimersByTime(399))
+      map.dragBy(0, 100)
+      const early = countViews()
+      idle(map)
+      early.unsubscribe()
+      expect(early.views).toHaveLength(0)
+
+      resizeFrame(ro, 636)
+      act(() => vi.advanceTimersByTime(400))
+      map.dragBy(0, 100)
+      const late = countViews()
+      idle(map)
+      late.unsubscribe()
+      expect(late.views).toHaveLength(1)
+    })
+  })
+
+  describe('⑧ 보강(C0-2): 막 경계', () => {
+    const locks = (container: HTMLElement) => Array.from(container.querySelectorAll<HTMLElement>('.map-lock'))
+    const place = (el: HTMLElement) => [el.style.left, el.style.right, el.style.top, el.style.bottom, el.style.width, el.style.height]
+
+    it('틀 크기가 바뀌어도(780→273→100→28) 막 세 장의 인라인 값은 그대로다(틀 변 기준)', () => {
+      const ro = stubResizeObserver()
+      statefulMap()
+      const { container } = renderCanvas({ viewport: { anchor: 'top', lock: {} } })
+      const before = locks(container).map(place)
+      for (const h of [273, 100, 28]) {
+        resizeFrame(ro, h)
+        expect(locks(container).map(place)).toEqual(before)
+      }
+    })
+
+    it('세 장 모두 누르면 onPointerDown이 한 번씩 불린다', () => {
+      const onPointerDown = vi.fn()
+      statefulMap()
+      const { container } = renderCanvas({ viewport: { anchor: 'top', lock: { onPointerDown } } })
+      for (const el of locks(container)) fireEvent.pointerDown(el)
+      expect(onPointerDown).toHaveBeenCalledTimes(3)
+    })
+
+    it('onPointerDown 없이 잠가도 누를 때 오류가 나지 않고 장소 선택도 없다', () => {
+      statefulMap()
+      const { container, onSelectPlace } = renderCanvas({ places: PLACES, selectedPlaceId: 1, viewport: { anchor: 'top', lock: {} } })
+      for (const el of locks(container)) {
+        fireEvent.pointerDown(el)
+        fireEvent.click(el)
+      }
+      expect(onSelectPlace).not.toHaveBeenCalled()
+    })
+
+    it('다시 렌더해 onPointerDown을 바꾸면 새 함수만 불린다', () => {
+      const first = vi.fn()
+      const next = vi.fn()
+      statefulMap()
+      const { container, update } = renderCanvas({ viewport: { anchor: 'top', lock: { onPointerDown: first } } })
+      update({ viewport: { anchor: 'top', lock: { onPointerDown: next } } })
+      fireEvent.pointerDown(locks(container)[1])
+      expect(first).not.toHaveBeenCalled()
+      expect(next).toHaveBeenCalledTimes(1)
+    })
+
+    it('잠금을 풀면 막 세 장과 잠금 클래스가 모두 사라지고, 다시 잠그면 같은 값으로 돌아온다', () => {
+      statefulMap()
+      const { container, update } = renderCanvas({ viewport: { anchor: 'top', lock: {} } })
+      const first = locks(container).map(place)
+      update({ viewport: { anchor: 'top' } })
+      expect(locks(container)).toHaveLength(0)
+      expect(container.querySelector('.map-frame')).not.toHaveClass('map-frame--locked')
+      update({ viewport: { anchor: 'top', lock: {} } })
+      expect(locks(container).map(place)).toEqual(first)
+      expect(container.querySelector('.map-frame')).toHaveClass('map-frame--locked')
+    })
+
+    it('막 세 장은 모두 지도 틀(.map-frame)의 직접 자식이다', () => {
+      statefulMap()
+      const { container } = renderCanvas({ viewport: { anchor: 'top', lock: {} }, centerPin: { label: '핀' } })
+      const frame = container.querySelector('.map-frame')!
+      for (const el of locks(container)) expect(el.parentElement).toBe(frame)
+    })
+
+    it('막 세 장의 인라인 스타일에 pointer-events: none이 없다(누름을 받아야 한다)', () => {
+      statefulMap()
+      const { container } = renderCanvas({ viewport: { anchor: 'top', lock: {} } })
+      for (const el of locks(container)) expect(el.style.pointerEvents).toBe('')
+      expect(/\.map-lock\s*\{([^}]*)\}/.exec(mapCss)?.[1]).not.toMatch(/pointer-events/)
+    })
+  })
+
+  describe('⑨ 가운데 핀 위치', () => {
+    it('focusArea가 있으면 핀 끝 y가 영역 가운데, 없으면 지금처럼 50%(인라인 값 없음)다', () => {
+      statefulMap()
+      const { update } = renderCanvas({ centerPin: { label: '핀' }, viewport: { anchor: 'top', focusArea: { top: 72, bottom: 273 } } })
+      expect(screen.getByTestId('center-pin').style.getPropertyValue('--center-pin-y')).toBe('172.5px')
+      expect(document.querySelector<HTMLElement>('.center-pin__shadow')!.style.getPropertyValue('--center-pin-y')).toBe('172.5px')
+      update({ centerPin: { label: '핀' }, viewport: undefined })
+      expect(screen.getByTestId('center-pin').style.getPropertyValue('--center-pin-y')).toBe('')
+      expect(mapCss).toMatch(/\.center-pin\s*\{[^}]*top:\s*var\(--center-pin-y,\s*50%\)/)
+    })
   })
 })
