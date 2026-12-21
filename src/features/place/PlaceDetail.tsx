@@ -1,5 +1,6 @@
 import { useImperativeHandle, useRef, type ReactNode, type Ref } from 'react'
 import { ApiError, type Place } from '../../shared/api'
+import { CloseIcon } from '../../shared/ui/CloseIcon'
 import { kakaoMapRouteUrl, kakaoMapViewUrl, naverMapViewUrl } from './mapLinks'
 import { USER_SUBMITTED_BADGE, USER_SUBMITTED_NOTICE } from './copy'
 import { categoryLabel, DEDICATED_BADGE, MFDS_BADGE, PET_TYPE_LABEL } from './labels'
@@ -36,7 +37,7 @@ export function PlaceDetail({ placeId, onClose, children, afterLinks, notFound, 
   return (
     <section className="place-detail" aria-label="장소 상세">
       <button ref={closeRef} type="button" className="place-detail__close" onClick={onClose} aria-label="상세 닫기">
-        ✕
+        <CloseIcon />
       </button>
       {isPending ? (
         <p role="status">상세 정보를 불러오는 중…</p>

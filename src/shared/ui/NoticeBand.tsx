@@ -1,4 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, type ReactNode, type Ref } from 'react'
+import { CloseIcon } from './CloseIcon'
 import { NOTICE_CLOSE, NOTICE_KIND } from './copy'
 import './ui.css'
 
@@ -41,7 +42,7 @@ export function NoticeBand({ tone, children, actions, onClose, focusOnMount = fa
       </div>
       {onClose && (
         <button type="button" className="notice-band__close" aria-label={NOTICE_CLOSE} onClick={onClose}>
-          ✕
+          <CloseIcon />
         </button>
       )}
     </div>
