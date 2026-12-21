@@ -3,7 +3,8 @@ import { Circle, CustomOverlayMap, Map, MapMarker, useKakaoLoader } from 'react-
 import type { Place } from '../../shared/api'
 import { viewRadius, type LatLng } from '../../shared/lib/geo'
 import { CenterPin } from './CenterPin'
-import { DEFAULT_MARKER_IMAGE, SELECTED_MARKER_IMAGE, SUBMISSION_PIN_IMAGE } from './markerImages'
+import { SELECTED_MARKER_IMAGE, SUBMISSION_PIN_IMAGE } from './markerImages'
+import { useClusterLayer } from './useClusterLayer'
 import { useMapStore } from './useMapStore'
 import './map.css'
 
@@ -19,6 +20,8 @@ type Props = {
   pinned?: { position: LatLng; label: string }
   /** 조회 범위 원. 반경이 상한에 걸렸을 때만 넘긴다(명세 1.5). */
   rangeCircle?: { center: LatLng; radius: number }
+  /** 제보 중이면 묶음 동그라미를 눌러도 확대하지 않는다(F-6). 다시 묶지 않고 모양·제목만 바꾼다 */
+  clustersInert?: boolean
 }
 
 // 조회 범위 원 색. src/index.css의 --forest와 같다(markerImages.ts와 같은 방식).
@@ -50,6 +53,7 @@ function LoadedKakaoMap({
   centerPin,
   pinned,
   rangeCircle,
+  clustersInert = false,
   appKey,
 }: Props & { appKey: string }) {
   const [loading, error] = useKakaoLoader({ appkey: appKey })
@@ -121,6 +125,9 @@ function LoadedKakaoMap({
     return () => observer.disconnect()
   }, [map])
 
+  // 선택 장소를 뺀 장소를 묶어 동그라미(zIndex 0)와 낱개 핀(zIndex 1)으로 그린다. 선택 핀은 아래에서 따로 그린다(F-3).
+  useClusterLayer({ map, places, selectedPlaceId, inert: clustersInert, onSelectPlace, frameRef })
+
   if (error) return <div className="map-message" role="alert">카카오맵을 불러오지 못했습니다.</div>
   if (loading) return <div className="map-message" role="status">지도를 불러오는 중…</div>
 
@@ -159,24 +166,21 @@ function LoadedKakaoMap({
             zIndex={-1}
           />
         )}
-        {places.map((place) => {
-          const selected = place.id === selectedPlaceId
-          return (
-            <MapMarker
-              // 선택 상태가 바뀌면 key를 바꿔 마커를 새로 만들어 이미지 전환을 확실히 반영한다.
-              key={`${place.id}-${selected ? 'selected' : 'default'}`}
-              position={{ lat: place.lat, lng: place.lng }}
-              title={place.name}
-              zIndex={selected ? 1 : 0}
-              image={selected ? SELECTED_MARKER_IMAGE : DEFAULT_MARKER_IMAGE}
-              onClick={() => onSelectPlace(place.id)}
-            />
-          )
-        })}
+        {selectedPlace && (
+          // 선택 핀은 묶음 밖에서 동그라미·낱개 핀보다 위에 그린다(위아래: 원 -1 / 동그라미 0 / 낱개 1 / 선택 3 / 제보 4).
+          <MapMarker
+            key={`selected-${selectedPlace.id}`}
+            position={{ lat: selectedPlace.lat, lng: selectedPlace.lng }}
+            title={selectedPlace.name}
+            zIndex={3}
+            image={SELECTED_MARKER_IMAGE}
+            onClick={() => onSelectPlace(selectedPlace.id)}
+          />
+        )}
         {pinned && (
           <>
-            <MapMarker position={pinned.position} title={pinned.label} zIndex={2} image={SUBMISSION_PIN_IMAGE} />
-            <CustomOverlayMap position={pinned.position} yAnchor={1} zIndex={2}>
+            <MapMarker position={pinned.position} title={pinned.label} zIndex={4} image={SUBMISSION_PIN_IMAGE} />
+            <CustomOverlayMap position={pinned.position} yAnchor={1} zIndex={4}>
               <div className="pinned-tag" aria-hidden="true">
                 <span className="center-pin__tag">{pinned.label}</span>
               </div>
