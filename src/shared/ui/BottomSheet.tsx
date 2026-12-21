@@ -104,7 +104,12 @@ export function BottomSheet({
   useLayoutEffect(() => {
     const before = prev.current
     prev.current = { stop, dragging }
-    if (!enabled || dragging) return
+    if (!enabled || dragging) {
+      // 끄는 중·꺼진 중에는 앞선 움직임의 멈춤 알림을 거둔다(끝나면 새로 예약된다)
+      settleCleanup.current?.()
+      settleCleanup.current = null
+      return
+    }
     if (before.stop === stop && !before.dragging) return
     settleCleanup.current?.()
     const target = stop

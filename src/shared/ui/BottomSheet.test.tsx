@@ -594,6 +594,30 @@ describe('BottomSheet — enabled 전환과 끄는 도중 상태', () => {
 })
 
 describe('BottomSheet — 끝난 뒤 움직이는 중 다시 잡기', () => {
+  it('놓은 직후 다시 잡아 끄는 동안에는 이전 움직임의 onSettle이 오지 않는다', () => {
+    vi.useFakeTimers()
+    const onSettle = vi.fn()
+    const { container } = render(<Sheet stop="mid" onSettle={onSettle} />)
+    const sheet = root(container)
+    const h = handle()!
+    touch(h, 'touchstart', 300)
+    touch(h, 'touchmove', 310)
+    touch(h, 'touchmove', 330)
+    touch(h, 'touchend') // 되돌아가는 움직임 시작 → 320ms 뒤 onSettle 예정
+
+    act(() => vi.advanceTimersByTime(100))
+    touch(h, 'touchstart', 300) // 아직 움직이는 중에 다시 잡는다
+    touch(h, 'touchmove', 310)
+    expect(sheet).toHaveAttribute('data-dragging')
+    act(() => vi.advanceTimersByTime(SHEET_SETTLE_FALLBACK_MS)) // 처음 놓은 시점의 대체 시간이 지난다
+    expect(sheet).toHaveAttribute('data-dragging')
+    expect(onSettle).not.toHaveBeenCalled() // 끄는 중에 "멈춤"을 알리면 부모가 끄는 중 표시를 거둔다
+
+    touch(h, 'touchend')
+    act(() => vi.advanceTimersByTime(SHEET_SETTLE_FALLBACK_MS))
+    expect(onSettle).toHaveBeenCalledExactlyOnceWith('mid')
+  })
+
   it('놓은 직후 다시 잡았다가 놓으면 마지막 움직임 기준으로 한 번만 알린다', () => {
     vi.useFakeTimers()
     const onSettle = vi.fn()
