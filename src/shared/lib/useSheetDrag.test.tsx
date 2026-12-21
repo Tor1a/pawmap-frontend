@@ -7,6 +7,7 @@ import { isTextEntry, type SheetDrag, useSheetDrag } from './useSheetDrag'
 // 360×780 값(설계 v3 4.3): peek 620 / mid 273 / full 100
 const TOPS: StopTops = { peek: 620, mid: 273, full: 100 }
 const ALL: readonly SheetStop[] = ['peek', 'mid', 'full']
+const DETAIL_STOPS: readonly SheetStop[] = ['mid', 'full']
 
 let clock = 0
 const now = () => clock
@@ -427,5 +428,416 @@ describe('useSheetDrag — 끌 수 없는 경우', () => {
     pointer(handle, 'pointerdown', { pointerType: 'mouse', button: 0, clientX: 0, clientY: 400 })
     pointer(window, 'pointermove', { pointerType: 'mouse', clientX: 0, clientY: 300 })
     expect(onDragStart).not.toHaveBeenCalled()
+  })
+})
+
+describe('useSheetDrag — 6px 결정 경계 보강', () => {
+  it('정확히 6px는 아직 끌기가 아니고 7px부터 끌기(세로)', () => {
+    const onDragStart = vi.fn()
+    render(<Harness onDragStart={onDragStart} />)
+    const handle = screen.getByTestId('handle')
+    touch(handle, 'touchstart', 0, 400)
+    moveAt(handle, 10, 406)
+    moveAt(handle, 20, 394) // 반대 방향 6px도 같다
+    expect(onDragStart).not.toHaveBeenCalled()
+    moveAt(handle, 30, 407)
+    expect(onDragStart).toHaveBeenCalledTimes(1)
+  })
+
+  it('가로 움직임도 6px 안은 끌기가 아니고, 머리에서는 7px 넘으면 끌기', () => {
+    const onDragStart = vi.fn()
+    render(<Harness onDragStart={onDragStart} />)
+    const handle = screen.getByTestId('handle')
+    touch(handle, 'touchstart', 100, 400)
+    moveAt(handle, 10, 400, 106)
+    expect(onDragStart).not.toHaveBeenCalled()
+    moveAt(handle, 20, 400, 107)
+    expect(onDragStart).toHaveBeenCalledTimes(1)
+  })
+
+  it('대각선으로 가로·세로 모두 6px 이하면 끌기가 아니다(거리가 아니라 축별 판정)', () => {
+    const onDragStart = vi.fn()
+    render(<Harness onDragStart={onDragStart} />)
+    const handle = screen.getByTestId('handle')
+    touch(handle, 'touchstart', 100, 400)
+    moveAt(handle, 10, 406, 106)
+    expect(onDragStart).not.toHaveBeenCalled()
+  })
+
+  it('머리에서는 6px 안 움직임에도 기본 동작(스크롤)을 막고, 목록에서는 막지 않는다', () => {
+    render(<Harness stop="full" />)
+    const handle = screen.getByTestId('handle')
+    touch(handle, 'touchstart', 0, 400)
+    expect(moveAt(handle, 10, 403).defaultPrevented).toBe(true)
+    touch(handle, 'touchend')
+    const card = screen.getByTestId('card')
+    touch(card, 'touchstart', 0, 400)
+    expect(moveAt(card, 20, 403).defaultPrevented).toBe(false)
+  })
+
+  it('칩 줄: 가로·세로가 같은 만큼이면 세로(끌기)로 본다, 가로가 1px라도 크면 가로', () => {
+    const onDragStart = vi.fn()
+    render(<Harness onDragStart={onDragStart} />)
+    const chip = screen.getByTestId('chips').querySelector('button')!
+    touch(chip, 'touchstart', 100, 400)
+    moveAt(chip, 10, 410, 111) // dx 11 > dy 10 → 가로
+    expect(onDragStart).not.toHaveBeenCalled()
+    moveAt(chip, 20, 300, 111) // 가로로 정해졌으면 이후 세로로 바뀌지 않는다
+    expect(onDragStart).not.toHaveBeenCalled()
+    touch(chip, 'touchend')
+
+    touch(chip, 'touchstart', 100, 400)
+    moveAt(chip, 30, 410, 110) // dx 10 = dy 10 → 끌기
+    expect(onDragStart).toHaveBeenCalledTimes(1)
+  })
+
+  it('올림 목록: 맨 위(scrollTop 0)에서 아래로 7px는 시트, scrollTop 1이면 목록, 가로로만 밀면 목록', () => {
+    const onDragStart = vi.fn()
+    render(<Harness stop="full" onDragStart={onDragStart} />)
+    const body = screen.getByTestId('body')
+    const card = screen.getByTestId('card')
+
+    touch(card, 'touchstart', 0, 300)
+    moveAt(card, 10, 307)
+    expect(onDragStart).toHaveBeenCalledTimes(1)
+    touch(card, 'touchend')
+
+    body.scrollTop = 1
+    touch(card, 'touchstart', 0, 300)
+    moveAt(card, 20, 320)
+    expect(onDragStart).toHaveBeenCalledTimes(1)
+    touch(card, 'touchend')
+
+    body.scrollTop = 0
+    touch(card, 'touchstart', 100, 300)
+    moveAt(card, 30, 300, 130) // dy=0은 "아래로 당김"이 아니다
+    expect(onDragStart).toHaveBeenCalledTimes(1)
+  })
+
+  it('중간·내림에서는 목록 위에서도 시트가 먼저 움직인다(위·아래 모두)', () => {
+    const onDragStart = vi.fn()
+    const { rerender } = render(<Harness stop="mid" onDragStart={onDragStart} />)
+    const card = screen.getByTestId('card')
+    touch(card, 'touchstart', 0, 400)
+    moveAt(card, 10, 390)
+    expect(onDragStart).toHaveBeenCalledTimes(1)
+    touch(card, 'touchend')
+    rerender(<Harness stop="peek" onDragStart={onDragStart} />)
+    touch(card, 'touchstart', 0, 640)
+    moveAt(card, 20, 650)
+    expect(onDragStart).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('useSheetDrag — 놓는 속도 임계(0.5px/ms) 전후, 끝까지 흘려보기', () => {
+  /** 중간에서 시작해 100ms 동안 dy만큼 움직이고 놓는다(dy<0: 위) */
+  function releaseAfter100ms(dy: number, stop: SheetStop = 'mid', allowed: readonly SheetStop[] = ALL) {
+    const onRelease = vi.fn()
+    const { unmount } = render(<Harness stop={stop} allowed={allowed} onRelease={onRelease} />)
+    const handle = screen.getByTestId('handle')
+    touch(handle, 'touchstart', 0, 400)
+    moveAt(handle, 10, 410) // 끌기로 정함(표본 시작 y=410)
+    moveAt(handle, 110, 410 + dy)
+    touch(handle, 'touchend')
+    unmount()
+    return onRelease
+  }
+
+  it.each([
+    // [움직인 거리(px/100ms), 기대 단계, 기대 원인]
+    [-49, 'mid', 'drag'], // 0.49px/ms, 윗선 224 → 가까운 단계
+    [-50, 'full', 'fling'], // 0.50px/ms → 던지기
+    [-51, 'full', 'fling'],
+    [49, 'mid', 'drag'], // 윗선 322 → 가까운 단계
+    [50, 'peek', 'fling'],
+  ] as const)('중간에서 %dpx / 100ms → %s (%s)', (dy, stop, cause) => {
+    expect(releaseAfter100ms(dy)).toHaveBeenCalledExactlyOnceWith(stop, cause)
+  })
+
+  it('던졌다가 멈춘 채 100ms 넘게 들고 있다 놓으면 던지기가 아니다', () => {
+    const onRelease = vi.fn()
+    render(<Harness onRelease={onRelease} />)
+    const handle = screen.getByTestId('handle')
+    touch(handle, 'touchstart', 0, 400)
+    moveAt(handle, 10, 410)
+    moveAt(handle, 20, 300)
+    moveAt(handle, 300, 300)
+    touch(handle, 'touchend')
+    expect(onRelease).toHaveBeenCalledExactlyOnceWith('full', 'drag')
+  })
+
+  it('표본이 하나뿐(끌기 시작 직후 바로 놓음)이면 속도 0으로 가까운 단계', () => {
+    const onRelease = vi.fn()
+    render(<Harness onRelease={onRelease} />)
+    const handle = screen.getByTestId('handle')
+    touch(handle, 'touchstart', 0, 400)
+    moveAt(handle, 10, 410)
+    touch(handle, 'touchend')
+    expect(onRelease).toHaveBeenCalledExactlyOnceWith('mid', 'drag')
+  })
+
+  it('상세(중간·올림)에서 아래로 던져도 중간, 원인은 속도 기준으로 fling', () => {
+    expect(releaseAfter100ms(80, 'mid', DETAIL_STOPS)).toHaveBeenCalledExactlyOnceWith('mid', 'fling')
+  })
+
+  it('상세에서 중간 아래로 끌어 내린 채 놓으면 중간으로 돌아온다(저항 적용 위치)', () => {
+    const onRelease = vi.fn()
+    render(<Harness stop="mid" allowed={DETAIL_STOPS} onRelease={onRelease} />)
+    const handle = screen.getByTestId('handle')
+    touch(handle, 'touchstart', 0, 400)
+    moveAt(handle, 10, 410)
+    moveAt(handle, 1000, 900)
+    expect(sheetY()).toBe(String(273 + 490 * 0.3))
+    touch(handle, 'touchend')
+    expect(onRelease).toHaveBeenCalledExactlyOnceWith('mid', 'drag')
+  })
+
+  it('올림에서 위로 더 던져도 올림', () => {
+    expect(releaseAfter100ms(-80, 'full')).toHaveBeenCalledExactlyOnceWith('full', 'fling')
+  })
+})
+
+describe('useSheetDrag — 끌기 시작 기준 위치와 다시 잡기', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  /** jsdom에는 DOMMatrixReadOnly가 없다. 마지막 숫자(m42)만 읽는 대역 */
+  function stubVisualTransform(value: string | (() => string)) {
+    class Matrix {
+      m42: number
+      constructor(text: string) {
+        if (text === 'throw') throw new SyntaxError('bad matrix')
+        this.m42 = Number(text.replace(/^matrix\(|\)$/g, '').split(',')[5])
+      }
+    }
+    vi.stubGlobal('DOMMatrixReadOnly', Matrix)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation(
+      () => ({ transform: typeof value === 'function' ? value() : value }) as unknown as CSSStyleDeclaration,
+    )
+  }
+
+  it('움직이는 중(전환 중)에 잡으면 목표 위치가 아니라 지금 그려진 위치에서 따라온다', () => {
+    stubVisualTransform('matrix(1, 0, 0, 1, 0, 150)') // 올림(100) + 150 = 250에 그려진 상태, 목표는 중간 273
+    render(<Harness stop="mid" />)
+    const handle = screen.getByTestId('handle')
+    touch(handle, 'touchstart', 0, 400)
+    moveAt(handle, 10, 410)
+    moveAt(handle, 20, 380)
+    expect(sheetY()).toBe('220') // 250 + (380 − 410), 목표 기준이면 243
+  })
+
+  it('transform이 none이면 목표 위치에서 시작', () => {
+    stubVisualTransform('none')
+    render(<Harness stop="mid" />)
+    const handle = screen.getByTestId('handle')
+    touch(handle, 'touchstart', 0, 400)
+    moveAt(handle, 10, 410)
+    moveAt(handle, 20, 380)
+    expect(sheetY()).toBe('243')
+  })
+
+  it('transform을 읽다 오류가 나도 목표 위치에서 시작한다', () => {
+    stubVisualTransform('throw')
+    render(<Harness stop="mid" />)
+    const handle = screen.getByTestId('handle')
+    touch(handle, 'touchstart', 0, 400)
+    moveAt(handle, 10, 410)
+    moveAt(handle, 20, 380)
+    expect(sheetY()).toBe('243')
+  })
+
+  it('움직이는 중 잡은 끌기도 끝 단계 저항·놓기 판정은 그려진 위치를 기준으로 한다', () => {
+    stubVisualTransform('matrix(1, 0, 0, 1, 0, 150)') // 250
+    const onRelease = vi.fn()
+    render(<Harness stop="mid" onRelease={onRelease} />)
+    const handle = screen.getByTestId('handle')
+    touch(handle, 'touchstart', 0, 400)
+    moveAt(handle, 10, 410)
+    moveAt(handle, 1000, 330) // 250 − 80 = 170 → 올림(100)보다 중간(273)에서 멀다
+    touch(handle, 'touchend')
+    expect(onRelease).toHaveBeenCalledExactlyOnceWith('full', 'drag')
+  })
+
+  it('끌던 중에 한 손가락으로 다시 닿으면 지금 끌던 위치에서 이어서 따라온다', () => {
+    const onDragStart = vi.fn()
+    render(<Harness stop="mid" onDragStart={onDragStart} />)
+    const handle = screen.getByTestId('handle')
+    touch(handle, 'touchstart', 0, 400)
+    moveAt(handle, 10, 410)
+    moveAt(handle, 20, 360)
+    expect(sheetY()).toBe('223')
+    touch(handle, 'touchstart', 0, 500) // 놓지 않은 채 새 터치(한 손가락)
+    moveAt(handle, 30, 510)
+    expect(onDragStart).toHaveBeenCalledTimes(2)
+    moveAt(handle, 40, 480)
+    expect(sheetY()).toBe('193') // 223 + (480 − 510)
+  })
+
+  it('놓은 직후 다음 틱에 다시 잡아 끌어도 시작·놓기가 정상으로 한 번씩 난다', async () => {
+    const onDragStart = vi.fn()
+    const onRelease = vi.fn()
+    render(<Harness stop="mid" onDragStart={onDragStart} onRelease={onRelease} />)
+    const handle = screen.getByTestId('handle')
+    for (let i = 0; i < 2; i += 1) {
+      touch(handle, 'touchstart', 0, 400)
+      moveAt(handle, 10, 410)
+      moveAt(handle, 1000, 411)
+      touch(handle, 'touchend')
+      await nextTick()
+    }
+    expect(onDragStart).toHaveBeenCalledTimes(2)
+    expect(onRelease).toHaveBeenCalledTimes(2)
+  })
+
+  it('끈 뒤 한 틱이 지나면 다시 잡은 누르기(끌지 않음)의 클릭은 막지 않는다', async () => {
+    const onCard = vi.fn()
+    render(<Harness onCard={onCard} />)
+    const handle = screen.getByTestId('handle')
+    const card = screen.getByTestId('card')
+    touch(handle, 'touchstart', 0, 400)
+    moveAt(handle, 10, 410)
+    moveAt(handle, 1000, 411)
+    touch(handle, 'touchend')
+    act(() => card.click())
+    expect(onCard).not.toHaveBeenCalled()
+    await nextTick()
+
+    touch(card, 'touchstart', 0, 300)
+    touch(card, 'touchend')
+    // 이어지는 끌기 없이 끝나면 다음 클릭은 통과한다. (끌기가 한 번도 없던 누르기에서 suppress가 켜지지 않는다)
+    act(() => card.click())
+    expect(onCard).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useSheetDrag — enabled 전환', () => {
+  it('끌던 중 데스크톱으로 바뀌면 끌기를 버리고 손을 떼도 놓기를 알리지 않는다', () => {
+    const onRelease = vi.fn()
+    const onDragStart = vi.fn()
+    const { rerender } = render(<Harness onRelease={onRelease} onDragStart={onDragStart} />)
+    const handle = screen.getByTestId('handle')
+    touch(handle, 'touchstart', 0, 400)
+    moveAt(handle, 10, 410)
+    moveAt(handle, 20, 360)
+    expect(sheetY()).toBe('223')
+
+    rerender(<Harness enabled={false} onRelease={onRelease} onDragStart={onDragStart} />)
+    expect(sheetY()).toBe('none')
+    moveAt(handle, 30, 300)
+    touch(handle, 'touchend')
+    expect(onRelease).not.toHaveBeenCalled()
+    expect(sheetY()).toBe('none')
+  })
+
+  it('꺼졌다 다시 켜지면 새 끌기가 처음부터 된다(이전 끌기 값이 남지 않음)', () => {
+    const onDragStart = vi.fn()
+    const { rerender } = render(<Harness onDragStart={onDragStart} />)
+    const handle = screen.getByTestId('handle')
+    touch(handle, 'touchstart', 0, 400)
+    moveAt(handle, 10, 410)
+    moveAt(handle, 20, 350)
+    rerender(<Harness enabled={false} onDragStart={onDragStart} />)
+    rerender(<Harness onDragStart={onDragStart} />)
+    expect(sheetY()).toBe('none')
+
+    touch(handle, 'touchstart', 0, 400)
+    moveAt(handle, 30, 410)
+    moveAt(handle, 40, 380)
+    expect(onDragStart).toHaveBeenCalledTimes(2)
+    expect(sheetY()).toBe('243') // 273 + (380 − 410)
+  })
+
+  it('마우스로 끌던 중 데스크톱으로 바뀌어도 이후 움직임·놓기는 무시한다', () => {
+    const onRelease = vi.fn()
+    const { rerender } = render(<Harness onRelease={onRelease} />)
+    const handle = screen.getByTestId('handle')
+    pointer(handle, 'pointerdown', { pointerType: 'mouse', button: 0, clientX: 0, clientY: 400 })
+    clock = 0
+    pointer(window, 'pointermove', { pointerType: 'mouse', clientX: 0, clientY: 410 })
+    rerender(<Harness enabled={false} onRelease={onRelease} />)
+    pointer(window, 'pointermove', { pointerType: 'mouse', clientX: 0, clientY: 300 })
+    pointer(window, 'pointerup', { pointerType: 'mouse', clientX: 0, clientY: 300 })
+    expect(onRelease).not.toHaveBeenCalled()
+    expect(sheetY()).toBe('none')
+  })
+
+  it('허용 단계가 둘 이상 → 하나로 바뀌면 다음 터치부터 끌기가 시작되지 않는다', () => {
+    const onDragStart = vi.fn()
+    const { rerender } = render(<Harness stop="mid" onDragStart={onDragStart} />)
+    const handle = screen.getByTestId('handle')
+    rerender(<Harness stop="full" allowed={['full']} onDragStart={onDragStart} />)
+    touch(handle, 'touchstart', 0, 400)
+    moveAt(handle, 10, 300)
+    expect(onDragStart).not.toHaveBeenCalled()
+    rerender(<Harness stop="full" allowed={['mid', 'full']} onDragStart={onDragStart} />)
+    touch(handle, 'touchend')
+    touch(handle, 'touchstart', 0, 400)
+    moveAt(handle, 20, 410)
+    expect(onDragStart).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useSheetDrag — 마우스 보강', () => {
+  it('목록 위에서도 중간이면 마우스로 끌고, 올림이면 끌지 않는다(휠·스크롤 막대)', () => {
+    const onDragStart = vi.fn()
+    const { rerender } = render(<Harness stop="mid" onDragStart={onDragStart} />)
+    const card = screen.getByTestId('card')
+    pointer(card, 'pointerdown', { pointerType: 'mouse', button: 0, clientX: 0, clientY: 400 })
+    pointer(window, 'pointermove', { pointerType: 'mouse', clientX: 0, clientY: 420 })
+    pointer(window, 'pointerup', { pointerType: 'mouse', clientX: 0, clientY: 420 })
+    expect(onDragStart).toHaveBeenCalledTimes(1)
+
+    rerender(<Harness stop="full" onDragStart={onDragStart} />)
+    pointer(card, 'pointerdown', { pointerType: 'mouse', button: 0, clientX: 0, clientY: 400 })
+    pointer(window, 'pointermove', { pointerType: 'mouse', clientX: 0, clientY: 430 })
+    pointer(window, 'pointerup', { pointerType: 'mouse', clientX: 0, clientY: 430 })
+    expect(onDragStart).toHaveBeenCalledTimes(1)
+  })
+
+  it('왼쪽 버튼이 아니거나 글자 입력 칸에서 누르면 끌기가 아니다', () => {
+    const onDragStart = vi.fn()
+    render(<Harness stop="mid" onDragStart={onDragStart} />)
+    const handle = screen.getByTestId('handle')
+    pointer(handle, 'pointerdown', { pointerType: 'mouse', button: 2, clientX: 0, clientY: 400 })
+    pointer(window, 'pointermove', { pointerType: 'mouse', clientX: 0, clientY: 500 })
+    pointer(window, 'pointerup', { pointerType: 'mouse', clientX: 0, clientY: 500 })
+    pointer(screen.getByTestId('text'), 'pointerdown', { pointerType: 'mouse', button: 0, clientX: 0, clientY: 400 })
+    pointer(window, 'pointermove', { pointerType: 'mouse', clientX: 0, clientY: 500 })
+    pointer(window, 'pointerup', { pointerType: 'mouse', clientX: 0, clientY: 500 })
+    expect(onDragStart).not.toHaveBeenCalled()
+  })
+
+  it('pointercancel도 놓기로 처리하고, 놓은 뒤의 움직임은 따라가지 않는다', () => {
+    const onRelease = vi.fn()
+    const onDragStart = vi.fn()
+    render(<Harness onRelease={onRelease} onDragStart={onDragStart} />)
+    const handle = screen.getByTestId('handle')
+    pointer(handle, 'pointerdown', { pointerType: 'mouse', button: 0, clientX: 0, clientY: 400 })
+    clock = 0
+    pointer(window, 'pointermove', { pointerType: 'mouse', clientX: 0, clientY: 410 })
+    clock = 1000
+    pointer(window, 'pointermove', { pointerType: 'mouse', clientX: 0, clientY: 411 })
+    pointer(window, 'pointercancel', { pointerType: 'mouse' })
+    expect(onRelease).toHaveBeenCalledExactlyOnceWith('mid', 'drag')
+    pointer(window, 'pointermove', { pointerType: 'mouse', clientX: 0, clientY: 100 })
+    expect(sheetY()).toBe('none')
+    expect(onDragStart).toHaveBeenCalledTimes(1)
+  })
+
+  it('마우스로 끈 뒤에도 한 틱 동안 클릭을 막는다', async () => {
+    const onHandle = vi.fn()
+    render(<Harness onHandle={onHandle} />)
+    const handle = screen.getByTestId('handle')
+    pointer(handle, 'pointerdown', { pointerType: 'mouse', button: 0, clientX: 0, clientY: 400 })
+    clock = 0
+    pointer(window, 'pointermove', { pointerType: 'mouse', clientX: 0, clientY: 420 })
+    pointer(window, 'pointerup', { pointerType: 'mouse', clientX: 0, clientY: 420 })
+    act(() => handle.click())
+    expect(onHandle).not.toHaveBeenCalled()
+    await nextTick()
+    act(() => handle.click())
+    expect(onHandle).toHaveBeenCalledTimes(1)
   })
 })
