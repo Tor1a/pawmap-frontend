@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createRef, type Ref, useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -447,5 +447,166 @@ describe('BottomSheet — ref 손잡이 startDragFrom', () => {
     })
     expect(setPointerCapture).not.toHaveBeenCalled()
     expect(onDragStart).not.toHaveBeenCalled()
+  })
+})
+
+describe('BottomSheet — 키보드 보강(구현된 키: ↑ ↓ Enter Space)', () => {
+  it('↑↓는 기본 동작(문서 스크롤)을 막고, 끝 단계라 단계가 안 바뀌어도 막는다', () => {
+    render(<Sheet stop="full" />)
+    expect(fireEvent.keyDown(handle()!, { key: 'ArrowDown' })).toBe(false)
+    expect(fireEvent.keyDown(handle()!, { key: 'ArrowUp' })).toBe(false)
+  })
+
+  it.each(['Home', 'End', 'PageUp', 'PageDown', 'Escape', 'ArrowLeft', 'ArrowRight', 'a'])('%s 키는 단계를 바꾸지 않고 기본 동작도 막지 않는다', (key) => {
+    const onRequestStop = vi.fn()
+    render(<Sheet stop="mid" onRequestStop={onRequestStop} />)
+    expect(fireEvent.keyDown(handle()!, { key })).toBe(true)
+    expect(onRequestStop).not.toHaveBeenCalled()
+  })
+
+  it('허용 밖 단계(상세에서 내림)에서 ↑·↓ 모두 가까운 허용 단계(중간)로 먼저 들어온다', () => {
+    const onRequestStop = vi.fn()
+    render(<Sheet stop="peek" allowed={DETAIL} onRequestStop={onRequestStop} />)
+    fireEvent.keyDown(handle()!, { key: 'ArrowUp' })
+    fireEvent.keyDown(handle()!, { key: 'ArrowDown' })
+    expect(onRequestStop.mock.calls).toEqual([
+      ['mid', 'key'],
+      ['mid', 'key'],
+    ])
+  })
+
+  it('허용 단계 조합별 ↑↓: 내림·중간만 / 내림·올림만', () => {
+    const onRequestStop = vi.fn()
+    const { rerender } = render(<Sheet stop="mid" allowed={['peek', 'mid']} onRequestStop={onRequestStop} />)
+    fireEvent.keyDown(handle()!, { key: 'ArrowUp' }) // 위 끝
+    expect(onRequestStop).not.toHaveBeenCalled()
+    fireEvent.keyDown(handle()!, { key: 'ArrowDown' })
+    expect(onRequestStop).toHaveBeenLastCalledWith('peek', 'key')
+
+    rerender(<Sheet stop="peek" allowed={['peek', 'full']} onRequestStop={onRequestStop} />)
+    fireEvent.keyDown(handle()!, { key: 'ArrowUp' })
+    expect(onRequestStop).toHaveBeenLastCalledWith('full', 'key')
+    expect(onRequestStop).toHaveBeenCalledTimes(2)
+  })
+
+  it('손잡이 누르기도 허용 단계 안에서만: 상세에서 내림 → 중간, 내림·올림만 → 올림', async () => {
+    const onRequestStop = vi.fn()
+    const { rerender } = render(<Sheet stop="peek" allowed={DETAIL} onRequestStop={onRequestStop} />)
+    await userEvent.click(handle()!)
+    expect(onRequestStop).toHaveBeenLastCalledWith('mid', 'handle')
+    rerender(<Sheet stop="peek" allowed={['peek', 'full']} onRequestStop={onRequestStop} />)
+    await userEvent.click(handle()!)
+    expect(onRequestStop).toHaveBeenLastCalledWith('full', 'handle')
+    rerender(<Sheet stop="full" allowed={['peek', 'full']} onRequestStop={onRequestStop} />)
+    await userEvent.click(handle()!)
+    expect(onRequestStop).toHaveBeenLastCalledWith('peek', 'handle')
+  })
+
+  it('같은 단계만 겹쳐 넘겨도 한 단계로 보아 손잡이 줄을 그리지 않는다', () => {
+    render(<Sheet stop="mid" allowed={['mid', 'mid']} />)
+    expect(handle()).toBeNull()
+  })
+
+  it('손잡이 줄이 없는(한 단계) 시트는 터치로 끌어도 움직이지 않는다', () => {
+    const onDragStart = vi.fn()
+    const onRequestStop = vi.fn()
+    const { container } = render(<Sheet stop="full" allowed={['full']} onDragStart={onDragStart} onRequestStop={onRequestStop} />)
+    const sheet = root(container)
+    touch(sheet, 'touchstart', 300)
+    touch(sheet, 'touchmove', 340)
+    touch(sheet, 'touchend')
+    expect(onDragStart).not.toHaveBeenCalled()
+    expect(onRequestStop).not.toHaveBeenCalled()
+    expect(sheet).not.toHaveAttribute('data-dragging')
+  })
+})
+
+describe('BottomSheet — enabled 전환과 끄는 도중 상태', () => {
+  it('끌던 중 꺼지면 끄는 표시·변환이 사라지고 손을 떼도 단계 요청이 없다', () => {
+    const onRequestStop = vi.fn()
+    const { container, rerender } = render(<Sheet stop="mid" onRequestStop={onRequestStop} />)
+    const sheet = root(container)
+    const h = handle()!
+    touch(h, 'touchstart', 300)
+    touch(h, 'touchmove', 310)
+    touch(h, 'touchmove', 330)
+    expect(sheet).toHaveAttribute('data-dragging')
+
+    rerender(<Sheet enabled={false} stop="mid" onRequestStop={onRequestStop} />)
+    expect(sheet).not.toHaveAttribute('data-dragging')
+    expect(sheet.style.getPropertyValue('--sheet-y')).toBe('')
+    expect(sheet.style.top).toBe('')
+    touch(sheet, 'touchend')
+    expect(onRequestStop).not.toHaveBeenCalled()
+  })
+
+  it('꺼졌다 켜지면 끌기가 다시 되고, 그동안 바뀐 단계는 onSettle로 알리지 않는다', () => {
+    vi.useFakeTimers()
+    const onSettle = vi.fn()
+    const onDragStart = vi.fn()
+    const { container, rerender } = render(<Sheet stop="mid" onSettle={onSettle} onDragStart={onDragStart} />)
+    rerender(<Sheet enabled={false} stop="mid" onSettle={onSettle} onDragStart={onDragStart} />)
+    rerender(<Sheet enabled={false} stop="full" onSettle={onSettle} onDragStart={onDragStart} />)
+    rerender(<Sheet stop="full" onSettle={onSettle} onDragStart={onDragStart} />)
+    act(() => vi.advanceTimersByTime(SHEET_SETTLE_FALLBACK_MS * 2))
+    expect(onSettle).not.toHaveBeenCalled()
+    expect(screen.getByTestId('body')).toHaveAttribute('data-sheet-body', 'scroll')
+    expect(root(container)).toHaveAttribute('data-sheet-stop', 'full')
+
+    const h = handle()!
+    touch(h, 'touchstart', 300)
+    touch(h, 'touchmove', 310)
+    expect(onDragStart).toHaveBeenCalledTimes(1)
+  })
+
+  it('끄는 동안 부모가 단계를 바꿔도 손가락 위치를 유지하고, 끝난 뒤에 새 단계로 한 번 알린다', () => {
+    vi.useFakeTimers()
+    const onSettle = vi.fn()
+    const { container, rerender } = render(<Sheet stop="mid" onSettle={onSettle} />)
+    const sheet = root(container)
+    const h = handle()!
+    touch(h, 'touchstart', 300)
+    touch(h, 'touchmove', 310)
+    touch(h, 'touchmove', 330)
+    expect(sheet.style.getPropertyValue('--sheet-y')).toBe('193px')
+
+    rerender(<Sheet stop="full" onSettle={onSettle} />)
+    expect(sheet).toHaveAttribute('data-sheet-stop', 'full')
+    expect(sheet.style.getPropertyValue('--sheet-y')).toBe('193px')
+    act(() => vi.advanceTimersByTime(SHEET_SETTLE_FALLBACK_MS * 2))
+    expect(onSettle).not.toHaveBeenCalled()
+
+    touch(h, 'touchend')
+    act(() => vi.advanceTimersByTime(SHEET_SETTLE_FALLBACK_MS))
+    expect(onSettle).toHaveBeenCalledExactlyOnceWith('full')
+  })
+
+  it('단계 위치(주소창 등)만 바뀌어도 onSettle을 부르지 않고 위치만 따라간다', () => {
+    vi.useFakeTimers()
+    const onSettle = vi.fn()
+    const { container, rerender } = render(<Sheet stop="mid" onSettle={onSettle} />)
+    rerender(<Sheet stop="mid" stopTops={{ peek: 640, mid: 300, full: 120 }} onSettle={onSettle} />)
+    act(() => vi.advanceTimersByTime(SHEET_SETTLE_FALLBACK_MS * 2))
+    expect(onSettle).not.toHaveBeenCalled()
+    expect(root(container).style.getPropertyValue('--sheet-y')).toBe('180px')
+    expect(root(container).style.top).toBe('120px')
+  })
+})
+
+describe('BottomSheet — 끝난 뒤 움직이는 중 다시 잡기', () => {
+  it('놓은 직후 다시 잡았다가 놓으면 마지막 움직임 기준으로 한 번만 알린다', () => {
+    vi.useFakeTimers()
+    const onSettle = vi.fn()
+    render(<Sheet stop="mid" onSettle={onSettle} />)
+    const h = handle()!
+    for (let i = 0; i < 2; i += 1) {
+      touch(h, 'touchstart', 300)
+      touch(h, 'touchmove', 310)
+      touch(h, 'touchmove', 330)
+      touch(h, 'touchend')
+      act(() => vi.advanceTimersByTime(100))
+    }
+    act(() => vi.advanceTimersByTime(SHEET_SETTLE_FALLBACK_MS))
+    expect(onSettle).toHaveBeenCalledExactlyOnceWith('mid')
   })
 })
