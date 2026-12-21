@@ -202,3 +202,153 @@ describe('releaseVelocity — 최근 100ms 표본', () => {
     expect(releaseVelocity([{ t: 10, y: 10 }, { t: 10, y: 50 }])).toBe(0)
   })
 })
+
+describe('pickStop 경계값 보강 — 단계 사이·1px 허용·속도 임계 전후', () => {
+  const tops: StopTops = { peek: 620, mid: 273, full: 100 }
+
+  it('단계 사이에서 위로 던지면 바로 위 단계(가까운 쪽이 아니라 방향 기준)', () => {
+    expect(pickStop(400, -0.8, tops, ALL)).toBe('mid')
+    expect(pickStop(200, -0.8, tops, ALL)).toBe('full')
+    // 가운데보다 아래(peek에 가까움)에서 놓아도 위로 던졌으면 mid
+    expect(pickStop(600, -0.8, tops, ALL)).toBe('mid')
+  })
+
+  it('단계 사이에서 아래로 던지면 바로 아래 단계', () => {
+    expect(pickStop(500, 0.8, tops, ALL)).toBe('peek')
+    expect(pickStop(150, 0.8, tops, ALL)).toBe('mid')
+    // 가운데보다 위(full에 가까움)에서 놓아도 아래로 던졌으면 mid
+    expect(pickStop(120, 0.8, tops, ALL)).toBe('mid')
+  })
+
+  it('1px 허용 경계: 단계 윗선에서 1px 안은 같은 자리, 1px 넘으면 그 단계는 지나간 것', () => {
+    // 위로 던짐: 단계 윗선 < 놓은 y − 1 이어야 "위에 있는 단계"
+    expect(pickStop(274, -0.8, tops, ALL)).toBe('full')
+    expect(pickStop(274.01, -0.8, tops, ALL)).toBe('mid')
+    // 아래로 던짐: 단계 윗선 > 놓은 y + 1
+    expect(pickStop(272, 0.8, tops, ALL)).toBe('peek')
+    expect(pickStop(271.99, 0.8, tops, ALL)).toBe('mid')
+  })
+
+  it('임계 속도 바로 전후(아래·위 방향 모두)', () => {
+    expect(pickStop(250, -0.4999, tops, ALL)).toBe('mid')
+    expect(pickStop(250, -0.5, tops, ALL)).toBe('full')
+    expect(pickStop(300, 0.4999, tops, ALL)).toBe('mid')
+    expect(pickStop(300, 0.5, tops, ALL)).toBe('peek')
+    // 부호만 바뀐 같은 크기는 같은 규칙(방향만 반대)
+    expect(pickStop(450, 0.5, tops, ALL)).toBe('peek')
+    expect(pickStop(450, -0.5, tops, ALL)).toBe('mid')
+  })
+
+  it('느린 놓기에서 가운데 정확히는 낮은 단계, 가운데 전후 0.5px는 가까운 쪽', () => {
+    expect(pickStop(186.5, 0, tops, ALL)).toBe('mid')
+    expect(pickStop(186.4, 0, tops, ALL)).toBe('full')
+    expect(pickStop(446.5, 0, tops, ALL)).toBe('peek')
+    expect(pickStop(446.4, 0, tops, ALL)).toBe('mid')
+  })
+
+  it('상세(중간·올림)의 던지기: 중간 아래로는 못 가고 가장 낮은 허용 단계에 머문다', () => {
+    expect(pickStop(150, 0.8, tops, DETAIL)).toBe('mid')
+    expect(pickStop(273, 0.8, tops, DETAIL)).toBe('mid')
+    expect(pickStop(273, -0.8, tops, DETAIL)).toBe('full')
+    expect(pickStop(500, -0.8, tops, DETAIL)).toBe('mid')
+  })
+
+  it('낮은 두 단계만(내림·중간) 허용하면 위로 던져도 중간까지', () => {
+    const lower: readonly SheetStop[] = ['peek', 'mid']
+    expect(pickStop(620, -0.8, tops, lower)).toBe('mid')
+    expect(pickStop(273, -0.8, tops, lower)).toBe('mid')
+    expect(pickStop(100, 0, tops, lower)).toBe('mid')
+  })
+
+  it('허용 목록 순서가 섞여도(올림 먼저) 결과가 같다', () => {
+    expect(pickStop(400, -0.8, tops, ['full', 'peek', 'mid'])).toBe('mid')
+    expect(pickStop(400, 0.8, tops, ['full', 'peek', 'mid'])).toBe('peek')
+  })
+})
+
+describe('손잡이·키 보강 — 허용 단계 조합', () => {
+  it('nextStopOnTap: 내림·중간만 → 둘 사이를 오간다', () => {
+    const lower: readonly SheetStop[] = ['peek', 'mid']
+    expect(nextStopOnTap('peek', lower)).toBe('mid')
+    expect(nextStopOnTap('mid', lower)).toBe('peek')
+  })
+
+  it('nextStopOnTap: 내림·올림만 → 둘 사이를 오간다', () => {
+    const ends: readonly SheetStop[] = ['peek', 'full']
+    expect(nextStopOnTap('peek', ends)).toBe('full')
+    expect(nextStopOnTap('full', ends)).toBe('peek')
+    // 허용 밖(중간)에서 누르면 위쪽 가까운 허용 단계
+    expect(nextStopOnTap('mid', ends)).toBe('full')
+  })
+
+  it('nextStopOnTap: 허용 밖 단계에서는 먼저 가까운 허용 단계로 들어온다(상세에서 내림)', () => {
+    expect(nextStopOnTap('peek', DETAIL)).toBe('mid')
+  })
+
+  it('stepStop: 허용 밖 단계에서는 방향과 상관없이 허용 단계로 먼저 들어온다', () => {
+    expect(stepStop('peek', 'up', DETAIL)).toBe('mid')
+    expect(stepStop('peek', 'down', DETAIL)).toBe('mid')
+  })
+
+  it('stepStop: 내림·올림만 허용하면 한 번에 끝에서 끝', () => {
+    const ends: readonly SheetStop[] = ['peek', 'full']
+    expect(stepStop('peek', 'up', ends)).toBe('full')
+    expect(stepStop('full', 'down', ends)).toBe('peek')
+    expect(stepStop('full', 'up', ends)).toBe('full')
+  })
+
+  it('stepStop·nextStopOnTap: 같은 단계가 겹쳐 있어도 한 단계로 본다', () => {
+    expect(stepStop('mid', 'up', ['mid', 'mid'])).toBe('mid')
+    expect(nextStopOnTap('mid', ['mid', 'mid'])).toBe('mid')
+  })
+})
+
+describe('rubberBand 보강 — 끝 경계와 허용 조합', () => {
+  const tops: StopTops = { peek: 620, mid: 273, full: 100 }
+
+  it('허용 단계 끝 바로 위·아래는 저항이 없고 1px 넘으면 0.3배', () => {
+    expect(rubberBand(100, tops, ALL)).toBe(100)
+    expect(rubberBand(620, tops, ALL)).toBe(620)
+    expect(rubberBand(99, tops, ALL)).toBeCloseTo(100 - 0.3)
+    expect(rubberBand(621, tops, ALL)).toBeCloseTo(620 + 0.3)
+  })
+
+  it('상세(중간·올림): 중간 아래로 끌면 저항, 내림 위치까지 내려가도 중간 근처', () => {
+    expect(rubberBand(273, tops, DETAIL)).toBe(273)
+    expect(rubberBand(620, tops, DETAIL)).toBeCloseTo(273 + 347 * 0.3)
+  })
+
+  it('한 단계만 허용하면 위·아래 모두 그 단계 기준으로 저항', () => {
+    expect(rubberBand(200, tops, ['mid'])).toBeCloseTo(273 - 73 * 0.3)
+    expect(rubberBand(400, tops, ['mid'])).toBeCloseTo(273 + 127 * 0.3)
+    expect(rubberBand(273, tops, ['mid'])).toBe(273)
+  })
+})
+
+describe('releaseVelocity 보강 — 100ms 창 경계와 방향', () => {
+  it('마지막 표본에서 정확히 100ms 전 표본은 창 안, 101ms 전은 밖', () => {
+    expect(releaseVelocity([{ t: 0, y: 0 }, { t: 100, y: 50 }])).toBeCloseTo(0.5)
+    expect(
+      releaseVelocity([
+        { t: 0, y: 0 },
+        { t: 1, y: 10 },
+        { t: 101, y: 60 },
+      ]),
+    ).toBeCloseTo(0.5) // 0ms 표본은 밖, 1ms 표본(y=10)부터 (60−10)/100
+  })
+
+  it('위로 움직이면 음수', () => {
+    expect(releaseVelocity([{ t: 0, y: 100 }, { t: 50, y: 50 }])).toBeCloseTo(-1)
+  })
+
+  it('끝에서 멈췄으면 0(오래전 빠른 움직임은 속도에 들지 않는다)', () => {
+    expect(
+      releaseVelocity([
+        { t: 0, y: 0 },
+        { t: 20, y: 100 },
+        { t: 400, y: 100 },
+        { t: 500, y: 100 },
+      ]),
+    ).toBe(0)
+  })
+})
