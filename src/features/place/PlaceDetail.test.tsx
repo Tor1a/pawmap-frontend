@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 import type { Place } from '../../shared/api'
@@ -23,6 +24,18 @@ function respondWith(place: Place) {
 }
 
 describe('PlaceDetail', () => {
+  it('[상세 닫기]는 글자 ✕ 대신 읽히지 않는 닫기 그림을 그리고 누르면 닫는다', async () => {
+    respondWith(BASE)
+    const onClose = vi.fn()
+    renderWithQuery(<PlaceDetail placeId={500} onClose={onClose} />)
+
+    const close = screen.getByRole('button', { name: '상세 닫기' })
+    expect(close).not.toHaveTextContent('✕')
+    expect(close.querySelector('svg[aria-hidden="true"]')).toBeInTheDocument()
+    await userEvent.click(close)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   it('부모가 장소 id를 key로 준 children(리뷰)과 요약의 key가 겹치지 않는다', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const place = TEST_PLACES[0]

@@ -34,7 +34,8 @@ describe('NoticeBand', () => {
 
     const close = screen.getByRole('button', { name: '안내 닫기' })
     expect(close).toHaveClass('notice-band__close')
-    expect(close).toHaveTextContent('✕')
+    expect(close).not.toHaveTextContent('✕')
+    expect(close.querySelector('svg[aria-hidden="true"]')).toBeInTheDocument()
     await userEvent.click(close)
     expect(onClose).toHaveBeenCalledTimes(1)
   })
