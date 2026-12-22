@@ -960,3 +960,65 @@ describe('useSheetDrag — 리뷰 지적: 끄던 중 꺼졌다 켜짐', () => {
     expect(onRelease).not.toHaveBeenCalled()
   })
 })
+
+describe('useSheetDrag — 추가 리뷰 반영', () => {
+  it('① 빠르게 끌다 멈추고(이동 이벤트 없이) 300ms 뒤 놓으면 던지기가 아니다', () => {
+    const onRelease = vi.fn()
+    render(<Harness onRelease={onRelease} />)
+    const h = screen.getByTestId('handle')
+    touch(h, 'touchstart', 0, 400)
+    moveAt(h, 0, 410)
+    moveAt(h, 20, 380)
+    moveAt(h, 40, 350) // 60px / 40ms 위로, 시트 윗선 213(중간이 더 가까움)
+    clock = 340 // 손가락을 멈춘 채 들고 있음: 브라우저는 touchmove를 보내지 않는다
+    touch(h, 'touchend')
+    expect(onRelease).toHaveBeenCalledExactlyOnceWith('mid', 'drag')
+  })
+
+  it('① 멈추지 않고 바로 놓은 던지기는 그대로 던지기다', () => {
+    const onRelease = vi.fn()
+    render(<Harness onRelease={onRelease} />)
+    const h = screen.getByTestId('handle')
+    touch(h, 'touchstart', 0, 400)
+    moveAt(h, 0, 410)
+    moveAt(h, 20, 380)
+    moveAt(h, 40, 350)
+    clock = 48
+    touch(h, 'touchend')
+    expect(onRelease).toHaveBeenCalledExactlyOnceWith('full', 'fling')
+  })
+})
+
+describe('useSheetDrag — 추가 리뷰 반영: 잠금 막 두 번째 포인터', () => {
+  const setPointerCapture = vi.fn()
+  beforeEach(() => {
+    setPointerCapture.mockClear()
+    Object.assign(HTMLElement.prototype, { setPointerCapture, hasPointerCapture: () => false, releasePointerCapture: () => {} })
+  })
+  afterEach(() => {
+    for (const key of ['setPointerCapture', 'hasPointerCapture', 'releasePointerCapture']) Reflect.deleteProperty(HTMLElement.prototype, key)
+  })
+
+  it('② 끄는 중 두 번째 포인터로 startDragFrom이 불려도 무시하고, 두 포인터를 떼면 끌기가 끝나고 클릭이 돌아온다', async () => {
+    const onRelease = vi.fn()
+    const onHandle = vi.fn()
+    render(<Harness stop="full" onRelease={onRelease} onHandle={onHandle} />)
+    const sheet = screen.getByTestId('sheet')
+    act(() => api.startDragFrom(new PointerEvent('pointerdown', { pointerId: 1, clientX: 0, clientY: 90 })))
+    pointer(sheet, 'pointermove', { pointerId: 1, clientX: 0, clientY: 100 })
+    pointer(sheet, 'pointermove', { pointerId: 1, clientX: 0, clientY: 200 })
+    expect(sheetY()).toBe('200')
+
+    act(() => api.startDragFrom(new PointerEvent('pointerdown', { pointerId: 2, clientX: 50, clientY: 60 })))
+    expect(setPointerCapture).toHaveBeenCalledTimes(1)
+    pointer(sheet, 'pointerup', { pointerId: 2, clientX: 50, clientY: 60 })
+    clock = 1000
+    pointer(sheet, 'pointerup', { pointerId: 1, clientX: 0, clientY: 200 })
+    expect(onRelease).toHaveBeenCalledTimes(1)
+    expect(sheetY()).toBe('none')
+
+    await nextTick()
+    act(() => screen.getByTestId('handle').click())
+    expect(onHandle).toHaveBeenCalledTimes(1)
+  })
+})

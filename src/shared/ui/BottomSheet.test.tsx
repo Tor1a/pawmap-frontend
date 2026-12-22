@@ -704,3 +704,26 @@ describe('BottomSheet — 리뷰 지적: sheet.css pan-x 선택자', () => {
     expect(sheetCss).toContain(`.sheet--on [${attr}='${value}']`)
   })
 })
+
+describe('BottomSheet — 추가 리뷰 반영: 포커스가 떠난 칸으로 스크롤하지 않음', () => {
+  it('③ 320ms 안에 포커스가 다른 곳으로 가면 앞 칸으로 스크롤하지 않는다', () => {
+    vi.useFakeTimers()
+    const scrollIntoView = spyScrollIntoView()
+    render(<Sheet stop="mid" />)
+    act(() => screen.getByTestId('text').focus())
+    act(() => screen.getByRole('button', { name: '카드' }).focus())
+    act(() => vi.advanceTimersByTime(SHEET_FOCUS_SCROLL_DELAY_MS))
+    expect(scrollIntoView).not.toHaveBeenCalled()
+  })
+
+  it('③ 포커스가 그 칸에 남아 있으면 스크롤한다', () => {
+    vi.useFakeTimers()
+    const scrollIntoView = spyScrollIntoView()
+    render(<Sheet stop="mid" />)
+    const input = screen.getByTestId('text')
+    act(() => input.focus())
+    act(() => vi.advanceTimersByTime(SHEET_FOCUS_SCROLL_DELAY_MS))
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(scrollIntoView.mock.contexts[0]).toBe(input)
+  })
+})
