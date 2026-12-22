@@ -11,6 +11,8 @@ import { failOnce } from './test/mockFailures'
 import { renderWithQuery } from './test/render'
 import { spyScrollIntoView } from './test/scrollIntoView'
 import { server } from './test/server'
+import { setViewportMatches } from './test/media'
+import { stubGeolocation } from './test/geolocation'
 
 // 카카오맵 SDK는 jsdom에서 로드할 수 없다. 이 파일 안에서 대역을 따로 정의한다(다른 테스트 파일의 대역은 건드리지 않는다).
 // 제보가 지도에 넘기는 계약(centerPin, pinned, selectedPosition)을 data 속성으로 드러낸다.
@@ -20,12 +22,14 @@ type MapProps = {
   centerPin?: { label: string }
   pinned?: { position: { lat: number; lng: number }; label: string }
   selectedPosition?: { lat: number; lng: number }
+  viewport?: { lock?: unknown }
 }
 vi.mock('./features/map/KakaoMap', () => ({
-  KakaoMap: ({ places, onSelectPlace, centerPin, pinned, selectedPosition }: MapProps) => (
+  KakaoMap: ({ places, onSelectPlace, centerPin, pinned, selectedPosition, viewport }: MapProps) => (
     <div>
       <div
         data-testid="map"
+        data-locked={viewport?.lock ? 'yes' : 'no'}
         data-center-pin={centerPin?.label ?? ''}
         data-pinned={pinned ? `${pinned.label}@${pinned.position.lat},${pinned.position.lng}` : ''}
         data-selected-position={selectedPosition ? `${selectedPosition.lat},${selectedPosition.lng}` : ''}
@@ -1881,5 +1885,163 @@ describe('고치기 버튼은 상세를 불러온 뒤에만(디자인 ⑨)', () 
     await act(async () => release())
     expect(await screen.findByRole('heading', { level: 2, name: '테스트 제보 카페' })).toBeInTheDocument()
     expect(await within(bandOf(C07)).findByRole('button', { name: FIX })).toBeInTheDocument()
+  })
+})
+
+describe('모바일 제보 중 시트(PR-C C1-0 v3 5절 제보 중 시트 표)', () => {
+  // 움직임 줄이기를 켜 두면 단계를 바꾸자마자 멈춤을 알린다(jsdom에는 transitionend가 없다)
+  beforeEach(() => setViewportMatches((query) => query === '(max-width: 720px)' || query === '(prefers-reduced-motion: reduce)'))
+
+  const stopNow = () => document.querySelector('.sheet')?.getAttribute('data-sheet-stop')
+  const handle = () => screen.queryByRole('button', { name: /높이 조절/ })
+  const announcement = () => screen.getByTestId('sheet-announcement').textContent
+
+  it('위치 고르기는 내림 고정(손잡이·머리 없음), 근처 확인·입력은 올림 고정(잠금 막), 그만두면 시작 전 단계로 돌아가고 알리지 않는다', async () => {
+    const user = await renderSignedIn()
+    // 시작 전에 사용자가 올림으로 바꿔 둔다
+    handle()!.focus()
+    await user.keyboard('{ArrowUp}')
+    expect(stopNow()).toBe('full')
+    const before = announcement()
+
+    await startPick(user)
+    expect(stopNow()).toBe('peek')
+    expect(handle()).not.toBeInTheDocument()
+    expect(document.querySelector('.sheet-head')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '이 위치로 정하기' }))
+    await screen.findByRole('list', { name: '근처 장소' })
+    expect(stopNow()).toBe('full')
+    expect(handle()).not.toBeInTheDocument()
+    expect(map()).toHaveAttribute('data-locked', 'yes')
+
+    await user.click(screen.getByRole('button', { name: '여기에 없어요' }))
+    await screen.findByRole('heading', { level: 2, name: '장소 정보와 리뷰' })
+    expect(stopNow()).toBe('full')
+
+    await user.click(screen.getByRole('button', { name: '그만두기' }))
+    await screen.findByRole('list', { name: '장소 목록' })
+    expect(stopNow()).toBe('full')
+    expect(handle()).toHaveAccessibleName('목록 높이 조절, 지금 모두 펼침')
+    expect(announcement()).toBe(before)
+  })
+
+  it('위치 고르기 중 로그아웃되면 중간 고정이고 임시 줄([로그인])이 보인다. 다시 로그인하면 내림으로 돌아간다', async () => {
+    const user = await renderSignedIn()
+    await startPick(user)
+    expect(stopNow()).toBe('peek')
+
+    act(() => useSession.getState().signOut())
+    expect(stopNow()).toBe('mid')
+    expect(handle()).not.toBeInTheDocument()
+    expect(within(document.querySelector('.sheet__head') as HTMLElement).getByRole('button', { name: '로그인' })).toBeInTheDocument()
+    expect(announcement()).toBe('')
+
+    await signIn()
+    await waitFor(() => expect(stopNow()).toBe('peek'))
+  })
+
+  it('새 장소 등록 결과(S-11)는 상세를 올림으로 열고, 닫으면 제보 시작 전 단계로 돌아간다', async () => {
+    const user = await renderSignedIn()
+    expect(stopNow()).toBe('mid')
+    await toForm(user)
+    await fillValid(user)
+    await user.click(submitButton())
+
+    expect(await screen.findByRole('heading', { level: 2, name: '새 테스트 카페' })).toBeInTheDocument()
+    expect(stopNow()).toBe('full')
+    expect(handle()).toHaveAccessibleName('상세 높이 조절, 지금 모두 펼침')
+
+    await user.click(screen.getByRole('button', { name: '목록으로' }))
+    expect(stopNow()).toBe('mid')
+    expect(announcement()).toBe('')
+  })
+
+  it('근처 항목을 골라 연 상세(S-12)도 올림이고, 닫으면 제보 시작 전 단계(내림)로 돌아간다', async () => {
+    const user = await renderSignedIn()
+    handle()!.focus()
+    await user.keyboard('{ArrowDown}')
+    expect(stopNow()).toBe('peek')
+
+    await toNearby(user)
+    const nearby = await screen.findByRole('list', { name: '근처 장소' })
+    await user.click(within(nearby).getAllByRole('button')[0])
+    await screen.findByRole('region', { name: '장소 상세' })
+    expect(stopNow()).toBe('full')
+
+    await user.click(screen.getByRole('button', { name: '상세 닫기' }))
+    expect(stopNow()).toBe('peek')
+  })
+})
+
+// 위치 고르기(S-03) 안의 [내 위치] 실패 안내 S-5b(pickNotice, C1-0 v3 10절, E-10). 모바일에서만 이 단계 안에 들어간다.
+describe('위치 고르기의 [내 위치] 실패 안내 S-5b(PR-C C1-6)', () => {
+  const MOBILE = (query: string) => query === '(max-width: 720px)' || query === '(prefers-reduced-motion: reduce)'
+  const FAILED = '현재 위치를 쓸 수 없어요. 위치 권한을 확인하고 다시 시도해 주세요.'
+  let geo: ReturnType<typeof stubGeolocation>
+  beforeEach(() => {
+    geo = stubGeolocation()
+  })
+  afterEach(() => geo.restore())
+
+  const notices = () => screen.queryAllByText(FAILED)
+  /** 위치 고르기 본문(안내문 → [보조 안내] → [S-5b] → 버튼 줄)의 직계 자식을 대표 클래스 이름으로 본다 */
+  const pickChildren = () =>
+    Array.from(pickBody().parentElement!.children)
+      .map((el) => ['submission-pick__guide', 'submission-pick__hint', 'locate-notice', 'submission-pick__actions'].find((c) => el.classList.contains(c)))
+      .filter(Boolean)
+  const pickBody = () => screen.getByRole('button', { name: '이 위치로 정하기' }).closest('.submission-pick__actions') as HTMLElement
+
+  it.each([
+    ['모바일', MOBILE],
+    ['데스크톱', () => false],
+  ])('안내가 없으면 위치 고르기 단계에는 안내 칸이 생기지 않고 본문은 안내문 → 보조 안내 → 버튼 줄뿐이다(%s)', async (_label, matches) => {
+    setViewportMatches(matches)
+    const user = await renderSignedIn()
+    await startPick(user)
+    expect(notices()).toHaveLength(0)
+    expect(document.querySelector('.locate-notice')).not.toBeInTheDocument()
+    expect(pickChildren()).toEqual(['submission-pick__guide', 'submission-pick__hint', 'submission-pick__actions'])
+  })
+
+  it('모바일에서 [내 위치]가 실패하면 안내가 위치 고르기 단계 안의 안내와 버튼 줄 사이에 한 줄로 들어가고, 시트 머리에는 없다', async () => {
+    setViewportMatches(MOBILE)
+    const user = await renderSignedIn()
+    await startPick(user)
+
+    await user.click(screen.getByRole('button', { name: '내 위치' }))
+    await act(async () => geo.fail())
+    expect(notices()).toHaveLength(1)
+    const notice = document.querySelector('.locate-notice') as HTMLElement
+    expect(notice).toHaveAttribute('role', 'status')
+    expect(step()).toContainElement(notice)
+    // 안내(또는 보조 안내) 바로 뒤, 버튼 줄 바로 앞: 단계 본문의 직계 자식이다
+    expect(notice.parentElement).toBe(pickBody().parentElement)
+    expect(notice.nextElementSibling).toBe(pickBody())
+    expect(pickChildren()).toEqual(['submission-pick__guide', 'submission-pick__hint', 'locate-notice', 'submission-pick__actions'])
+    expect(document.querySelector('.sheet__head')).not.toContainElement(notice)
+
+    // 다시 실패해도 한 줄이다
+    await user.click(screen.getByRole('button', { name: '내 위치' }))
+    await act(async () => geo.fail())
+    expect(notices()).toHaveLength(1)
+  })
+
+  it('안내가 떠 있는 채 데스크톱 폭으로 넘어가면 위치 고르기 단계에서 사라지고 단계는 그대로 이어진다', async () => {
+    setViewportMatches(MOBILE)
+    const user = await renderSignedIn()
+    await startPick(user)
+    await user.click(screen.getByRole('button', { name: '내 위치' }))
+    await act(async () => geo.fail())
+    expect(notices()).toHaveLength(1)
+    const confirm = screen.getByRole('button', { name: '이 위치로 정하기' })
+
+    act(() => setViewportMatches(() => false))
+    expect(notices()).toHaveLength(0)
+    expect(document.querySelector('.locate-notice')).not.toBeInTheDocument()
+    expect(within(step()).getByRole('heading', { level: 2, name: '제보할 위치 정하기' })).toBeInTheDocument()
+    // 다시 마운트되지 않았다
+    expect(screen.getByRole('button', { name: '이 위치로 정하기' })).toBe(confirm)
+    expect(pickChildren()).toEqual(['submission-pick__guide', 'submission-pick__hint', 'submission-pick__actions'])
   })
 })

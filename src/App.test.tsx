@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,21 +14,39 @@ import { setBodyScrollDesktopViewport, setMobileViewport, setShortDesktopViewpor
 import { MAX_RADIUS_M } from './shared/lib/geo'
 
 // 카카오맵 SDK는 jsdom에서 로드할 수 없으므로 전달된 장소 수와 마커 선택용 버튼만 보여준다.
+// 모바일 시트가 넘기는 지도 틀 쓰임(초점 영역·잠금 막)과 선택 표시도 data 속성으로 드러낸다.
 vi.mock('./features/map/KakaoMap', () => ({
   KakaoMap: ({
     places,
     onSelectPlace,
     rangeCircle,
+    selectedPlaceId,
+    viewport,
   }: {
     places: unknown[]
     onSelectPlace: (id: number) => void
     rangeCircle?: { center: { lat: number; lng: number }; radius: number }
+    selectedPlaceId?: number | null
+    viewport?: { focusArea?: { top: number; bottom: number }; lock?: unknown }
   }) => (
     <div>
-      <div data-testid="map">markers:{places.length}</div>
+      <div
+        data-testid="map"
+        data-selected={selectedPlaceId ?? ''}
+        data-focus-area={viewport?.focusArea ? `${viewport.focusArea.top},${viewport.focusArea.bottom}` : ''}
+        data-locked={viewport?.lock ? 'yes' : 'no'}
+      >
+        markers:{places.length}
+      </div>
       {rangeCircle && <div data-testid="range-circle">{JSON.stringify(rangeCircle)}</div>}
       <button type="button" onClick={() => onSelectPlace(7)}>
         지도 마커 선택
+      </button>
+      <button type="button" onClick={() => onSelectPlace(9)}>
+        다른 지도 마커 선택
+      </button>
+      <button type="button" className="cluster-marker">
+        묶음 확대
       </button>
     </div>
   ),
@@ -985,5 +1003,429 @@ describe('App 탐색 필터', () => {
       expect(chip('카페')).toHaveFocus()
       expect(announcement()).toHaveTextContent(/^필터를 모두 껐어요\. 장소 \d+곳$/)
     })
+  })
+})
+
+describe('App 모바일 시트(PR-C C1-5)', () => {
+  // 움직임 줄이기를 켜 두면 시트가 단계를 바꾸자마자 멈춤(onSettle)을 알린다. jsdom은 transitionend가 없다.
+  beforeEach(() => setViewportMatches((query) => query === '(max-width: 720px)' || query === '(prefers-reduced-motion: reduce)'))
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const stopNow = () => document.querySelector('.sheet')?.getAttribute('data-sheet-stop')
+  const handle = () => screen.getByRole('button', { name: /높이 조절/ })
+  const announcement = () => screen.getByTestId('sheet-announcement').textContent
+  const resultLine = () => document.querySelector('.sheet-head__result')?.textContent
+  const mapArea = () => document.querySelector('.map-area') as HTMLElement
+  const card = (name: RegExp) => within(screen.getByRole('list', { name: '장소 목록' })).getByRole('button', { name })
+  const listBox = () => screen.getByTestId('list-scroll')
+
+  async function toPeek(user: ReturnType<typeof userEvent.setup>) {
+    handle().focus()
+    await user.keyboard('{ArrowDown}')
+    expect(stopNow()).toBe('peek')
+  }
+
+  /** 사용자가 지도를 직접 끈 것처럼 신호를 켜고 지도가 새 조회 중심을 알린다 */
+  function userPansMap(center = JAMSIL) {
+    fireEvent.wheel(mapArea())
+    act(() => useMapStore.getState().setView({ center, radius: 3000, radiusClamped: false }))
+  }
+
+  it('처음 들어오면 중간 단계이고 시트 영역 이름·손잡이 이름이 붙으며 알림은 비어 있다', async () => {
+    renderWithQuery(<App />)
+    await findList()
+    expect(stopNow()).toBe('mid')
+    expect(screen.getByRole('complementary', { name: '장소 목록과 필터' })).toBeInTheDocument()
+    expect(handle()).toHaveAccessibleName('목록 높이 조절, 지금 반쯤 펼침')
+    expect(announcement()).toBe('')
+    expect(screen.getByTestId('map')).not.toHaveAttribute('data-focus-area', '')
+    expect(screen.getByTestId('map')).toHaveAttribute('data-locked', 'no')
+  })
+
+  it('카드를 누르면 상세가 올림으로 열리고 목록은 숨기며 머리로 포커스한다. 닫으면 연 단계로 돌아가 그 카드에 포커스한다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+
+    await user.click(card(/테스트 장소 04/))
+    expect(stopNow()).toBe('full')
+    expect(listBox()).toHaveAttribute('data-detail-open')
+    // 아직 상세를 받지 못해 이름이 없으면 머리 줄 [✕]로 간다(C1-0 v3 F-1)
+    expect(screen.getByRole('button', { name: '상세 닫기' })).toHaveFocus()
+    await screen.findByRole('heading', { level: 2, name: '테스트 장소 04' })
+    expect(handle()).toHaveAccessibleName('상세 높이 조절, 지금 모두 펼침')
+    // 올림에 멈춘 동안 지도 위쪽 띠는 잠금 막이다
+    expect(screen.getByTestId('map')).toHaveAttribute('data-locked', 'yes')
+    // 열고 닫을 때는 단계 알림을 하지 않는다(사용자가 바꾼 단계만 알린다)
+    expect(announcement()).toBe('')
+
+    await user.click(screen.getByRole('button', { name: '목록으로' }))
+    expect(stopNow()).toBe('mid')
+    expect(listBox()).not.toHaveAttribute('data-detail-open')
+    expect(card(/테스트 장소 04/)).toHaveFocus()
+    expect(screen.getByTestId('map')).toHaveAttribute('data-locked', 'no')
+    expect(announcement()).toBe('')
+
+    // 이미 받은 상세를 다시 열면 이름 제목으로 간다
+    await user.click(card(/테스트 장소 04/))
+    expect(screen.getByRole('heading', { level: 2, name: '테스트 장소 04' })).toHaveFocus()
+  })
+
+  it('내림에서 카드로 연 상세를 닫으면 내림으로 돌아간다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    await toPeek(user)
+
+    await user.click(card(/테스트 장소 04/))
+    expect(stopNow()).toBe('full')
+    await user.click(screen.getByRole('button', { name: '상세 닫기' }))
+    expect(stopNow()).toBe('peek')
+  })
+
+  it('상세 머리 줄: [목록으로]·[✕]가 시트 머리에 있고 그림은 읽히지 않으며, 상세 안의 닫기 버튼은 없다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    await user.click(card(/테스트 장소 04/))
+    await screen.findByRole('heading', { level: 2, name: '테스트 장소 04' })
+
+    const head = document.querySelector('.sheet__head') as HTMLElement
+    const back = within(head).getByRole('button', { name: '목록으로' })
+    const close = within(head).getByRole('button', { name: '상세 닫기' })
+    expect(screen.getAllByRole('button', { name: '상세 닫기' })).toHaveLength(1)
+    expect(document.querySelector('.place-detail__close')).not.toBeInTheDocument()
+    for (const button of [back, close]) {
+      expect(button.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+      expect(button).not.toHaveTextContent(/[✕←]/)
+    }
+  })
+
+  it('내림에서 지도 핀을 누르면 중간으로 올리고 그 카드만 골라 목록 맨 위로 보이며 상세는 열지 않는다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    await toPeek(user)
+
+    // 카드 7이 본문 맨 위에서 260px 아래에 있다고 둔다
+    const realRect = Element.prototype.getBoundingClientRect
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.matches('[data-place-id="7"]')) return new DOMRect(0, 300, 360, 80)
+      if (this.matches('[data-testid="panel-scroll"]')) return new DOMRect(0, 40, 360, 400)
+      return realRect.call(this)
+    })
+    await user.click(screen.getByRole('button', { name: '지도 마커 선택' }))
+
+    expect(stopNow()).toBe('mid')
+    expect(card(/테스트 장소 07/)).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByTestId('map')).toHaveAttribute('data-selected', '7')
+    expect(screen.queryByRole('region', { name: '장소 상세' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('panel-scroll').scrollTop).toBe(260)
+  })
+
+  it('중간에서 지도 핀을 누르면 상세를 연다. 상세 중 다른 핀은 단계를 그대로 둔다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+
+    await user.click(screen.getByRole('button', { name: '지도 마커 선택' }))
+    expect(await screen.findByRole('heading', { level: 2, name: '테스트 장소 07' })).toBeInTheDocument()
+    expect(stopNow()).toBe('full')
+
+    handle().focus()
+    await user.keyboard('{ArrowDown}')
+    expect(stopNow()).toBe('mid')
+    await user.click(screen.getByRole('button', { name: '다른 지도 마커 선택' }))
+    expect(await screen.findByRole('heading', { level: 2, name: '테스트 장소 09' })).toBeInTheDocument()
+    expect(stopNow()).toBe('mid')
+  })
+
+  it('미리 고른 카드(핀)는 상세를 열었다 닫으면 지워진다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    await toPeek(user)
+    await user.click(screen.getByRole('button', { name: '지도 마커 선택' }))
+    expect(card(/테스트 장소 07/)).toHaveAttribute('aria-current', 'true')
+
+    await user.click(card(/테스트 장소 04/))
+    await user.click(screen.getByRole('button', { name: '상세 닫기' }))
+    expect(card(/테스트 장소 07/)).not.toHaveAttribute('aria-current')
+    expect(screen.getByTestId('map')).toHaveAttribute('data-selected', '')
+  })
+
+  it('Esc는 문서 어디서 눌러도 상세를 닫고, 상세가 닫힌 동안에는 아무것도 하지 않는다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    await user.click(card(/테스트 장소 04/))
+    await screen.findByRole('heading', { level: 2, name: '테스트 장소 04' })
+
+    act(() => (document.activeElement as HTMLElement | null)?.blur())
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('region', { name: '장소 상세' })).not.toBeInTheDocument()
+    expect(stopNow()).toBe('mid')
+
+    await user.keyboard('{Escape}')
+    expect(stopNow()).toBe('mid')
+  })
+
+  it('키보드로 내림 시트 본문 안에 포커스가 가면 중간으로 올린다. 포인터 포커스는 올리지 않는다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    await toPeek(user)
+
+    fireEvent.pointerDown(window)
+    act(() => card(/테스트 장소 02/).focus())
+    expect(stopNow()).toBe('peek')
+
+    fireEvent.keyDown(window, { key: 'Tab' })
+    act(() => card(/테스트 장소 03/).focus())
+    expect(stopNow()).toBe('mid')
+  })
+
+  it('손잡이로 단계를 바꾸면 멈춘 뒤 한 번 알리고, 같은 단계로 다시 멈추면 알리지 않는다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+
+    handle().focus()
+    await user.keyboard('{ArrowUp}')
+    expect(stopNow()).toBe('full')
+    expect(announcement()).toBe('목록을 모두 펼쳤어요.')
+    expect(handle()).toHaveAccessibleName('목록 높이 조절, 지금 모두 펼침')
+
+    await user.keyboard('{ArrowDown}')
+    expect(announcement()).toBe('목록을 반쯤 펼쳤어요.')
+    await user.keyboard('{ArrowDown}')
+    expect(announcement()).toBe('목록을 접었어요.')
+    expect(handle()).toHaveAccessibleName('목록 높이 조절, 지금 접힘')
+  })
+
+  it('단계를 바꿔도 조회 중심·반경(스토어)은 그대로다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    const { center, radius } = useMapStore.getState()
+
+    handle().focus()
+    await user.keyboard('{ArrowUp}')
+    await user.keyboard('{ArrowDown}')
+    await user.keyboard('{ArrowDown}')
+    expect(useMapStore.getState().center).toEqual(center)
+    expect(useMapStore.getState().radius).toBe(radius)
+  })
+
+  it('내림에서 임시 줄 [로그인]을 누르면 중간으로 올린다(R-8). 중간에서는 단계를 바꾸지 않는다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    await toPeek(user)
+
+    await user.click(await screen.findByRole('button', { name: '로그인' }))
+    expect(stopNow()).toBe('mid')
+    await user.click(screen.getByRole('button', { name: '로그인' }))
+    expect(stopNow()).toBe('mid')
+  })
+
+  it('데스크톱에서는 시트를 끄고 손잡이·위쪽 검색 막대·시트 알림·영역 이름·[내 위치]가 없다', async () => {
+    setViewportMatches(() => false)
+    const geo = stubGeolocation()
+    try {
+      renderWithQuery(<App />)
+      await findList()
+      expect(document.querySelector('.sheet')).toHaveClass('sheet--off')
+      expect(document.querySelector('.sheet')).not.toHaveAttribute('data-sheet-stop')
+      expect(screen.queryByRole('button', { name: /높이 조절/ })).not.toBeInTheDocument()
+      expect(document.querySelector('.map-top-bar')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('sheet-announcement')).not.toBeInTheDocument()
+      expect(screen.getByRole('complementary')).not.toHaveAttribute('aria-label')
+      expect(screen.queryByRole('button', { name: '내 위치' })).not.toBeInTheDocument()
+      expect(screen.getByTestId('map')).toHaveAttribute('data-focus-area', '')
+    } finally {
+      geo.restore()
+    }
+  })
+
+  describe('[내 위치]', () => {
+    let geo: ReturnType<typeof stubGeolocation>
+    beforeEach(() => {
+      geo = stubGeolocation()
+    })
+    afterEach(() => geo.restore())
+
+    const locateButton = () => screen.getByRole('button', { name: '내 위치' })
+    const notices = () => screen.queryAllByText('현재 위치를 쓸 수 없어요. 위치 권한을 확인하고 다시 시도해 주세요.')
+
+    /** 첫 위치 요청을 거절해 서울시청 기준으로 들어온다 */
+    async function renderDenied() {
+      const user = userEvent.setup()
+      renderWithQuery(<App />)
+      act(() => geo.fail())
+      await findList()
+      return user
+    }
+
+    it('위치 기능이 없는 브라우저에서는 버튼을 그리지 않는다', async () => {
+      geo.restore()
+      renderWithQuery(<App />)
+      await findList()
+      expect(screen.queryByRole('button', { name: '내 위치' })).not.toBeInTheDocument()
+    })
+
+    it('성공하면 결과 줄이 "현재 위치 주변"이 되고, 사용자가 지도를 옮기면 원래 안내로 돌아간다', async () => {
+      const user = await renderDenied()
+      expect(resultLine()).not.toMatch(/^현재 위치 주변/)
+
+      await user.click(locateButton())
+      await act(async () => geo.succeed(JAMSIL.lat, JAMSIL.lng))
+      expect(resultLine()).toMatch(/^현재 위치 주변/)
+      // 버튼이 옮긴 지도의 새 조회는 사용자 조작이 아니다(9.1 (1))
+      act(() => useMapStore.getState().setView({ center: JAMSIL, radius: 3000, radiusClamped: false }))
+      await waitFor(() => expect(resultLine()).toMatch(/^현재 위치 주변 · \d+곳$/))
+
+      userPansMap(SEOCHON)
+      expect(resultLine()).not.toMatch(/^현재 위치 주변/)
+    })
+
+    it('신호 없이 조회 중심만 바뀌면(지도 크기 변화 등) 성공 표시를 지키고, 묶음 동그라미를 누른 뒤면 지운다', async () => {
+      const user = await renderDenied()
+      await user.click(locateButton())
+      await act(async () => geo.succeed(JAMSIL.lat, JAMSIL.lng))
+
+      act(() => useMapStore.getState().setView({ center: SEOCHON, radius: 3000, radiusClamped: false }))
+      expect(resultLine()).toMatch(/^현재 위치 주변/)
+
+      await user.click(screen.getByRole('button', { name: '묶음 확대' }))
+      act(() => useMapStore.getState().setView({ center: JAMSIL, radius: 1500, radiusClamped: false }))
+      expect(resultLine()).not.toMatch(/^현재 위치 주변/)
+    })
+
+    it('실패하면 지도는 그대로이고 결과 줄 아래 S-5b 한 줄을 띄운다. 두 번 실패해도 한 줄이다', async () => {
+      const user = await renderDenied()
+      const before = useMapStore.getState().center
+
+      await user.click(locateButton())
+      await act(async () => geo.fail())
+      expect(notices()).toHaveLength(1)
+      expect(notices()[0].closest('[role="status"]')).toBeInTheDocument()
+      expect(document.querySelector('.sheet__head')).toContainElement(notices()[0])
+      expect(useMapStore.getState().center).toEqual(before)
+
+      await user.click(locateButton())
+      await act(async () => geo.fail())
+      expect(notices()).toHaveLength(1)
+    })
+
+    it('S-5b는 다시 성공하면 지운다', async () => {
+      const user = await renderDenied()
+      await user.click(locateButton())
+      await act(async () => geo.fail())
+      expect(notices()).toHaveLength(1)
+
+      await user.click(locateButton())
+      await act(async () => geo.succeed(JAMSIL.lat, JAMSIL.lng))
+      expect(notices()).toHaveLength(0)
+    })
+
+    it('S-5b는 사용자가 지도를 옮겨 다음 조회가 일어나면 지우고, 신호 없는 조회 변화에는 남긴다', async () => {
+      const user = await renderDenied()
+      await user.click(locateButton())
+      await act(async () => geo.fail())
+
+      act(() => useMapStore.getState().setView({ center: SEOCHON, radius: 3000, radiusClamped: false }))
+      expect(notices()).toHaveLength(1)
+
+      userPansMap()
+      expect(notices()).toHaveLength(0)
+    })
+
+    it('지도 위 잠금 막을 누른 것은 지도 조작 신호가 아니다', async () => {
+      const user = await renderDenied()
+      await user.click(locateButton())
+      await act(async () => geo.fail())
+
+      const lock = document.createElement('div')
+      lock.className = 'map-lock'
+      mapArea().appendChild(lock)
+      fireEvent.pointerDown(lock, { pointerId: 1, clientX: 0, clientY: 0 })
+      fireEvent.pointerMove(lock, { pointerId: 1, clientX: 0, clientY: 40 })
+      act(() => useMapStore.getState().setView({ center: SEOCHON, radius: 3000, radiusClamped: false }))
+      expect(notices()).toHaveLength(1)
+      lock.remove()
+    })
+
+    it('올림 단계에서는 버튼을 숨긴다', async () => {
+      const user = await renderDenied()
+      expect(locateButton()).toBeVisible()
+      handle().focus()
+      await user.keyboard('{ArrowUp}')
+      expect(document.querySelector('.locate-button')).toHaveAttribute('hidden')
+    })
+  })
+})
+
+// 성능 측정 스크립트가 쓰는 선택자(C1-0 v3 6절, E-10). 모바일 시트가 생겨도 모바일·데스크톱 모두 같아야 한다.
+describe.each([
+  ['모바일', () => setViewportMatches((query) => query === '(max-width: 720px)' || query === '(prefers-reduced-motion: reduce)')],
+  ['데스크톱', () => setViewportMatches(() => false)],
+])('App 성능 선택자 유지(C1-6, %s)', (_label, setViewport) => {
+  beforeEach(() => setViewport())
+
+  const cardButtons = () => document.querySelectorAll('ul.place-list[aria-label="장소 목록"] > li button')
+
+  it('카드 버튼 선택자가 1개 이상 맞고 목록 항목 수와 같으며, 누르면 그 버튼에 aria-current="true"가 붙는다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    const items = document.querySelectorAll('ul.place-list[aria-label="장소 목록"] > li')
+    expect(items.length).toBeGreaterThan(0)
+    expect(cardButtons().length).toBeGreaterThanOrEqual(1)
+    expect(document.querySelectorAll('ul.place-list[aria-label="장소 목록"] > li button[aria-current="true"]')).toHaveLength(0)
+
+    await user.click(cardButtons()[0] as HTMLElement)
+    await waitFor(() =>
+      expect(document.querySelectorAll('ul.place-list[aria-label="장소 목록"] > li button[aria-current="true"]')).toHaveLength(1),
+    )
+  })
+
+  it('상세를 열면 .sidebar__body > .place-detail이 있고 닫으면 없다. 상세 이름은 section[aria-label="장소 상세"] .place-detail__name이다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    expect(document.querySelector('.sidebar__body > .place-detail')).not.toBeInTheDocument()
+
+    await user.click(cardButtons()[0] as HTMLElement)
+    await waitFor(() => expect(document.querySelector('.sidebar__body > .place-detail')).toBeInTheDocument())
+    await waitFor(() => expect(document.querySelector('section[aria-label="장소 상세"] .place-detail__name')).toBeInTheDocument())
+    expect(document.querySelector('.sidebar__body')).toBeInTheDocument()
+    expect(document.querySelector('.sidebar__list')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '상세 닫기' }))
+    expect(document.querySelector('.sidebar__body > .place-detail')).not.toBeInTheDocument()
+  })
+
+  it('상세가 열린 동안 이름이 정확히 "상세 닫기"인 버튼은 하나뿐이다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    await user.click(cardButtons()[0] as HTMLElement)
+    await screen.findByRole('region', { name: '장소 상세' })
+    expect(screen.getAllByRole('button', { name: '상세 닫기' })).toHaveLength(1)
+    expect(document.querySelectorAll('button[aria-label="상세 닫기"]')).toHaveLength(1)
+  })
+
+  it('로그인하지 않았을 때 이름이 정확히 "로그인"인 버튼은 하나이고, 누르면 제공자 버튼이 나온다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    const login = screen.getAllByRole('button', { name: '로그인' })
+    expect(login).toHaveLength(1)
+
+    await user.click(login[0])
+    await waitFor(() => expect(document.querySelectorAll('.account__providers button').length).toBeGreaterThan(0))
   })
 })

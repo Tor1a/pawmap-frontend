@@ -84,3 +84,72 @@ describe('sheetViewport 초점 영역·틀 높이·잠금(명세 1.2·5·6절)',
     }
   })
 })
+
+describe('sheetViewport 아이폰 가린 위쪽(119) 경계값(C1-6)', () => {
+  // [이름, parentH, 머리, 기대 윗선, 기대 허용 단계]. 가린 위쪽은 모두 119.
+  const cases: [string, number, number, { peek: number; mid: number; full: number }, SheetStop[]][] = [
+    ['393×852 머리 160', 852, 160, { peek: 692, mid: 298, full: 147 }, STOPS],
+    ['393×852 머리 204', 852, 204, { peek: 648, mid: 298, full: 147 }, STOPS],
+    ['393×852 주소창 보임(760)', 760, 160, { peek: 600, mid: 266, full: 147 }, STOPS],
+    ['중간이 올림 + 52 아래로 끌려 내려감(400)', 400, 160, { peek: 240, mid: 199, full: 147 }, ['mid', 'full']],
+    ['가로 852×393', 393, 160, { peek: 233, mid: 199, full: 147 }, ['mid', 'full']],
+  ]
+
+  it.each(cases)('%s', (_name, parentH, headH, tops, available) => {
+    const result = orderStops(rawStopTops(parentH, headH, 119))
+    expect(result.tops).toEqual(tops)
+    expect(result.available).toEqual(available)
+  })
+
+  it('가린 위쪽 119에서도 올림 틀 높이는 100 이상이고 잠금 막(28px)은 지도 위 띠 안이다', () => {
+    const tops = rawStopTops(852, 160, 119)
+    expect(frameHeight('full', false, tops, 852)).toBe(147)
+    expect(frameHeight('full', false, tops, 852)).toBeGreaterThanOrEqual(100)
+    expect(tops.full - 119).toBe(28)
+  })
+
+  it('초점 영역은 119부터이고, 올림·상세는 중간 윗선까지, 내림은 내림 윗선까지다', () => {
+    const tops = rawStopTops(852, 160, 119)
+    expect(focusArea('peek', tops, 119)).toEqual({ top: 119, bottom: 692 })
+    expect(focusArea('mid', tops, 119)).toEqual({ top: 119, bottom: 298 })
+    expect(focusArea('full', tops, 119)).toEqual({ top: 119, bottom: 298 })
+  })
+
+  it('가린 위쪽이 72에서 119로 커지면 올림 윗선만 47 내려가고 중간·내림은 그대로다(순서 규칙에 걸리지 않는 화면)', () => {
+    const before = rawStopTops(852, 160, 72)
+    const after = rawStopTops(852, 160, 119)
+    expect(after.full - before.full).toBe(47)
+    expect(after.mid).toBe(before.mid)
+    expect(after.peek).toBe(before.peek)
+  })
+
+  it('고정 단계 화면(제보)은 순서 규칙을 쓰지 않으므로 날 값 그대로다(올림 147, 중간 윗선이 올림보다 낮아도 그대로)', () => {
+    const raw = rawStopTops(400, 160, 119)
+    expect(raw).toEqual({ peek: 240, mid: 140, full: 147 })
+  })
+})
+
+describe('sheetViewport 회전·머리 높이 경계값(C1-6)', () => {
+  it('회전 360×640 → 640×360(머리 204): 내림이 빠지고 중간은 올림 + 52에 맞춰진다', () => {
+    expect(orderStops(rawStopTops(640, 204, 72))).toMatchObject({ tops: { peek: 436, mid: 224, full: 100 }, available: STOPS })
+    expect(orderStops(rawStopTops(360, 204, 72))).toMatchObject({ tops: { peek: 156, mid: 152, full: 100 }, available: ['mid', 'full'] })
+  })
+
+  it('머리 높이를 1px씩 바꾸면(400px 화면, 가린 위쪽 72) 196까지 내림이 있고 197부터 없다. 내림 윗선은 늘 부모 − 머리다', () => {
+    for (let head = 150; head <= 230; head += 1) {
+      const { tops, available } = orderStops(rawStopTops(400, head, 72))
+      expect(tops.peek).toBe(400 - head)
+      expect(available.includes('peek'), `머리 ${head}`).toBe(head <= 196)
+    }
+  })
+
+  it('허용된 단계끼리는 어떤 머리 높이·화면 높이·가린 위쪽에서도 올림 < 중간 < 내림이고 간격이 52 이상이다', () => {
+    for (const coverTop of [72, 119])
+      for (let parentH = 300; parentH <= 900; parentH += 37)
+        for (let head = 100; head <= 260; head += 13) {
+          const { tops, available } = orderStops(rawStopTops(parentH, head, coverTop))
+          const ys = [...available].reverse().map((s) => tops[s])
+          for (let i = 1; i < ys.length; i += 1) expect(ys[i] - ys[i - 1], `${parentH}/${head}/${coverTop}`).toBeGreaterThanOrEqual(STOP_GAP_PX)
+        }
+  })
+})
