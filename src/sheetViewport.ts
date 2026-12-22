@@ -42,6 +42,14 @@ export function frameHeight(settled: SheetStop, dragging: boolean, tops: StopTop
   return dragging ? parentH : tops[settled]
 }
 
+/**
+ * 화면 밖에 있는 본문 높이(C1-X 3, fe-part-lead c1x_item3). 시트 높이는 올림 기준 고정이라 단계 s에서는 본문 아래
+ * tops[s] − tops.full만큼이 화면 밖이다. 목표·멈춘 단계 중 낮은 쪽을 따라, 올라가는 동안은 여백을 유지하고 올림에 멈춘 뒤 뺀다
+ */
+export function bodyHiddenHeight(stop: SheetStop, settled: SheetStop, tops: StopTops): number {
+  return Math.max(0, Math.max(tops[stop], tops[settled]) - tops.full)
+}
+
 /** 잠금 막(28px 띠): 올림에 멈춘 동안만. 제보 올림 고정도 같다(명세 5절 r4) */
 export function isLocked(settled: SheetStop, dragging: boolean): boolean {
   return settled === 'full' && !dragging

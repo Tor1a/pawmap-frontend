@@ -8,6 +8,9 @@ const size = { parent: 780, probe: 780, head: 160, cover: 72, sheetTop: 0, pickB
 let observed: Element[] = []
 let notify: () => void = () => {}
 let frames: FrameRequestCallback[] = []
+// 정리 확인용: 해제한 관찰자 수와 취소한 프레임 번호
+let disconnects = 0
+let cancelled: number[] = []
 
 type Layout = ReturnType<typeof useSheetLayout>
 // 그린 뒤(레이아웃 effect)에 마지막 결과와 커밋 수를 적어 둔다
@@ -40,6 +43,8 @@ beforeEach(() => {
   size.pickBottom = 0
   observed = []
   frames = []
+  disconnects = 0
+  cancelled = []
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -49,11 +54,16 @@ beforeEach(() => {
       observe(el: Element) {
         observed.push(el)
       }
-      disconnect() {}
+      disconnect() {
+        disconnects += 1
+      }
     },
   )
+  // 프레임 번호는 1부터(push가 돌려주는 길이)
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
-  vi.stubGlobal('cancelAnimationFrame', () => {})
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+    cancelled.push(id)
+  })
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
     return this.dataset.testid === 'layout' ? size.parent : 0
   })
@@ -501,5 +511,44 @@ describe('useSheetLayout 경계값(아이폰 가린 위쪽, 회전, 머리 높�
     flushFrame()
     expect(seen.commits - before).toBe(1)
     expect(latestOf().stopTops.peek).toBe(780 - 203)
+  })
+})
+
+describe('측정 정리(C1-X 11)', () => {
+  it('프레임을 예약한 채 끄면 관찰자를 해제하고 그 프레임을 취소한다. 언마운트도 같다', async () => {
+    const { rerender, unmount } = render(<Harness enabled mode="list" />)
+    expect(disconnects).toBe(0)
+
+    act(() => notify())
+    expect(frames).toHaveLength(1)
+    rerender(<Harness enabled={false} mode="list" />)
+    expect(disconnects).toBe(1)
+    expect(cancelled).toEqual([1])
+
+    rerender(<Harness enabled mode="list" />)
+    act(() => notify())
+    expect(frames).toHaveLength(2)
+    unmount()
+    expect(disconnects).toBe(2)
+    expect(cancelled).toEqual([1, 2])
+  })
+})
+
+describe('화면 밖 본문 높이 변수(C1-X 3)', () => {
+  const hidden = () => (latestOf().layoutStyle as Record<string, string>)['--sheet-body-hidden']
+
+  it('켜져 있으면 --sheet-body-hidden = max(목표, 멈춤) 윗선 − 올림 윗선을 넘기고, 꺼지면 layoutStyle이 없다', () => {
+    const { rerender } = render(<Harness enabled mode="list" />)
+    // 360×780, 머리 160: 올림 100, 중간 273, 내림 620
+    expect(hidden()).toBe('173px')
+    act(() => latestOf().requestStop('full'))
+    expect(hidden()).toBe('173px')
+    act(() => latestOf().onSettle('full'))
+    expect(hidden()).toBe('0px')
+    act(() => latestOf().requestStop('peek'))
+    expect(hidden()).toBe('520px')
+
+    rerender(<Harness enabled={false} mode="list" />)
+    expect(latestOf().layoutStyle).toBeUndefined()
   })
 })

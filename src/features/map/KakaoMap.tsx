@@ -493,7 +493,10 @@ function MapCanvas({
   }, [map, flags, setFocusCenter, setView])
 
   // 조회 높이(queryHeight)만 바뀌면(화면 회전에서 탐침이 늦게 갱신됨, lvh 대체 경로) 조회 키를 한 번 비교해 다르면 다시 정한다
-  // (PR-C 설계 v3 4.4 "화면 회전", 결재 D-1). 지도를 움직이지 않고 조회값만 읽는다. 이동 중이면 다음 idle의 키 비교에 맡긴다.
+  // (PR-C 설계 v3 4.4 "화면 회전", 결재 D-1). 지도를 움직이지 않고 조회값만 읽는다.
+  // 이동 중이면 중간 좌표로 읽지 않고, 이동이 끝난 뒤 한 번 비교한다(D-1a, C1-X 4). idle이 오면 idle이 최신 높이로 비교하고
+  // (이 타이머의 비교는 키가 같아 아무 일도 없다), 코드 이동이 idle 없이 타임아웃으로 끝나도 놓치지 않게 같은 시간 뒤 다시 본다.
+  // 그때도 코드 이동 중이면 한 번 더 기다리고, 사용자 이동(끌기·확대)이면 그 idle에 맡긴다.
   // 숫자 → 없음(모바일 → 데스크톱)은 데스크톱 쪽 idle·폭 변화 처리가 맡으므로 하지 않는다. 데스크톱은 늘 없음이라 아무 일도 없다.
   const queryHeight = viewport?.queryHeight
   const lastQueryHeight = useRef(queryHeight)
@@ -501,9 +504,21 @@ function MapCanvas({
     const previous = lastQueryHeight.current
     lastQueryHeight.current = queryHeight
     const frame = frameRef.current
-    if (!map || !frame || queryHeight === undefined || queryHeight === previous || flags.moving) return
-    const view = readQuery(map, viewportRef.current, frame.clientWidth)
-    if (!sameQuery(view, useMapStore.getState())) setView(view)
+    if (!map || !frame || queryHeight === undefined || queryHeight === previous) return
+    const compare = () => {
+      const view = readQuery(map, viewportRef.current, frame.clientWidth)
+      if (!sameQuery(view, useMapStore.getState())) setView(view)
+    }
+    if (!flags.moving) {
+      compare()
+      return
+    }
+    let timer = 0
+    const later = () => {
+      timer = window.setTimeout(() => (flags.moving === 'code' ? later() : flags.moving ? undefined : compare()), CODE_MOVE_TIMEOUT_MS)
+    }
+    later()
+    return () => window.clearTimeout(timer)
   }, [map, queryHeight, flags, setView])
 
   // 선택 장소를 뺀 장소를 묶어 동그라미(zIndex 0)와 낱개 핀(zIndex 1)으로 그린다. 선택 핀은 아래에서 따로 그린다(F-3).

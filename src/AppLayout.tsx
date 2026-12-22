@@ -213,8 +213,10 @@ export function AppLayout() {
   // 성공 표시: 결과 줄 {위치}를 "현재 위치 주변"으로. 스토어는 고치지 않는다
   const [located, setLocated] = useState(false)
   // S-5b: 실패 횟수(0이면 없음)와 띄운 자리(목록 머리 / S-03 막대). 자리를 떠나면 지운다
-  const noticeScope = picking ? 'pick' : 'list'
-  const [locateFailure, setLocateFailure] = useState({ count: 0, scope: noticeScope })
+  // 근처 확인·입력 단계에는 띄울 자리가 없다(null). 그 단계에서 온 실패는 저장하지 않는다(C1-X 8).
+  // 상세는 목록 자리로 둔다: 상세를 닫으면 목록 머리에 다시 보인다(구현 문서 13절 2번, 의도)
+  const noticeScope: 'pick' | 'list' | null = picking ? 'pick' : submission.active ? null : 'list'
+  const [locateFailure, setLocateFailure] = useState<{ count: number; scope: 'pick' | 'list' | null }>({ count: 0, scope: noticeScope })
   if (locateFailure.count > 0 && locateFailure.scope !== noticeScope) setLocateFailure({ count: 0, scope: noticeScope })
   // 실패 결과는 응답이 온 때의 자리에 띄운다. 기다리는 동안 목록 → 위치 고르기로 넘어갈 수 있다(C1-R 낮음)
   const noticeScopeRef = useRef(noticeScope)
@@ -246,8 +248,13 @@ export function AppLayout() {
     },
     onPointerUpCapture: (e: PointerEvent) => pointers.current.delete(e.pointerId),
     onPointerCancelCapture: (e: PointerEvent) => pointers.current.delete(e.pointerId),
-    onWheelCapture: markUserMove,
-    onDoubleClickCapture: markUserMove,
+    // 잠금 막 위의 휠·더블클릭은 지도를 움직이지 않는다(C1-X 10)
+    onWheelCapture: (e: { target: EventTarget }) => {
+      if (!fromLock(e.target)) markUserMove()
+    },
+    onDoubleClickCapture: (e: { target: EventTarget }) => {
+      if (!fromLock(e.target)) markUserMove()
+    },
     onKeyDownCapture: (e: { key: string }) => {
       if (MAP_KEYS.has(e.key)) markUserMove()
     },
@@ -288,6 +295,31 @@ export function AppLayout() {
     revealAtTop(id)
   }
 
+  // 미리 고른 카드는 모바일 목록에서만 쓴다. 데스크톱 폭으로 넘어가면 지운다(C1-X 6)
+  if (!isMobile && previewPlaceId !== null) setPreviewPlaceId(null)
+
+  // S-02 띠가 새로 생기거나 다시 보이면(진입점을 다시 누름) 모바일 목록에서 띠를 보이게 한다(C1-X 2, 디자인팀장 c1x_item2).
+  // 명세 밖 동작(명세 개정 대기): 내림이면 알림 없이 중간으로 올리고(중간·올림은 그대로), 본문을 띠까지 스크롤한 뒤 띠가 포커스한다.
+  // 입력 방식과 상관없다. 순서: 렌더 중 중간 요청 → 레이아웃 effect에서 본문 스크롤 → 띠의 effect에서 포커스
+  const signInRequests = submission.signInNotice
+  const [seenSignInRequests, setSeenSignInRequests] = useState(signInRequests)
+  const [revealSignInBand, setRevealSignInBand] = useState(0)
+  if (seenSignInRequests !== signInRequests) {
+    setSeenSignInRequests(signInRequests)
+    if (signInRequests > seenSignInRequests && isMobile && sheetMode === 'list') {
+      if (sheet.stop === 'peek') sheet.raiseQuietly('mid')
+      setRevealSignInBand((n) => n + 1)
+    }
+  }
+  useLayoutEffect(() => {
+    if (revealSignInBand === 0) return
+    const body = bodyRef.current
+    const band = body?.querySelector('.notice-band')
+    if (!body || !band) return
+    const offset = band.getBoundingClientRect().top - body.getBoundingClientRect().top
+    if (offset < 0) body.scrollTop += offset
+  }, [revealSignInBand, bodyRef])
+
   // 키보드로 시트 본문 안에 포커스가 가면 보이게 한다(명세 1.2 "가려진 곳의 포커스", 설계 v3 4.4).
   // 내림이면 중간으로 올리고, 중간에서 포커스한 요소가 보이는 면 밖이면 본문을 그 요소가 맨 위에 오도록 맞춘다. 포인터 포커스는 뺀다
   const lastInput = useRef<'key' | 'pointer'>('pointer')
@@ -309,6 +341,8 @@ export function AppLayout() {
   const revealFocused = (e: { target: EventTarget }) => {
     const body = bodyRef.current
     if (!isMobile || lastInput.current !== 'key' || sheet.stop === 'full' || !body || !(e.target instanceof HTMLElement)) return
+    // 사용자가 단계를 바꿀 수 있는 목록·상세에서만 한다. 제보 고정 단계(위치 고르기 내림 등)는 그대로 둔다(C1-X 1)
+    if (sheetMode !== 'list' && sheetMode !== 'detail') return
     if (sheet.stop === 'peek') sheet.requestStop('mid')
     const box = e.target.getBoundingClientRect()
     const offset = box.top - body.getBoundingClientRect().top
@@ -353,6 +387,7 @@ export function AppLayout() {
         // S-5b가 나타나 머리·막대가 높아지며 초점이 바뀌어도 스스로 지워지지 않게 신호를 끈다
         userMovedMap.current = false
         const scope = noticeScopeRef.current
+        if (scope === null) return
         setLocateFailure((prev) => ({ count: prev.scope === scope ? prev.count + 1 : 1, scope }))
       })
   const locateNotice = locateFailure.count > 0 ? <LocateNotice attempt={locateFailure.count} /> : undefined
@@ -403,7 +438,7 @@ export function AppLayout() {
                 mode={sheetMode}
                 locationStatus={locationStatus}
                 located={located}
-                count={places.isError ? undefined : places.data?.length}
+                count={places.isError || places.isPlaceholderData ? undefined : places.data?.length}
                 filterBar={{
                   filters,
                   activeCount,

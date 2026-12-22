@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { focusArea, frameHeight, isLocked, mobileViewport, orderStops, rawStopTops, STOP_GAP_PX } from './sheetViewport'
+import { bodyHiddenHeight, focusArea, frameHeight, isLocked, mobileViewport, orderStops, rawStopTops, STOP_GAP_PX } from './sheetViewport'
 import type { SheetStop } from './shared/lib/sheetSnap'
 
 const STOPS: SheetStop[] = ['peek', 'mid', 'full']
@@ -151,5 +151,24 @@ describe('sheetViewport 회전·머리 높이 경계값(C1-6)', () => {
           const ys = [...available].reverse().map((s) => tops[s])
           for (let i = 1; i < ys.length; i += 1) expect(ys[i] - ys[i - 1], `${parentH}/${head}/${coverTop}`).toBeGreaterThanOrEqual(STOP_GAP_PX)
         }
+  })
+})
+
+describe('sheetViewport 화면 밖 본문 높이(C1-X 3, fe-part-lead c1x_item3)', () => {
+  // 360×780, 가린 위쪽 72: 올림 100, 중간 273, 내림 620
+  const tops = { peek: 620, mid: 273, full: 100 }
+  it.each([
+    ['올림에 멈춤', 'full', 'full', 0],
+    ['중간에 멈춤', 'mid', 'mid', 173],
+    ['중간 → 올림으로 가는 중(멈춘 중간을 유지)', 'full', 'mid', 173],
+    ['올림 → 중간으로 가는 중(곧바로 중간)', 'mid', 'full', 173],
+    ['내림에 멈춤', 'peek', 'peek', 520],
+    ['내림 → 중간으로 가는 중', 'mid', 'peek', 520],
+  ] as const)('%s: 목표 %s·멈춤 %s → %ipx', (_label, stop, settled, expected) => {
+    expect(bodyHiddenHeight(stop, settled, tops)).toBe(expected)
+  })
+
+  it('음수가 나오지 않는다(재지 못해 윗선이 뒤바뀐 경우)', () => {
+    expect(bodyHiddenHeight('mid', 'mid', { peek: 50, mid: 40, full: 100 })).toBe(0)
   })
 })

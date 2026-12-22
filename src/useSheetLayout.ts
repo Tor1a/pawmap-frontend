@@ -1,7 +1,7 @@
 import { type CSSProperties, type PointerEvent as ReactPointerEvent, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { clampStop, type SheetStop } from './shared/lib/sheetSnap'
 import type { BottomSheetHandle } from './shared/ui/BottomSheet'
-import { frameHeight, mobileViewport, orderStops, rawStopTops } from './sheetViewport'
+import { bodyHiddenHeight, frameHeight, mobileViewport, orderStops, rawStopTops } from './sheetViewport'
 
 /**
  * 시트 머리·본문이 무엇을 보여 주는지(설계 v3 5절 제보 중 시트 표, 6절).
@@ -212,6 +212,11 @@ export function useSheetLayout({ enabled, mode }: Options) {
     // 사용자·조립 화면이 바꾼 단계다. 앞서 맞춘 조용한 단계 표시는 버린다
     setTrack((prev) => (prev.quiet === null ? prev : { ...prev, quiet: null }))
   }, [])
+  // 조립 화면이 알림 없이 올리는 단계(C1-X 2, S-02 띠). 띠 낭독과 단계 알림이 겹치지 않게 그 멈춤은 알리지 않는다
+  const raiseQuietly = useCallback((next: SheetStop) => {
+    setStop(next)
+    setTrack((prev) => (prev.quiet === next ? prev : { ...prev, quiet: next }))
+  }, [])
   const onDragStart = useCallback(() => setDragging(true), [])
   // 단계 알림은 멈춤 알림(onSettle)에서만, 직전에 멈춘 단계와 다를 때만 낸다(C1-0 v3 4.5, 1차 리뷰 낮음 ③).
   // 화면 종류 전환으로 맞춘 단계(quiet)·제보 고정 단계에서는 내지 않는다(명세 8.2-1)
@@ -243,6 +248,8 @@ export function useSheetLayout({ enabled, mode }: Options) {
     ? ({
         '--map-frame-h': `${frameHeight(settled, dragging, stopTops, geo.parentH)}px`,
         '--sheet-top': `${stopTops[stop]}px`,
+        // 본문 아래 여백에 더해 코드 스크롤(맨 위로 보이기)이 끝 카드까지 닿게 한다(C1-X 3)
+        '--sheet-body-hidden': `${bodyHiddenHeight(stop, settled, stopTops)}px`,
       } as CSSProperties)
     : undefined
   const viewport = enabled
@@ -275,6 +282,7 @@ export function useSheetLayout({ enabled, mode }: Options) {
     handleLabel,
     announcement: track.announcement,
     requestStop,
+    raiseQuietly,
     onDragStart,
     onSettle,
   }

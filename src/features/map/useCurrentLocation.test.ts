@@ -162,4 +162,36 @@ describe('useRelocate([내 위치])', () => {
       else Reflect.deleteProperty(navigator, 'geolocation')
     }
   })
+
+  it('첫 진입 요청보다 [내 위치]가 먼저 성공하면, 늦게 온 첫 응답은 지도를 옛 좌표로 되돌리지 않는다(C1-X 5)', async () => {
+    geo.restore()
+    const pendingCalls: PositionCallback[] = []
+    const original = Object.getOwnPropertyDescriptor(navigator, 'geolocation')
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: { getCurrentPosition: (ok: PositionCallback) => pendingCalls.push(ok) },
+    })
+    const at = (latitude: number, longitude: number) => ({ coords: { latitude, longitude } }) as GeolocationPosition
+    try {
+      const { result: status } = renderHook(() => useCurrentLocation())
+      const { result } = renderHook(() => useRelocate())
+      let found: Promise<boolean> = Promise.resolve(false)
+      act(() => {
+        found = result.current.relocate()
+      })
+      expect(pendingCalls).toHaveLength(2)
+
+      // 다시 찾기(두 번째 요청)가 먼저, 첫 진입(첫 번째 요청)이 나중에 온다
+      await act(async () => {
+        pendingCalls[1](at(35.1, 129.1))
+        await found
+      })
+      act(() => pendingCalls[0](at(37.4, 127.2)))
+      expect(useMapStore.getState().center).toEqual({ lat: 35.1, lng: 129.1 })
+      expect(status.current).toBe('granted')
+    } finally {
+      if (original) Object.defineProperty(navigator, 'geolocation', original)
+      else Reflect.deleteProperty(navigator, 'geolocation')
+    }
+  })
 })

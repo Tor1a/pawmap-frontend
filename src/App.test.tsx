@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -1123,6 +1124,18 @@ describe('App 모바일 시트(PR-C C1-5)', () => {
     expect(screen.getByTestId('map')).toHaveAttribute('data-selected', '7')
     expect(screen.queryByRole('region', { name: '장소 상세' })).not.toBeInTheDocument()
     expect(screen.getByTestId('panel-scroll').scrollTop).toBe(260)
+
+    // 중간에서 화면 밖에 있는 본문 높이만큼 아래 여백이 생겨 끝 카드도 맨 위로 올릴 수 있다(C1-X 3)
+    const layout = document.querySelector('.layout') as HTMLElement
+    const px = (value: string) => Number.parseFloat(value)
+    const fullTop = px((document.querySelector('.sheet') as HTMLElement).style.top)
+    const hidden = px(layout.style.getPropertyValue('--sheet-body-hidden'))
+    expect(hidden).toBe(px(layout.style.getPropertyValue('--sheet-top')) - fullTop)
+    expect(hidden).toBeGreaterThan(0)
+    handle().focus()
+    await user.keyboard('{ArrowUp}')
+    expect(stopNow()).toBe('full')
+    expect(layout.style.getPropertyValue('--sheet-body-hidden')).toBe('0px')
   })
 
   it('중간에서 지도 핀을 누르면 상세를 연다. 상세 중 다른 핀은 단계를 그대로 둔다', async () => {
@@ -1484,5 +1497,91 @@ describe.each([
 
     await user.click(login[0])
     await waitFor(() => expect(document.querySelectorAll('.account__providers button').length).toBeGreaterThan(0))
+  })
+})
+
+describe('모바일 교차 리뷰 반영(C1-X 6·7·9·10)', () => {
+  beforeEach(() => setViewportMatches((query) => query === '(max-width: 720px)' || query === '(prefers-reduced-motion: reduce)'))
+  afterEach(() => vi.restoreAllMocks())
+
+  const stopNow = () => document.querySelector('.sheet')?.getAttribute('data-sheet-stop')
+  const handle = () => screen.getByRole('button', { name: /높이 조절/ })
+  const resultLine = () => document.querySelector('.sheet-head__result')?.textContent
+  const mapArea = () => document.querySelector('.map-area') as HTMLElement
+  const card = (name: RegExp) => within(screen.getByRole('list', { name: '장소 목록' })).getByRole('button', { name })
+  const FAILED = '현재 위치를 쓸 수 없어요. 위치 권한을 확인하고 다시 시도해 주세요.'
+
+  it('6. 내림에서 핀으로 미리 고른 뒤 데스크톱 폭으로 넓히면 카드 aria-current와 지도 선택이 사라진다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    handle().focus()
+    await user.keyboard('{ArrowDown}')
+    await user.click(screen.getByRole('button', { name: '지도 마커 선택' }))
+    expect(card(/테스트 장소 07/)).toHaveAttribute('aria-current', 'true')
+
+    act(() => setViewportMatches(() => false))
+    expect(screen.queryByRole('region', { name: '장소 상세' })).not.toBeInTheDocument()
+    expect(card(/테스트 장소 07/)).not.toHaveAttribute('aria-current')
+    expect(screen.getByTestId('map')).toHaveAttribute('data-selected', '')
+  })
+
+  it('7. 모바일 분기에서 위쪽 검색 막대가 [내 위치] 버튼보다 위에 쌓인다(검색 후보가 버튼에 가리지 않음)', () => {
+    const css = readFileSync(`${process.cwd()}/src/App.css`, 'utf8')
+    const mobile = css.slice(css.indexOf('@media (max-width: 720px) {'))
+    const zOf = (selector: string) => {
+      const block = mobile.slice(mobile.indexOf(`  ${selector} {`))
+      const match = /z-index:\s*(\d+)/.exec(block.slice(0, block.indexOf('}')))
+      return Number(match?.[1])
+    }
+    expect(zOf('.map-top-bar')).toBeGreaterThan(zOf('.locate-button'))
+  })
+
+  describe('[내 위치]', () => {
+    let geo: ReturnType<typeof stubGeolocation>
+    beforeEach(() => {
+      geo = stubGeolocation()
+    })
+    afterEach(() => geo.restore())
+
+    async function renderDenied() {
+      const user = userEvent.setup()
+      renderWithQuery(<App />)
+      act(() => geo.fail())
+      await findList()
+      return user
+    }
+
+    it('9. 먼 곳으로 옮긴 뒤 새 결과가 오기 전에는 결과 줄에 이전 지역의 개수를 붙이지 않는다', async () => {
+      const user = await renderDenied()
+      expect(resultLine()).toMatch(/ · \d+곳$/)
+      const held = holdPlacesResponse()
+
+      await user.click(screen.getByRole('button', { name: '내 위치' }))
+      await act(async () => geo.succeed(JAMSIL.lat, JAMSIL.lng))
+      act(() => useMapStore.getState().setView({ center: JAMSIL, radius: 3000, radiusClamped: false }))
+      await waitFor(() => expect(held.requested()).toBe(true))
+      expect(resultLine()).toBe('현재 위치 주변')
+
+      held.release()
+      await waitFor(() => expect(resultLine()).toMatch(/^현재 위치 주변 · \d+곳$/))
+    })
+
+    it('10. 잠금 막 위의 휠·더블클릭은 지도 조작 신호가 아니다', async () => {
+      const user = await renderDenied()
+      await user.click(screen.getByRole('button', { name: '내 위치' }))
+      await act(async () => geo.fail())
+      expect(screen.queryAllByText(FAILED)).toHaveLength(1)
+
+      const lock = document.createElement('div')
+      lock.className = 'map-lock'
+      mapArea().appendChild(lock)
+      fireEvent.wheel(lock)
+      fireEvent.doubleClick(lock)
+      act(() => useMapStore.getState().setView({ center: SEOCHON, radius: 3000, radiusClamped: false }))
+      expect(screen.queryAllByText(FAILED)).toHaveLength(1)
+      lock.remove()
+      expect(stopNow()).toBe('mid')
+    })
   })
 })

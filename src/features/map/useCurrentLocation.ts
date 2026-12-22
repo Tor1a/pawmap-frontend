@@ -11,6 +11,12 @@ const geolocationSupported = () => typeof navigator !== 'undefined' && 'geolocat
 export type LocationStatus = 'pending' | 'granted' | 'fallback' | 'skipped'
 
 /**
+ * [내 위치](useRelocate)로 지도를 옮긴 횟수. 첫 진입 요청은 시작할 때 값을 기억했다가, 응답이 왔을 때 값이 바뀌었으면
+ * (그 사이 사용자가 내 위치로 옮겼으면) 지도를 옮기지 않는다. 늦게 온 첫 응답이 캐시된 옛 좌표로 되돌리지 않게 한다(C1-X 5).
+ */
+let relocatedCount = 0
+
+/**
  * 첫 렌더 시 브라우저 현재 위치로 지도 중심을 옮긴다.
  * 위치를 쓸 수 없으면(미지원·거부·시간 초과) 기본 좌표(서울시청)를 유지한다.
  * 응답을 기다리는 동안 사용자가 지도를 탐색했으면 보고 있던 위치를 유지한다.
@@ -22,9 +28,15 @@ export function useCurrentLocation(): LocationStatus {
   useEffect(() => {
     if (status !== 'pending') return
     let cancelled = false
+    const relocatedAtStart = relocatedCount
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         if (cancelled) return
+        // 위치 권한은 쓸 수 있다. 다만 더 최근의 [내 위치] 이동을 덮지 않는다
+        if (relocatedCount !== relocatedAtStart) {
+          setStatus('granted')
+          return
+        }
         if (useMapStore.getState().explored) {
           setStatus('skipped')
           return
@@ -76,6 +88,7 @@ export function useRelocate() {
       const request = new Promise<boolean>((resolve) => {
         navigator.geolocation.getCurrentPosition(
           (pos) => {
+            relocatedCount += 1
             if (mounted.current) {
               onFound?.()
               setCenter({ lat: pos.coords.latitude, lng: pos.coords.longitude })
