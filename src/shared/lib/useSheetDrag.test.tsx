@@ -2,7 +2,8 @@ import { act, render, screen } from '@testing-library/react'
 import { useEffect, useRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SheetStop, StopTops } from './sheetSnap'
-import { isTextEntry, type SheetDrag, useSheetDrag } from './useSheetDrag'
+import { rubberBand } from './sheetSnap'
+import { isTextEntry, SHEET_PAN_X_ZONE, type SheetDrag, useSheetDrag } from './useSheetDrag'
 
 // 360×780 값(설계 v3 4.3): peek 620 / mid 273 / full 100
 const TOPS: StopTops = { peek: 620, mid: 273, full: 100 }
@@ -839,5 +840,93 @@ describe('useSheetDrag — 마우스 보강', () => {
     await nextTick()
     act(() => handle.click())
     expect(onHandle).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useSheetDrag — A-1b: SHEET_PAN_X_ZONE·onDragMove', () => {
+  function MoveHarness({ stop = 'mid', allowed = ALL, enabled = true, onDragMove }: { stop?: SheetStop; allowed?: readonly SheetStop[]; enabled?: boolean; onDragMove: (top: number | null) => void }) {
+    const sheetRef = useRef<HTMLDivElement>(null)
+    const bodyRef = useRef<HTMLDivElement>(null)
+    useSheetDrag({ enabled, sheetRef, bodyRef, stop, allowed, stopTops: TOPS, onDragStart: () => {}, onRelease: () => {}, onDragMove, now })
+    return (
+      <div ref={sheetRef} data-testid="m-sheet">
+        <button type="button" data-testid="m-handle">
+          손잡이
+        </button>
+        <div {...SHEET_PAN_X_ZONE} data-testid="m-chips">
+          <button type="button">칩</button>
+        </div>
+        <div ref={bodyRef} data-testid="m-body">
+          <button type="button" data-testid="m-card">
+            카드
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  it('SHEET_PAN_X_ZONE은 data-sheet-zone="pan-x" 속성 묶음이다', () => {
+    expect(SHEET_PAN_X_ZONE).toEqual({ 'data-sheet-zone': 'pan-x' })
+  })
+
+  it('상수를 펼쳐 붙인 줄에서 가로로 밀면 끌기가 아니다(판정이 같은 상수를 읽음)', () => {
+    const onDragMove = vi.fn()
+    render(<MoveHarness onDragMove={onDragMove} />)
+    const chips = screen.getByTestId('m-chips')
+    expect(chips).toHaveAttribute('data-sheet-zone', 'pan-x')
+    touch(chips, 'touchstart', 100, 350)
+    const ev = moveAt(chips, 10, 352, 40)
+    moveAt(chips, 20, 354, 0)
+    touch(chips, 'touchend')
+    expect(ev.defaultPrevented).toBe(false)
+    expect(onDragMove).not.toHaveBeenCalled()
+  })
+
+  it('끄는 동안 매 움직임마다 고무줄 적용 뒤 윗선을, 끝에서 null을 한 번 알린다', () => {
+    const onDragMove = vi.fn()
+    render(<MoveHarness stop="full" onDragMove={onDragMove} />)
+    const h = screen.getByTestId('m-handle')
+    touch(h, 'touchstart', 0, 130)
+    moveAt(h, 0, 140) // 끌기로 정함: 윗선 100 그대로
+    moveAt(h, 10, 240) // 200
+    moveAt(h, 20, 60) // 100 − 80 → 고무줄
+    touch(h, 'touchend')
+    expect(onDragMove.mock.calls).toEqual([[100], [200], [rubberBand(20, TOPS, ALL)], [null]])
+    expect(rubberBand(20, TOPS, ALL)).toBeCloseTo(76)
+  })
+
+  it('목록 스크롤로 정해진 동작은 알리지 않는다', () => {
+    const onDragMove = vi.fn()
+    render(<MoveHarness stop="full" onDragMove={onDragMove} />)
+    const card = screen.getByTestId('m-card')
+    touch(card, 'touchstart', 0, 300)
+    moveAt(card, 10, 250)
+    touch(card, 'touchend')
+    expect(onDragMove).not.toHaveBeenCalled()
+  })
+
+  it('허용 단계가 하나면 알리지 않는다', () => {
+    const onDragMove = vi.fn()
+    render(<MoveHarness stop="peek" allowed={['peek']} onDragMove={onDragMove} />)
+    const h = screen.getByTestId('m-handle')
+    touch(h, 'touchstart', 0, 640)
+    moveAt(h, 10, 500)
+    touch(h, 'touchend')
+    expect(onDragMove).not.toHaveBeenCalled()
+  })
+
+  it('끄는 도중 꺼지면(데스크톱 전환) null을 한 번 알린다. 끄지 않던 중이면 알리지 않는다', () => {
+    const onDragMove = vi.fn()
+    const { rerender } = render(<MoveHarness onDragMove={onDragMove} />)
+    const h = screen.getByTestId('m-handle')
+    touch(h, 'touchstart', 0, 400)
+    moveAt(h, 0, 410)
+    moveAt(h, 10, 380)
+    onDragMove.mockClear()
+    rerender(<MoveHarness enabled={false} onDragMove={onDragMove} />)
+    expect(onDragMove.mock.calls).toEqual([[null]])
+    rerender(<MoveHarness enabled onDragMove={onDragMove} />)
+    rerender(<MoveHarness enabled={false} onDragMove={onDragMove} />)
+    expect(onDragMove).toHaveBeenCalledTimes(1)
   })
 })

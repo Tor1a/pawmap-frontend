@@ -13,6 +13,8 @@ import {
 } from 'react'
 import { nextStopOnTap, type SheetStop, stepStop, type StopTops } from '../lib/sheetSnap'
 import { isTextEntry, useSheetDrag } from '../lib/useSheetDrag'
+
+export { SHEET_PAN_X_ZONE } from '../lib/useSheetDrag'
 import './sheet.css'
 
 export type { SheetStop, StopTops } from '../lib/sheetSnap'
@@ -38,8 +40,19 @@ export interface BottomSheetProps {
   onDragStart: () => void
   /** 움직임이 끝난 뒤 한 번(transitionend, 움직임 줄이기면 바로) */
   onSettle: (stop: SheetStop) => void
-  /** 손잡이 아래 머리(필터·결과 줄). 머리 ref는 부모가 받는다 */
+  /**
+   * 끄는 동안 매 움직임마다 지금 윗선(px, 부모 맨 위 기준, 고무줄 적용 뒤). 끌기가 끝나면 null 한 번.
+   * 부모는 이 값으로 React 상태를 바꾸지 말고 ref로 CSS 변수만 쓴다(매 프레임 앱 전체가 다시 그려지지 않게).
+   * 목록 스크롤·가로 끌기·허용 단계 하나일 때는 부르지 않는다.
+   */
+  onDragMove?: (top: number | null) => void
+  /** 손잡이 아래 머리(필터·결과 줄) */
   head: ReactNode
+  /**
+   * 손잡이 줄(그릴 때만)과 머리를 함께 감싼 상자(`.sheet__head`). 부모는 내림 높이를 이 상자 하나로 잰다.
+   * enabled=false면 display: contents라 잴 수 없다(부모는 enabled일 때만 잰다).
+   */
+  headBoxRef?: Ref<HTMLDivElement>
   /** 손잡이 버튼 이름. 예: "목록 높이 조절, 지금 반쯤 펼침" */
   handleLabel: string
   /** 부모가 가진 실제 스크롤 상자(`.sidebar__body`). 시트는 새 스크롤 상자를 만들지 않는다 */
@@ -68,7 +81,9 @@ export function BottomSheet({
   onRequestStop,
   onDragStart,
   onSettle,
+  onDragMove,
   head,
+  headBoxRef,
   handleLabel,
   bodyRef,
   raiseOnInputFocus,
@@ -92,6 +107,7 @@ export function BottomSheet({
     allowed,
     stopTops,
     onDragStart,
+    onDragMove,
     onRelease: (next, cause) => onRequestStop(next, cause),
   })
   const dragging = dragY !== null
@@ -240,7 +256,7 @@ export function BottomSheet({
       data-dragging={enabled && dragging ? '' : undefined}
       style={style}
     >
-      <div className="sheet__head">
+      <div ref={headBoxRef} className="sheet__head">
         {enabled && canMove && (
           <div className="sheet__handle-row">
             <button

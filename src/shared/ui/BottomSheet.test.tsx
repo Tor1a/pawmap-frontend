@@ -1,10 +1,12 @@
+import { readFileSync } from 'node:fs'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createRef, type Ref, useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setViewportMatches } from '../../test/media'
 import { spyScrollIntoView } from '../../test/scrollIntoView'
-import { BottomSheet, type BottomSheetHandle, type BottomSheetProps, SHEET_FOCUS_SCROLL_DELAY_MS, SHEET_SETTLE_FALLBACK_MS, type SheetStop, type StopTops } from './BottomSheet'
+import { SHEET_PAN_X_ZONE as LIB_PAN_X_ZONE } from '../lib/useSheetDrag'
+import { BottomSheet, SHEET_PAN_X_ZONE, type BottomSheetHandle, type BottomSheetProps, SHEET_FOCUS_SCROLL_DELAY_MS, SHEET_SETTLE_FALLBACK_MS, type SheetStop, type StopTops } from './BottomSheet'
 
 const TOPS: StopTops = { peek: 620, mid: 273, full: 100 }
 const ALL: readonly SheetStop[] = ['peek', 'mid', 'full']
@@ -632,5 +634,65 @@ describe('BottomSheet — 끝난 뒤 움직이는 중 다시 잡기', () => {
     }
     act(() => vi.advanceTimersByTime(SHEET_SETTLE_FALLBACK_MS))
     expect(onSettle).toHaveBeenCalledExactlyOnceWith('mid')
+  })
+})
+
+describe('BottomSheet — A-1b: 계약 더함(파트장 결정 12-22)', () => {
+  it('SHEET_PAN_X_ZONE을 부품에서도 내보낸다(끌기 판정과 같은 값)', () => {
+    expect(SHEET_PAN_X_ZONE).toBe(LIB_PAN_X_ZONE)
+    expect(SHEET_PAN_X_ZONE).toEqual({ 'data-sheet-zone': 'pan-x' })
+  })
+
+  it('headBoxRef는 손잡이 줄과 머리를 함께 품은 .sheet__head 상자다', () => {
+    const headBoxRef = createRef<HTMLDivElement>()
+    const { container } = render(<Sheet headBoxRef={headBoxRef} />)
+    const box = headBoxRef.current!
+    expect(box).toHaveClass('sheet__head')
+    expect(box.parentElement).toBe(root(container))
+    expect(box).toContainElement(handle())
+    expect(box).toContainElement(screen.getByTestId('head'))
+    expect(box).not.toContainElement(screen.getByTestId('body'))
+  })
+
+  it('손잡이 줄이 없는 고정 단계에서도 같은 상자를 가리키고 머리만 품는다', () => {
+    const headBoxRef = createRef<HTMLDivElement>()
+    const { rerender } = render(<Sheet headBoxRef={headBoxRef} />)
+    const box = headBoxRef.current
+    rerender(<Sheet headBoxRef={headBoxRef} stop="full" allowed={['full']} />)
+    expect(headBoxRef.current).toBe(box)
+    expect(box!.querySelector('.sheet__handle-row')).toBeNull()
+    expect(box).toContainElement(screen.getByTestId('head'))
+  })
+
+  it('onDragMove: 끄는 동안 윗선, 끝에서 null. 끄는 동안 부모가 상태를 바꾸지 않아도 시트는 따라간다', () => {
+    const onDragMove = vi.fn()
+    const { container } = render(<Sheet stop="mid" onDragMove={onDragMove} />)
+    const h = handle()!
+    touch(h, 'touchstart', 300)
+    touch(h, 'touchmove', 310)
+    touch(h, 'touchmove', 330)
+    expect(onDragMove.mock.calls).toEqual([[273], [293]])
+    expect(root(container).style.getPropertyValue('--sheet-y')).toBe('193px')
+    touch(h, 'touchend')
+    expect(onDragMove).toHaveBeenLastCalledWith(null)
+    expect(onDragMove).toHaveBeenCalledTimes(3)
+  })
+
+  it('onDragMove는 선택이다(없어도 끌기가 된다)', () => {
+    const onRequestStop = vi.fn()
+    render(<Sheet stop="mid" onRequestStop={onRequestStop} />)
+    const h = handle()!
+    touch(h, 'touchstart', 300)
+    touch(h, 'touchmove', 310)
+    touch(h, 'touchend')
+    expect(onRequestStop).toHaveBeenCalledTimes(1)
+  })
+
+  it('sheet.css: 바탕은 --color-bg, 손잡이 막대는 --color-control-border, --ui-sheet·--color-line은 쓰지 않는다', () => {
+    const sheetCss = readFileSync(`${process.cwd()}/src/shared/ui/sheet.css`, 'utf8')
+    expect(sheetCss).toContain('background: var(--color-bg, #fff);')
+    expect(sheetCss).toContain('background: var(--color-control-border, var(--moss, #76877e));')
+    expect(sheetCss).not.toContain('--ui-sheet')
+    expect(sheetCss).not.toContain('--color-line')
   })
 })

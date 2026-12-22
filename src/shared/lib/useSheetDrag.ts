@@ -21,11 +21,18 @@ import {
  * - 끌기로 정해진 동작 뒤에는 한 틱 동안 시트 안 클릭(손잡이 순환, 카드 누름)을 막는다.
  * - `startDragFrom`: 시트 밖(지도 잠금 막)에서 시작한 포인터를 시트 요소에 잡아(`setPointerCapture`) 끌기로 받는다.
  *
- * 구역: `bodyRef` 안 = 목록, `[data-sheet-zone="pan-x"]` 안 = 가로 스크롤 줄(칩 줄), 그 밖의 시트 안 = 머리.
+ * 구역: `bodyRef` 안 = 목록, `SHEET_PAN_X_ZONE` 속성 안 = 가로 스크롤 줄(칩 줄), 그 밖의 시트 안 = 머리.
  * 허용 단계가 하나뿐이면(제보 고정 단계) 어떤 끌기도 시작하지 않는다.
  */
 
 export type SheetDragCause = 'drag' | 'fling'
+
+/**
+ * 시트 안 가로 스크롤 줄(칩 줄)에 펼쳐 붙이는 속성: `<div {...SHEET_PAN_X_ZONE}>`.
+ * 이 줄에서 가로로 민 동작은 시트를 움직이지 않는다(touch-action: pan-x). 글자를 직접 쓰지 말고 이 상수를 쓴다.
+ */
+export const SHEET_PAN_X_ZONE = { 'data-sheet-zone': 'pan-x' } as const
+const PAN_X_SELECTOR = `[data-sheet-zone="${SHEET_PAN_X_ZONE['data-sheet-zone']}"]`
 
 export interface UseSheetDragOptions {
   enabled: boolean
@@ -39,6 +46,8 @@ export interface UseSheetDragOptions {
   onDragStart: () => void
   /** 손을 뗐을 때 멈출 단계 */
   onRelease: (next: SheetStop, cause: SheetDragCause) => void
+  /** 끄는 동안 움직임마다 지금 윗선(고무줄 적용 뒤), 끌기가 끝나면 null 한 번 */
+  onDragMove?: (top: number | null) => void
   flingVelocity?: number
   dragSlop?: number
   velocityWindowMs?: number
@@ -146,7 +155,9 @@ export function useSheetDrag(options: UseSheetDragOptions): SheetDrag {
       }
       if (g.mode !== 'drag') return false
       g.samples.push({ t: now(), y })
-      setDragY(rubberBand(g.startSheetY + (y - g.startY), stopTops, allowed))
+      const top = rubberBand(g.startSheetY + (y - g.startY), stopTops, allowed)
+      setDragY(top)
+      live.current.onDragMove?.(top)
       return true
     },
     [bodyRef, now],
@@ -168,6 +179,7 @@ export function useSheetDrag(options: UseSheetDragOptions): SheetDrag {
     const velocity = releaseVelocity(g.samples, velocityWindowMs)
     const next = pickStop(releaseY, velocity, stopTops, allowed, flingVelocity)
     setDragY(null)
+    live.current.onDragMove?.(null)
     onRelease(next, Math.abs(velocity) >= flingVelocity ? 'fling' : 'drag')
     // 끌기 뒤 바로 오는 click(손잡이 순환·카드 누름)만 막고 다음 틱에 푼다
     window.setTimeout(() => {
@@ -180,7 +192,7 @@ export function useSheetDrag(options: UseSheetDragOptions): SheetDrag {
       const el = target instanceof Element ? target : null
       const body = bodyRef.current
       if (el && body && body.contains(el)) return 'list'
-      if (el?.closest('[data-sheet-zone="pan-x"]')) return 'pan-x'
+      if (el?.closest(PAN_X_SELECTOR)) return 'pan-x'
       return 'head'
     },
     [bodyRef],
@@ -246,9 +258,11 @@ export function useSheetDrag(options: UseSheetDragOptions): SheetDrag {
       sheet.removeEventListener('touchcancel', onTouchEnd)
       sheet.removeEventListener('pointerdown', onPointerDown)
       sheet.removeEventListener('click', onClickCapture, true)
-      // 데스크톱으로 바뀌거나 사라지면 끄던 동작을 버린다
+      // 데스크톱으로 바뀌거나 사라지면 끄던 동작을 버린다. 끄던 중이었으면 부모에 끝(null)을 알린다
+      const wasDragging = gesture.current?.mode === 'drag'
       gesture.current = null
       setDragY(null)
+      if (wasDragging) live.current.onDragMove?.(null)
     }
   }, [enabled, sheetRef, begin, move, end, zoneOf])
 
