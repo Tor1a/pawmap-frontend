@@ -23,9 +23,10 @@ type MapProps = {
   pinned?: { position: { lat: number; lng: number }; label: string }
   selectedPosition?: { lat: number; lng: number }
   viewport?: { lock?: unknown }
+  clustersInert?: boolean
 }
 vi.mock('./features/map/KakaoMap', () => ({
-  KakaoMap: ({ places, onSelectPlace, centerPin, pinned, selectedPosition, viewport }: MapProps) => (
+  KakaoMap: ({ places, onSelectPlace, centerPin, pinned, selectedPosition, viewport, clustersInert }: MapProps) => (
     <div>
       <div
         data-testid="map"
@@ -36,6 +37,10 @@ vi.mock('./features/map/KakaoMap', () => ({
       >{`markers:${places.map((p) => p.id).join(',')}`}</div>
       <button type="button" onClick={() => onSelectPlace(9002)}>
         지도 마커 선택
+      </button>
+      {/* 묶음 동그라미. 제보 중에는 확대하지 않는 비활성 모양이다(useClusterLayer와 같은 클래스) */}
+      <button type="button" className={clustersInert ? 'cluster-marker cluster-marker--inert' : 'cluster-marker'}>
+        묶음 동그라미
       </button>
     </div>
   ),
@@ -2043,5 +2048,131 @@ describe('위치 고르기의 [내 위치] 실패 안내 S-5b(PR-C C1-6)', () =>
     // 다시 마운트되지 않았다
     expect(screen.getByRole('button', { name: '이 위치로 정하기' })).toBe(confirm)
     expect(pickChildren()).toEqual(['submission-pick__guide', 'submission-pick__hint', 'submission-pick__actions'])
+  })
+})
+
+describe('모바일 보강(C1-R 지적 1·2)', () => {
+  const MOBILE = (query: string) => query === '(max-width: 720px)' || query === '(prefers-reduced-motion: reduce)'
+  const FAILED = '현재 위치를 쓸 수 없어요. 위치 권한을 확인하고 다시 시도해 주세요.'
+  const stopNow = () => document.querySelector('.sheet')?.getAttribute('data-sheet-stop')
+  const headClose = () => within(document.querySelector('.sheet__head') as HTMLElement).getByRole('button', { name: '상세 닫기' })
+  const notices = () => screen.queryAllByText(FAILED)
+
+  /** 새 장소 등록 결과로 가되, 그 장소 상세 응답을 respond로 정한다(이름 없는 상세) */
+  async function landOnNamelessDetail(user: ReturnType<typeof userEvent.setup>, respond: () => Response) {
+    await toForm(user)
+    await fillValid(user)
+    answerSubmit({ placeId: 9999, linkedToExisting: false })
+    server.use(http.get('*/api/places/9999', respond))
+    await user.click(submitButton())
+    await screen.findByText(C06)
+  }
+
+  it.each([
+    ['404', () => HttpResponse.json({ status: 404, title: 'Not Found' }, { status: 404 }), '장소를 찾을 수 없습니다.'],
+    ['오류', () => HttpResponse.json({ status: 500, title: 'Server Error' }, { status: 500 }), '상세 정보를 불러오지 못했습니다.'],
+  ])('이름 없는 상세(%s)에서 결과 띠 ✕를 누르면 포커스가 시트 머리 줄 [✕]로 간다', async (_label, respond, message) => {
+    setViewportMatches(MOBILE)
+    const user = await renderSignedIn()
+    await landOnNamelessDetail(user, respond)
+    await screen.findByText(message)
+    expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument()
+
+    await user.click(within(bandOf(C06)).getByRole('button', { name: '안내 닫기' }))
+    expect(screen.queryByText(C06)).not.toBeInTheDocument()
+    expect(headClose()).toHaveFocus()
+  })
+
+  it('이름 없는 상세(불러오는 중)에서 S-02 띠 ✕를 누르면 포커스가 시트 머리 줄 [✕]로 간다', async () => {
+    // 모바일 상세 머리에는 진입점이 없어 S-02는 데스크톱 폭에서 띄우고 모바일 폭으로 줄여 닫는다
+    useSession.setState({ accessToken: null, status: 'signedOut' })
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.get('*/api/places/:id', async () => {
+        await gate
+      }),
+    )
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    const list = await screen.findByRole('list', { name: '장소 목록' })
+    await user.click(within(list).getAllByRole('button')[0])
+    await user.click(entry())
+    expect(screen.getByText(C01)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument()
+
+    act(() => setViewportMatches(MOBILE))
+    expect(screen.queryByRole('button', { name: '장소 제보' })).not.toBeInTheDocument()
+    await user.click(within(bandOf(C01)).getByRole('button', { name: '안내 닫기' }))
+    expect(screen.queryByText(C01)).not.toBeInTheDocument()
+    expect(headClose()).toHaveFocus()
+    release()
+  })
+
+  it('넘나듦: 데스크톱에서 이름 없이 연 상세를 모바일 폭으로 줄인 뒤 결과 띠 ✕를 누르면 머리 줄 [✕]로 가고, 상세는 다시 마운트되지 않는다(E-6)', async () => {
+    const user = await renderSignedIn()
+    await landOnNamelessDetail(user, () => HttpResponse.json({ status: 404, title: 'Not Found' }, { status: 404 }))
+    await screen.findByText('장소를 찾을 수 없습니다.')
+    const detail = document.querySelector('.place-detail')
+    expect(detail?.querySelector('.place-detail__close')).toBeInTheDocument()
+
+    act(() => setViewportMatches(MOBILE))
+    expect(document.querySelector('.place-detail__close')).not.toBeInTheDocument()
+    await user.click(within(bandOf(C06)).getByRole('button', { name: '안내 닫기' }))
+    expect(headClose()).toHaveFocus()
+    expect(document.querySelector('.place-detail')).toBe(detail)
+  })
+
+  it('R-8: 로그인 뒤 임시 줄 [로그아웃]을 눌러도 단계는 그대로다', async () => {
+    setViewportMatches(MOBILE)
+    const user = await renderSignedIn()
+    screen.getByRole('button', { name: /높이 조절/ }).focus()
+    await user.keyboard('{ArrowDown}')
+    expect(stopNow()).toBe('peek')
+
+    await user.click(await screen.findByRole('button', { name: '로그아웃' }))
+    await screen.findByRole('button', { name: '로그인' })
+    expect(stopNow()).toBe('peek')
+  })
+
+  describe('[내 위치]', () => {
+    let geo: ReturnType<typeof stubGeolocation>
+    beforeEach(() => {
+      setViewportMatches(MOBILE)
+      geo = stubGeolocation()
+    })
+    afterEach(() => geo.restore())
+
+    it('제보 중 비활성 묶음 동그라미를 누른 것은 지도 조작 신호가 아니라 S-5b가 남는다. 휠은 신호다', async () => {
+      const user = await renderSignedIn()
+      await startPick(user)
+      await user.click(screen.getByRole('button', { name: '내 위치' }))
+      await act(async () => geo.fail())
+      expect(notices()).toHaveLength(1)
+
+      const cluster = screen.getByRole('button', { name: '묶음 동그라미' })
+      expect(cluster).toHaveClass('cluster-marker--inert')
+      await user.click(cluster)
+      const moved = { lat: SUBMISSION_CENTER.lat + 0.001, lng: SUBMISSION_CENTER.lng }
+      act(() => useMapStore.getState().setView({ center: moved, radius: 3000, radiusClamped: false, focusCenter: moved }))
+      expect(notices()).toHaveLength(1)
+
+      fireEvent.wheel(document.querySelector('.map-area') as HTMLElement)
+      const again = { lat: SUBMISSION_CENTER.lat + 0.002, lng: SUBMISSION_CENTER.lng }
+      act(() => useMapStore.getState().setView({ center: again, radius: 3000, radiusClamped: false, focusCenter: again }))
+      expect(notices()).toHaveLength(0)
+    })
+
+    it('목록에서 누른 위치 찾기가 위치 고르기로 넘어간 뒤 실패하면 S-5b는 응답이 온 자리(위치 고르기)에 뜬다', async () => {
+      const user = await renderSignedIn()
+      await user.click(screen.getByRole('button', { name: '내 위치' }))
+      await startPick(user)
+
+      await act(async () => geo.fail())
+      expect(notices()).toHaveLength(1)
+      expect(step()).toContainElement(notices()[0])
+    })
   })
 })

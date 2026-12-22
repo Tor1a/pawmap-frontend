@@ -12,6 +12,7 @@ import { lastDeparture, reopen, resetDepartures, returnFromLogin } from './test/
 import { failOnce } from './test/mockFailures'
 import { spyScrollIntoView } from './test/scrollIntoView'
 import { server } from './test/server'
+import { setViewportMatches } from './test/media'
 
 // I-rep: 로그인 왕복 뒤 신고 입력 복원(F-R-13, 설계안 5.1절). 콜백 경유 재마운트(설계안 5.2절)로만 확인한다.
 // fe-senior 구역(담당 S 행)과 fe-associate 구역(담당 A 행, #4)을 describe로 나눈다. 앞쪽 도우미는 두 구역이 같이 쓴다.
@@ -1094,5 +1095,25 @@ describe('fe-associate: 저장 쪽수 상한 (r4)', () => {
     release()
     await screen.findByText(W34)
     expect(reviewPageRequests(seen, 1)).toHaveLength(0)
+  })
+})
+
+describe('fe-senior: 모바일 R-10 띠 ✕ 뒤 포커스(C1-R 지적 1)', () => {
+  it('장소 404로 이름 없는 상세에서 R-10 띠 ✕를 누르면 포커스가 시트 머리 줄 [✕]로 간다', async () => {
+    // 떠나기(머리 [로그인])는 데스크톱 폭에서 하고, 돌아올 때 모바일 폭으로 연다
+    const user = await openPlaceSignedIn()
+    await leaveFromPlaceReport401(user)
+    resetMockCommunity()
+    setViewportMatches((query) => query === '(max-width: 720px)' || query === '(prefers-reduced-motion: reduce)')
+    await comeBack()
+
+    const band = (await screen.findByText(W35)).closest('.notice-band') as HTMLElement
+    expect(within(detailBox()).getByRole('alert')).toHaveTextContent('장소를 찾을 수 없습니다.')
+    expect(document.querySelector('.place-detail__close')).not.toBeInTheDocument()
+
+    await user.click(within(band).getByRole('button', { name: '안내 닫기' }))
+    expect(failedBand()).toBeNull()
+    const head = document.querySelector('.sheet__head') as HTMLElement
+    expect(within(head).getByRole('button', { name: '상세 닫기' })).toHaveFocus()
   })
 })

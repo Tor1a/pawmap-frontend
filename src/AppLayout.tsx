@@ -216,6 +216,11 @@ export function AppLayout() {
   const noticeScope = picking ? 'pick' : 'list'
   const [locateFailure, setLocateFailure] = useState({ count: 0, scope: noticeScope })
   if (locateFailure.count > 0 && locateFailure.scope !== noticeScope) setLocateFailure({ count: 0, scope: noticeScope })
+  // 실패 결과는 응답이 온 때의 자리에 띄운다. 기다리는 동안 목록 → 위치 고르기로 넘어갈 수 있다(C1-R 낮음)
+  const noticeScopeRef = useRef(noticeScope)
+  useLayoutEffect(() => {
+    noticeScopeRef.current = noticeScope
+  })
   // 제보를 시작하면 성공 표시를 지운다(되돌린 곳이 내 위치와 다를 수 있음, 설계 v3 5절 ③)
   if (submission.active && located) setLocated(false)
 
@@ -230,6 +235,8 @@ export function AppLayout() {
   const mapSignals = {
     onPointerDownCapture: (e: PointerEvent) => {
       if (fromLock(e.target)) return
+      // 주 포인터의 누름은 새 몸짓의 시작이다. 틀 밖에서 놓아 남은 항목을 비워 다음 한 손가락 누름이 두 손가락으로 읽히지 않게 한다(C1-R 낮음)
+      if (e.isPrimary) pointers.current.clear()
       pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
       if (pointers.current.size >= 2) markUserMove()
     },
@@ -345,7 +352,8 @@ export function AppLayout() {
         if (found) return
         // S-5b가 나타나 머리·막대가 높아지며 초점이 바뀌어도 스스로 지워지지 않게 신호를 끈다
         userMovedMap.current = false
-        setLocateFailure((prev) => ({ count: prev.count + 1, scope: noticeScope }))
+        const scope = noticeScopeRef.current
+        setLocateFailure((prev) => ({ count: prev.scope === scope ? prev.count + 1 : 1, scope }))
       })
   const locateNotice = locateFailure.count > 0 ? <LocateNotice attempt={locateFailure.count} /> : undefined
 

@@ -1365,6 +1365,63 @@ describe('App 모바일 시트(PR-C C1-5)', () => {
       await user.keyboard('{ArrowUp}')
       expect(document.querySelector('.locate-button')).toHaveAttribute('hidden')
     })
+
+    it('9.1 (1) 작은 끌기(조회 키 그대로)로 신호가 켜진 채 위치 찾기에 성공해도, 버튼이 옮긴 조회 뒤 "현재 위치 주변"을 지킨다', async () => {
+      const user = await renderDenied()
+      // 6px 넘게 끌었지만 조회 키가 같아 중심이 바뀌지 않았다(신호만 켜진 채 남음)
+      fireEvent.pointerDown(mapArea(), { pointerId: 1, isPrimary: true, clientX: 100, clientY: 100 })
+      fireEvent.pointerMove(mapArea(), { pointerId: 1, isPrimary: true, clientX: 100, clientY: 120 })
+      fireEvent.pointerUp(mapArea(), { pointerId: 1, isPrimary: true, clientX: 100, clientY: 120 })
+
+      await user.click(locateButton())
+      await act(async () => geo.succeed(JAMSIL.lat, JAMSIL.lng))
+      act(() => useMapStore.getState().setView({ center: JAMSIL, radius: 3000, radiusClamped: false }))
+      await waitFor(() => expect(resultLine()).toMatch(/^현재 위치 주변 · \d+곳$/))
+    })
+
+    it('9.1 (3) 모바일에서 성공 표시가 켜진 채 데스크톱 폭으로 바꾸면 결과 줄은 develop 문구다', async () => {
+      const user = await renderDenied()
+      // 성공 표시가 없을 때의 안내({위치} 부분)를 실제 화면에서 읽어 둔다. 위치 찾기는 이 값(위치 상태·탐색 여부)을 바꾸지 않는다
+      const hintBefore = resultLine()!.split(' · ')[0]
+      expect(hintBefore).not.toMatch(/현재 위치 주변/)
+      await user.click(locateButton())
+      await act(async () => geo.succeed(JAMSIL.lat, JAMSIL.lng))
+      expect(resultLine()).toMatch(/^현재 위치 주변/)
+
+      act(() => setViewportMatches(() => false))
+      expect(screen.queryByText(/현재 위치 주변/)).not.toBeInTheDocument()
+      expect(document.querySelector('.sidebar__hint')!.textContent).toBe(hintBefore)
+    })
+
+    it('두 손가락 누름(둘째 손가락은 주 포인터가 아님)은 지도 조작 신호다', async () => {
+      const user = await renderDenied()
+      await user.click(locateButton())
+      await act(async () => geo.fail())
+      expect(notices()).toHaveLength(1)
+
+      fireEvent.pointerDown(mapArea(), { pointerId: 1, isPrimary: true, clientX: 50, clientY: 50 })
+      fireEvent.pointerDown(mapArea(), { pointerId: 2, isPrimary: false, clientX: 90, clientY: 50 })
+      fireEvent.pointerUp(mapArea(), { pointerId: 2, isPrimary: false, clientX: 90, clientY: 50 })
+      fireEvent.pointerUp(mapArea(), { pointerId: 1, isPrimary: true, clientX: 50, clientY: 50 })
+      act(() => useMapStore.getState().setView({ center: SEOCHON, radius: 3000, radiusClamped: false }))
+      expect(notices()).toHaveLength(0)
+    })
+
+    it('지도 틀 밖에서 놓아 남은 누름은 다음 한 손가락 누름을 두 손가락 신호로 만들지 않는다', async () => {
+      const user = await renderDenied()
+      await user.click(locateButton())
+      await act(async () => geo.fail())
+      expect(notices()).toHaveLength(1)
+
+      // 틀 안에서 누르고 틀 밖(문서 본문)에서 놓는다. 틀의 캡처 처리기는 놓기를 보지 못한다
+      fireEvent.pointerDown(mapArea(), { pointerId: 1, isPrimary: true, clientX: 50, clientY: 50 })
+      fireEvent.pointerUp(document.body, { pointerId: 1, isPrimary: true, clientX: 50, clientY: 50 })
+      // 다음 누름은 새 한 손가락 누름이다
+      fireEvent.pointerDown(mapArea(), { pointerId: 2, isPrimary: true, clientX: 60, clientY: 60 })
+      fireEvent.pointerUp(mapArea(), { pointerId: 2, isPrimary: true, clientX: 60, clientY: 60 })
+      act(() => useMapStore.getState().setView({ center: SEOCHON, radius: 3000, radiusClamped: false }))
+      expect(notices()).toHaveLength(1)
+    })
   })
 })
 
