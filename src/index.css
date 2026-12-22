@@ -1,27 +1,213 @@
-/* 산책 지도 톤: 풀빛 종이 위에 숲색 잉크, 산책로 표지판의 황토색을 강조로 쓴다. */
+/* 값 원본: docs/design/mockups/ui-overhaul-tokens.css(#8e). 첫 :root는 원본과 이름·값이 같아야 한다. */
 :root {
-  --paper: #edf1e5;
-  --surface: #fafbf6;
-  --ink: #1e3226;
-  --moss: #56665a;
-  --line: #d3dbc8;
-  --forest: #2e6a4c;
-  --forest-deep: #234f39;
-  --forest-soft: #dde9dc;
-  --ochre: #b7791f;
-  --ochre-ink: #7f5410;
-  --ochre-soft: #f6ead2;
-  --radius-sm: 6px;
-  --radius: 10px;
+  /* ───── 색: 바탕·글자·선 (B 그대로) ───── */
+  --color-bg: #FFFFFF;                 /* 페이지·시트·카드 바탕 */
+  --color-surface: #F4F7F5;            /* 요약 상자·호버·입력 뒷면 같은 옅은 면 */
+  --color-surface-alt: #E7F5EE;
+  --color-ink: #14231C;
+  --color-ink-muted: #4A5C53;
+  --color-line: #DCE4DF;               /* 구분선·상자 윤곽 전용(장식). 컨트롤 테두리로 쓰지 않는다 */
+  --color-control-border: #76877E;     /* 칩·입력 테두리(UI 3:1 이상) */
 
-  --font-body: 'IBM Plex Sans KR', 'Apple SD Gothic Neo', system-ui, sans-serif;
-  --font-display: 'Gowun Dodum', 'IBM Plex Sans KR', 'Apple SD Gothic Neo', sans-serif;
+  /* ───── 색: 브랜드 (B 그대로) ───── */
+  --color-primary: #1F9D6B;            /* 면·아이콘 전용. 위에 작은 글자 금지 */
+  --color-on-primary: #FFFFFF;
+  --color-primary-strong: #0E7A4F;     /* 글자·링크·버튼 면 */
+  --color-on-primary-strong: #FFFFFF;
+  --color-primary-deep: #0A5F3D;
+  --color-primary-soft: #E2F5EC;
+  --color-accent: #F58A1F;             /* 선택 핀 면·즐겨찾기 면 전용. 글자·선 금지(흰 바탕 2.46:1) */
+  --color-accent-ink: #9A4A00;
+  --color-accent-soft: #FFEBD3;
+  --color-focus: #0E7A4F;
 
+  /* ───── 색: 업종 핀 (B 그대로) ───── */
+  --color-cat-cafe: #B45309;
+  --color-cat-restaurant: #BE123C;
+  --color-cat-accommodation: #1D5FC4;
+  --color-cat-park: #4D7C0F;
+  --color-cat-tourist: #0F766E;
+  --color-cat-culture: #6D4FC2;
+
+  /* ───── 색: 상태 (B 그대로) ───── */
+  --color-ok: #0E7A4F;
+  --color-ok-soft: #E2F5EC;
+  --color-warn: #8A4B00;
+  --color-warn-soft: #FFEFD0;
+  --color-error: #B3261E;
+  --color-error-soft: #FDE5E2;
+  --color-info: #1F5F99;
+  --color-info-soft: #DCEBFA;
+
+  /* ───── 색: 업종 그림 채움 (추가. 타일 바탕. 그림 선·아이콘은 위 --color-cat-* 를 그대로 쓴다) ─────
+     카페·숙소·문화 = A 업종색을 흰색에 섞은 값(문화는 A의 관광지 보라). 식당·공원·관광지 = A 값이
+     상태색 옅은 면(ok/warn/error/info/accent-soft)과 ΔE 10 미만으로 겹쳐 B 핀 색 쪽 색상으로 다시 계산. */
+  --color-ill-cafe: #EACABA;
+  --color-ill-restaurant: #F0C8D2;
+  --color-ill-accommodation: #B4CDE3;
+  --color-ill-park: #D4E0C5;
+  --color-ill-tourist: #B9D7D5;
+  --color-ill-culture: #DED3EC;
+
+  /* ───── 색: 사진 자리·출처 표기 — 사진 도입 시 적용, 현재 보류(대표 12-18 3차) ─────
+     지금 1차·2차에서 쓰는 것은 업종 그림 틀뿐이다. 아래는 사진을 다시 판단할 때 쓴다. 값은 r1(visual_system)과 맞췄다. */
+  --color-photo-bg: #DCE1DE;           /* 사진 불러오는 중·Type3 contain 여백(r1의 ink 10% 섞음을 hex 토큰으로 통일) */
+  --color-photo-ink: #4A5C53;          /* 회색 위 아이콘·글자 = ink-muted 와 같은 값(5.38:1) */
+  --color-photo-credit-bar: var(--color-ink);        /* [보류] Type1 카드 출처 띠 바탕(불투명, r1) */
+  --color-photo-credit-on-bar: #FFFFFF;              /* [보류] 띠 위 글자. 16.32:1 */
+  --color-photo-credit-ink: var(--color-ink-muted);  /* [보류] Type3 사진 밖(회색 면·흰 바탕) 출처 글자 */
+
+  /* ───── 글꼴 (B 그대로: Pretendard 하나) ───── */
+  --font-display: 'Pretendard', 'Apple SD Gothic Neo', system-ui, sans-serif;
+  --font-body: 'Pretendard', 'Apple SD Gothic Neo', system-ui, sans-serif;
+
+  /* ───── 글자 크기 7단계 (px). 12px(caption)는 배지·출처 ───── */
+  --fs-caption: 12px;
+  --fs-meta: 13px;
+  --fs-label: 14px;
+  --fs-body: 15px;
+  --fs-name: 17px;
+  --fs-title: 20px;
+  --fs-display: 24px;
+  --fs-cond: var(--fs-meta);           /* 추가: 동반 조건 칩 13px. 조건·요금·크기를 알리는 글자는 13px 미만 금지 */
+  --fs-chip: var(--fs-label);          /* 추가: 필터 칩 14px */
+  --lh-body: 1.5;
+  --lh-tight: 1.3;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --fw-display: 700;
+
+  /* ───── 모서리 (B 그대로) ───── */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* ───── 간격 (B 그대로, 4px 계열 7단계) ───── */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+
+  /* ───── 그림자 (B 그대로) ───── */
+  --shadow-1: 0 1px 2px rgb(20 35 28 / 8%);
+  --shadow-2: 0 4px 12px rgb(20 35 28 / 10%);
+  --shadow-sheet: 0 -4px 16px rgb(20 35 28 / 12%);
+
+  /* ───── 크기·포커스 ───── */
+  --tap-min: 44px;
+  --focus-ring: 2px solid var(--color-focus);
+  --focus-offset: 2px;
+
+  /* ───── 칩 (추가) ───── */
+  --chip-h: 36px;                      /* 눈에 보이는 높이 */
+  --chip-hit: var(--tap-min);          /* 누름 영역 높이 44px = 칩 줄(chip-row) 높이. 위아래 4px는 투명하게 넓힌다 */
+  --chip-min-w: 44px;
+  --chip-px: var(--space-3);
+  --chip-gap: var(--space-2);
+  --cond-px: var(--space-2);           /* 동반 조건 칩(눌리지 않는 글자 칩) 좌우 */
+  --cond-py: 2px;
+  --cond-radius: var(--radius-sm);
+
+  /* ───── 카드·사진/그림 틀 (추가. B 값 확정) ───── */
+  --list-pad: var(--space-4);
+  --card-gap: var(--space-2);
+  --card-pad: var(--space-3);
+  --card-radius: var(--radius-md);
+  --thumb: 60px;                       /* 카드 업종 그림 틀 한 변. 카드 틀 60px(과장 의견). #7 r2에서 목업을 60px로 재생성, 팀장 결재 때 최종 확정. 글자 자리에서 thumb + gap = 72px 를 뺀다 */
+  --thumb-radius: var(--radius-md);
+  --thumb-gap: var(--space-3);
+  --ill-detail: 44px;                  /* 사진 없는 상세 업종 줄 왼쪽 그림(r1). 지금 상세는 전부 이 모양 */
+  --card-selected-shadow: inset 0 0 0 2px var(--color-primary-strong);  /* 선택 카드: 바탕 bg 유지 + 안쪽 2px + 이름 굵게 */
+  --list-pad-y: var(--space-2);        /* 목록 끝 ~ 첫·끝 카드 거리. 링은 li 안쪽 여백 4px가 맡음(컴포넌트 3.2) */
+  --card-max-w: 720px;                 /* [팀장 확인] 칸이 아니라 칸 안 카드 최대 폭(과장 의견). 칸 폭은 45% 그대로 */
+  /* [사진 도입 시 적용, 현재 보류] 전역 --photo-fit 은 없앴다. 맞춤 방식은 사진마다 license 로 갈린다:
+     Type1 = cover + 출처 띠, Type3 = contain + 출처 사진 밖, 빈 값 = Type3. (components 1.4절)
+     상세 사진 띠 높이·출처 안쪽 여백 값은 사진을 다시 판단할 때 정한다. */
+
+  /* ───── 핀 (추가. 값은 #7 r1 visual_system 3절 기준) ───── */
+  --pin-size: 40px;                    /* r1: 카카오 기본 아이콘과 구분하려 34 -> 40 (물방울 모양) */
+  --pin-size-on: 52px;                 /* 선택 핀 */
+  --pin-hit: 48px;                     /* 40px 핀은 투명하게 48px까지 넓혀 누른다(선택 52px는 그대로) */
+  --pin-ring: 3px;                     /* 핀 둘레 흰 테두리 */
+  --pin-outline: 1.5px;                /* 흰 테두리 바깥 잉크 외곽선(--color-ink) */
+  --pin-ver-size: 12px;                /* 확인됨 점 */
+  --pin-icon: 16px;
+
+  /* ───── 레이아웃: 데스크톱 목록 45% (추가, 대표 Q2) ─────
+     미디어 쿼리에는 var()를 못 쓰므로 분기 폭 720px 은 숫자 그대로 쓴다(지금 App.css와 같은 값). */
+  --layout-list-ratio: 45%;
+  --layout-map-ratio: 55%;
+  --layout-list-min: 440px;            /* [팀장 확인] 분기 720px 유지. 721~978px는 이 최소 폭이 우선(지도 55%는 978px 이상) */
+  --layout-bp-mobile: 720px;           /* 문서용 값. CSS에서는 @media (max-width: 720px) 로 쓴다 */
+
+  /* ───── 하단 시트 (추가, 모바일, 대표 Q2: 첫 65%) ─────
+     높이는 지도 영역(시트가 놓이는 부모 = 화면 전체, 지도는 그 아래 전체로 깔림) 높이에 대한 비율이다.
+     [JS 상수] 표시는 CSS 변수가 아니라 sheetSnap.ts 같은 순수 함수에 props 로 넘기는 값이다(개발팀장 조건). */
+  --sheet-stop-peek-h: auto;           /* 내림: "시트 머리 전체가 보이는 높이". 머리 실제 높이를 읽어 쓴다 [JS 측정]. 아래 추정값 참고 */
+  --sheet-stop-mid: 65%;               /* 첫 진입 [JS 상수 0.65] */
+  --sheet-stop-full-top: calc(var(--map-cover-top) + var(--logo-strip)); /* 올림 [JS: 측정값]. 360x780 = 72 + 28 = 100px, 아이폰(안전 영역 약 47px) 약 147px */
+  --sheet-radius: var(--radius-lg);
+  --sheet-handle-h: var(--tap-min);    /* 44px. 막대 40x5는 줄 가운데 */
+  --sheet-handle-bar-w: 40px;
+  --sheet-handle-bar-h: 5px;
+  --sheet-handle-hit: var(--sheet-handle-h);  /* 손잡이 줄 전체(폭 전체). 지도 쪽으로 넓히지 않는다. 카카오 로고 링크를 덮지 않기 위해(F1b 4절 5번) */
+  --sheet-motion: 240ms;
+  --sheet-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --sheet-fling-v: 0.5;                /* [JS 상수] 단위 px/ms. 이 속도 이상으로 놓으면 끌던 방향의 다음 단계 */
+  --search-h: 48px;
+  --map-overlay-pad: var(--space-3);
+  --map-cover-top: calc(env(safe-area-inset-top, 0px) + var(--map-overlay-pad) * 2 + var(--search-h)); /* 가린 위쪽 띠 높이. 초점 영역 위끝(명세 6절) */
+  --logo-strip: 28px;                  /* 올림 단계 카카오 로고 띠, 대표 결정 (가) 12-18 */
+  --fs-input-mobile: 16px;             /* 폭 720px 이하에서 input·textarea만. iOS 포커스 확대 방지 */
+  --cluster-fill: var(--color-primary-strong);  /* 묶음 동그라미 채움. 흰 숫자 대비 5.36:1 */
+  --fab-size: var(--tap-min);
+  --fab-gap: var(--space-3);           /* 내 위치 버튼은 시트 맨 위에서 이만큼 위에 붙어 따라 올라간다 */
+
+  /* ───── 움직임 ───── */
+  --motion-fast: 120ms;
+}
+
+body {
   font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--color-ink);
+  background: var(--color-bg);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --sheet-motion: 0ms;
+    --motion-fast: 0ms;
+  }
+}
+
+/* 이관 중에만 쓰는 옛 이름 호환. --ochre는 잇지 않는다(쓰던 곳을 새 이름으로 바꿨다). 뒤 PR은 고치는 줄만 새 이름으로 바꾼다. */
+:root {
+  --paper: var(--color-bg);
+  --surface: var(--color-bg);
+  --ink: var(--color-ink);
+  --moss: var(--color-ink-muted);
+  --line: var(--color-line);
+  --forest: var(--color-primary-strong);
+  --forest-deep: var(--color-primary-deep);
+  --forest-soft: var(--color-primary-soft);
+  --ochre-ink: var(--color-accent-ink);
+  --ochre-soft: var(--color-accent-soft);
+  --radius: var(--radius-md);
+}
+
+/* rem 기준 15px 유지: App.css 등이 rem을 쓴다. 지우면 모든 rem 크기가 커진다(PR-B 설계 2.4). */
+:root {
   font-size: 15px;
-  color: var(--ink);
-  background: var(--paper);
-  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -36,10 +222,6 @@ body,
   height: 100%;
 }
 
-body {
-  background: var(--paper);
-}
-
 button {
   font: inherit;
   color: inherit;
@@ -47,8 +229,8 @@ button {
 }
 
 :focus-visible {
-  outline: 2px solid var(--forest);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
 }
 
 @media (prefers-reduced-motion: reduce) {

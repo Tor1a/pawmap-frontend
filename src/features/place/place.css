@@ -3,7 +3,7 @@
 /* 배지: 카테고리 글자 바로 뒤, "반려동물 전용"보다 앞 */
 .user-badge {
   padding: 0 7px;
-  border: 1px dashed var(--moss);
+  border: 1px dashed var(--color-control-border);
   border-radius: 999px;
   background: var(--paper);
   font-size: 0.72rem;
@@ -16,7 +16,7 @@
 .user-notice {
   margin: 8px 0 0;
   padding: 8px 10px;
-  border: 1px dashed var(--moss);
+  border: 1px dashed var(--color-control-border);
   border-radius: var(--radius-sm);
   background: var(--paper);
   font-size: 0.85rem;

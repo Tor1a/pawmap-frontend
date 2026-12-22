@@ -61,7 +61,7 @@
   margin: 0;
   font-family: var(--font-display);
   font-size: 1rem;
-  font-weight: 400;
+  font-weight: var(--fw-semibold);
 }
 
 .submission-step__body {
@@ -119,7 +119,7 @@
 }
 
 .nearby-item:hover {
-  background: var(--paper);
+  background: var(--color-surface);
 }
 
 .nearby-item:focus-visible {
@@ -130,6 +130,7 @@
 .nearby-item__name {
   font-family: var(--font-display);
   font-size: 1rem;
+  font-weight: var(--fw-semibold);
 }
 
 .nearby-item__category {
@@ -146,17 +147,17 @@
   color: var(--moss);
 }
 
-/* ── 중단 확인(S-14). 오류 띠와 같은 색 ── */
+/* ── 중단 확인(S-14). 오류가 아니라 주의 상태 색(토큰 7.1) ── */
 .confirm-box {
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 10px 12px;
-  border: 1px solid var(--ochre);
+  border: 1px solid var(--color-warn);
   border-radius: var(--radius-sm);
-  background: var(--ochre-soft);
+  background: var(--color-warn-soft);
   font-size: 0.88rem;
-  color: var(--ochre-ink);
+  color: var(--color-warn);
 }
 
 .confirm-box__question {
@@ -195,7 +196,7 @@
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  background: var(--paper);
+  background: var(--color-surface);
 }
 
 .submission-form__location p {
@@ -216,7 +217,7 @@
 
 /* 이름 입력은 지명 검색 칸 모양(16px, iOS 확대 방지)을 쓰고 오류 때 테두리만 바꾼다. */
 .field__input[aria-invalid='true'] {
-  border-color: var(--ochre-ink);
+  border-color: var(--color-error);
 }
 
 .submission-form__review {
@@ -231,7 +232,7 @@
   margin: 0;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
-  background: var(--paper);
+  background: var(--color-surface);
   font-size: 0.85rem;
   color: var(--ink);
 }
