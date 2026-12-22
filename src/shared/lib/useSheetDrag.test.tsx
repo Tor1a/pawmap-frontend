@@ -930,3 +930,33 @@ describe('useSheetDrag — A-1b: SHEET_PAN_X_ZONE·onDragMove', () => {
     expect(onDragMove).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('useSheetDrag — 리뷰 지적: 끄던 중 꺼졌다 켜짐', () => {
+  it('끄던 중 꺼졌다 켜지면 손잡이 클릭이 막히지 않는다', () => {
+    const onHandle = vi.fn()
+    const { rerender } = render(<Harness onHandle={onHandle} />)
+    const h = screen.getByTestId('handle')
+    touch(h, 'touchstart', 0, 400)
+    moveAt(h, 0, 410)
+    moveAt(h, 10, 380) // 끌기로 정해져 클릭 막기가 켜진 상태
+    rerender(<Harness enabled={false} onHandle={onHandle} />)
+    rerender(<Harness enabled onHandle={onHandle} />)
+    act(() => h.click())
+    expect(onHandle).toHaveBeenCalledTimes(1)
+  })
+
+  it('마우스로 끄던 중 꺼지면 window에 붙인 포인터 리스너를 뗀다', () => {
+    const remove = vi.spyOn(window, 'removeEventListener')
+    const onRelease = vi.fn()
+    const { rerender } = render(<Harness onRelease={onRelease} />)
+    pointer(screen.getByTestId('handle'), 'pointerdown', { pointerType: 'mouse', button: 0, clientX: 0, clientY: 400 })
+    pointer(window, 'pointermove', { pointerType: 'mouse', clientX: 0, clientY: 420 })
+    remove.mockClear()
+    rerender(<Harness enabled={false} onRelease={onRelease} />)
+    const removed = remove.mock.calls.map(([type]) => type)
+    expect(removed).toEqual(expect.arrayContaining(['pointermove', 'pointerup', 'pointercancel']))
+    remove.mockRestore()
+    pointer(window, 'pointerup', { pointerType: 'mouse', clientX: 0, clientY: 420 })
+    expect(onRelease).not.toHaveBeenCalled()
+  })
+})

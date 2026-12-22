@@ -696,3 +696,11 @@ describe('BottomSheet — A-1b: 계약 더함(파트장 결정 12-22)', () => {
     expect(sheetCss).not.toContain('--color-line')
   })
 })
+
+describe('BottomSheet — 리뷰 지적: sheet.css pan-x 선택자', () => {
+  it('sheet.css의 pan-x 선택자 값이 SHEET_PAN_X_ZONE과 같다', () => {
+    const sheetCss = readFileSync(`${process.cwd()}/src/shared/ui/sheet.css`, 'utf8')
+    const [[attr, value]] = Object.entries(SHEET_PAN_X_ZONE)
+    expect(sheetCss).toContain(`.sheet--on [${attr}='${value}']`)
+  })
+})
