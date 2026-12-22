@@ -84,13 +84,13 @@
 }
 
 .notice-band--error {
-  border-color: var(--ochre);
-  background: var(--ochre-soft);
-  color: var(--ochre-ink);
+  border-color: var(--color-error);
+  background: var(--color-error-soft);
+  color: var(--color-error);
 }
 
 .notice-band--error .notice-band__kind {
-  color: var(--ochre-ink);
+  color: var(--color-error);
 }
 
 /* 놓는 자리: 상세 상자 바로 위(상자 밖, 같은 가로 여백). 명세 2.3, R.2 예외 2 */
@@ -109,7 +109,7 @@
 .field-error {
   margin: 0;
   font-size: 0.85rem;
-  color: var(--ochre-ink);
+  color: var(--color-error);
 }
 
 .field-error__kind {

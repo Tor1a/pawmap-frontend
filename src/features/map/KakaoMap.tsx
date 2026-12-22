@@ -63,7 +63,7 @@ type Props = {
 }
 
 // 조회 범위 원 색. src/index.css의 --forest와 같다(markerImages.ts와 같은 방식).
-const RANGE_CIRCLE_COLOR = '#2e6a4c'
+const RANGE_CIRCLE_COLOR = '#0E7A4F' // --color-primary-strong
 /** 우리 코드가 건 이동(panTo·처리기)의 "이동 중" 표시와 이동 목표를 버리는 시간. SDK가 idle을 내지 않는 경우에 대비한다 */
 const CODE_MOVE_TIMEOUT_MS = 1000
 /** 크기 변화 뒤 idle 건너뛰기를 푸는 시간 */
