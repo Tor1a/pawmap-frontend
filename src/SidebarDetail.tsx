@@ -1,5 +1,5 @@
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query'
-import { useEffect, useImperativeHandle, useMemo, useRef, type Ref } from 'react'
+import { useEffect, useImperativeHandle, useMemo, useRef, type Ref, type RefObject } from 'react'
 import { PlaceDetail, type PlaceDetailHandle } from './features/place/PlaceDetail'
 import { usePlaceDetail } from './features/place/usePlaceDetail'
 import { PlaceHiddenNotice } from './features/report/PlaceHiddenNotice'
@@ -38,6 +38,8 @@ type Props = {
   onCloseReportRestore?: () => void
   /** 상세 위에 놓인 다른 띠(S-02)를 닫을 때 조립 화면이 상세 머리로 포커스를 돌려주는 데 쓴다 */
   ref?: Ref<SidebarDetailHandle>
+  /** 모바일 시트 머리 줄의 [✕]. PlaceDetail에 그대로 넘긴다(C1-0 v3 F-1). 머리 줄은 여기서 그리지 않는다 */
+  externalCloseRef?: RefObject<HTMLButtonElement | null>
 }
 
 // 장소 상세 묶음: 장소(features/place), 리뷰(features/review), 신고(features/report)를 조립한다.
@@ -50,6 +52,7 @@ export function SidebarDetail({
   reportRestore = null,
   onCloseReportRestore,
   ref,
+  externalCloseRef,
 }: Props) {
   const queryClient = useQueryClient()
   const detailRef = useRef<PlaceDetailHandle>(null)
@@ -150,6 +153,7 @@ export function SidebarDetail({
         ref={detailRef}
         placeId={placeId}
         onClose={onClose}
+        externalCloseRef={externalCloseRef}
         afterLinks={(place) =>
           place.userSubmitted ? <ReportControl target={{ type: 'PLACE', id: place.id, placeId: place.id, subject: place.name }} /> : null
         }

@@ -946,10 +946,11 @@
   }
 
   /* 본문 상자가 시트의 남은 높이를 채운다. 스크롤 여부는 시트가 단계에 따라 정한다(data-sheet-body). 목록·상세는 본문과 함께 스크롤된다. */
+  /* 아래 여백: 안전 영역 + 키보드 높이(시트가 --sheet-kb-inset으로 넘김, 폰 확인 대상). 입력 칸이 키보드 위로 올라올 자리다 */
   .sidebar__body {
     flex: 1;
     min-height: 0;
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--sheet-kb-inset, 0px));
   }
 
   .sidebar__list {
@@ -1092,6 +1093,52 @@
     margin: 12px 12px 4px;
     max-height: none;
     overflow-y: visible;
+  }
+
+  /* 모바일 상세는 자체 [✕]가 없으므로(머리 줄에 있음) 그 자리를 비우던 오른쪽 여백을 없앤다(F-1c, 디자인팀장 동의 12-22). 데스크톱 36px는 그대로 */
+  .sheet--on .place-detail__category,
+  .sheet--on .place-detail__name {
+    padding-right: 0;
+  }
+
+  /* 상세 머리 줄: [← 목록으로] … [✕](명세 3.1). 두 버튼 모두 누름 영역 44px */
+  .sheet-head--detail {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 var(--space-1);
+  }
+
+  .sheet-head__back,
+  .sheet-head__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--tap-min);
+    height: var(--tap-min);
+    padding: 0 var(--space-2);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .sheet-head__back {
+    gap: var(--space-1);
+    font-size: var(--fs-meta);
+    font-weight: var(--fw-semibold);
+    color: var(--color-primary-strong);
+  }
+
+  .sheet-head__back .back-icon {
+    font-size: 16px;
+  }
+
+  .sheet-head__close {
+    padding: 0;
+    font-size: 20px;
+    color: var(--color-ink-muted);
   }
 
   /* [내 위치] 버튼: 오른쪽, 시트 윗선에서 --fab-gap 위. 놓으면 다음 단계 윗선(--sheet-top)으로 시트와 같은 움직임으로,

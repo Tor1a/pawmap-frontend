@@ -1,4 +1,6 @@
 import type { MouseEvent, ReactNode, Ref } from 'react'
+import { BackIcon } from './shared/ui/BackIcon'
+import { CloseIcon } from './shared/ui/CloseIcon'
 import { AccountMenu } from './features/auth/AccountMenu'
 import type { Provider } from './features/auth/loginUrl'
 import type { LocationStatus } from './features/map/useCurrentLocation'
@@ -36,11 +38,16 @@ type Props = {
   onTempLineClickCapture?: (e: MouseEvent<HTMLDivElement>) => void
   /** 결과 줄 아래 [내 위치] 실패 안내(S-5b). R-01 다음에 놓인다 */
   locateNotice?: ReactNode
+  /** 상세 머리 줄 [← 목록으로]·[✕]. 둘 다 상세를 닫는다(명세 3.1) */
+  onCloseDetail: () => void
+  /** 상세 머리 줄 [✕]. 이름이 없는 상세의 포커스 대체 자리라 조립 화면이 ref를 단다(C1-0 v3 F-1) */
+  detailCloseRef?: Ref<HTMLButtonElement>
 }
 
 /**
  * 모바일 시트 머리(C1-0 v3 R-7). 화면 종류에 따라 셋 중 하나를 그린다.
  * - 목록: C1 임시 줄(브랜드·장소 제보·로그인) + 필터 2줄 + 결과 줄 + R-01 + S-5b
+ * - 상세: 머리 줄 [← 목록으로] … [✕ 상세 닫기]. 상세 본문(.place-detail)의 감싸개가 아니다(성능 선택자, C1-0 v3 6절)
  * - 제보 근처 확인·양식(S-04~), 비로그인 위치 고르기: 임시 줄(로그인)만. 진입점은 제보 중이라 두지 않는다
  * - 위치 고르기(로그인): 비운다. 아래 막대가 머리 구실을 한다(F-2)
  * 임시 줄은 C1b에서 메뉴 서랍으로 옮겨 없어진다. 데스크톱은 SidebarHeader를 쓴다.
@@ -56,12 +63,27 @@ export function SheetHead({
   onLogin,
   onTempLineClickCapture,
   locateNotice,
+  onCloseDetail,
+  detailCloseRef,
 }: Props) {
   const searchLabel = useMapStore((s) => s.searchLabel)
   const explored = useMapStore((s) => s.explored)
   const radiusClamped = useMapStore((s) => s.radiusClamped)
 
   if (mode === 'pick') return null
+  if (mode === 'detail') {
+    return (
+      <div className="sheet-head sheet-head--detail">
+        <button type="button" className="sheet-head__back" onClick={onCloseDetail}>
+          <BackIcon />
+          목록으로
+        </button>
+        <button ref={detailCloseRef} type="button" className="sheet-head__close" aria-label="상세 닫기" onClick={onCloseDetail}>
+          <CloseIcon />
+        </button>
+      </div>
+    )
+  }
 
   const list = mode === 'list'
   const tempLine = (

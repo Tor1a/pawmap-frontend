@@ -1,4 +1,4 @@
-import { useImperativeHandle, useRef, type ReactNode, type Ref } from 'react'
+import { useImperativeHandle, useRef, type ReactNode, type Ref, type RefObject } from 'react'
 import { ApiError, type Place } from '../../shared/api'
 import { CloseIcon } from '../../shared/ui/CloseIcon'
 import { kakaoMapRouteUrl, kakaoMapViewUrl, naverMapViewUrl } from './mapLinks'
@@ -21,6 +21,11 @@ type Props = {
   notFound?: ReactNode
   /** 위에 놓인 띠를 닫을 때 포커스를 상세 머리로 돌려주는 데 쓴다 */
   ref?: Ref<PlaceDetailHandle>
+  /**
+   * 상자 밖에 있는 닫기 버튼(모바일 시트 머리 줄의 [✕], C1-0 v3 F-1). 주면 자체 [상세 닫기]를 그리지 않고,
+   * 이름이 없을 때(불러오는 중·오류) 포커스를 이 버튼으로 옮긴다. 없으면(데스크톱) 지금 그대로다.
+   */
+  externalCloseRef?: RefObject<HTMLButtonElement | null>
 }
 
 export type PlaceDetailHandle = {
@@ -28,17 +33,25 @@ export type PlaceDetailHandle = {
   focusHead: () => void
 }
 
-export function PlaceDetail({ placeId, onClose, children, afterLinks, notFound, ref }: Props) {
+export function PlaceDetail({ placeId, onClose, children, afterLinks, notFound, ref, externalCloseRef }: Props) {
   const { data: place, isPending, error } = usePlaceDetail(placeId)
   const closeRef = useRef<HTMLButtonElement>(null)
   const nameRef = useRef<HTMLHeadingElement>(null)
-  useImperativeHandle(ref, () => ({ focusHead: () => (nameRef.current ?? closeRef.current)?.focus() }), [])
+  // 의존 목록에 externalCloseRef를 둔다. 데스크톱에서 연 상세가 다시 마운트되지 않은 채 모바일이 되면(C1-0 v3 F-1 [v3])
+  // 첫 렌더의 undefined에 묶이지 않게 한다
+  useImperativeHandle(
+    ref,
+    () => ({ focusHead: () => (nameRef.current ?? closeRef.current ?? externalCloseRef?.current)?.focus() }),
+    [externalCloseRef],
+  )
 
   return (
     <section className="place-detail" aria-label="장소 상세">
-      <button ref={closeRef} type="button" className="place-detail__close" onClick={onClose} aria-label="상세 닫기">
-        <CloseIcon />
-      </button>
+      {!externalCloseRef && (
+        <button ref={closeRef} type="button" className="place-detail__close" onClick={onClose} aria-label="상세 닫기">
+          <CloseIcon />
+        </button>
+      )}
       {isPending ? (
         <p role="status">상세 정보를 불러오는 중…</p>
       ) : notFound !== undefined && error instanceof ApiError && error.status === 404 ? (

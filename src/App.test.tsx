@@ -369,6 +369,8 @@ describe('App 모바일(720px 이하)', () => {
   beforeEach(() => setMobileViewport())
 
   const sidebar = () => screen.getByRole('complementary')
+  // 모바일에서 스크롤되는 상자는 시트 본문이다(PR-A data-sheet-body, 설계 v3 3.2)
+  const sheetBody = () => screen.getByTestId('panel-scroll')
   // 시트 머리의 필터 줄. 상세가 열린 동안에는 머리가 임시 줄(브랜드)만 남아 그리지 않는다(C1-0 v3 R-7)
   const filtersShown = () => screen.queryByRole('group', { name: '동반 조건' }) !== null
   const card = (name: RegExp) => within(screen.getByRole('list', { name: '장소 목록' })).getByRole('button', { name })
@@ -394,21 +396,21 @@ describe('App 모바일(720px 이하)', () => {
     expect(filtersShown()).toBe(true)
   })
 
-  it('상세를 열면 사이드바를 맨 위로 올리고, 다른 장소로 바뀌어도 맨 위를 지킨다. 닫으면 위치를 되돌리고 그 카드에 포커스한다', async () => {
+  it('상세를 열면 시트 본문을 맨 위로 올리고, 다른 장소로 바뀌어도 맨 위를 지킨다. 닫으면 위치를 되돌리고 그 카드에 포커스한다', async () => {
     const user = userEvent.setup()
     renderWithQuery(<App />)
     await findList()
 
-    sidebar().scrollTop = 480
+    sheetBody().scrollTop = 480
     await user.click(card(/테스트 장소 04/))
-    expect(sidebar().scrollTop).toBe(0)
+    expect(sheetBody().scrollTop).toBe(0)
 
-    sidebar().scrollTop = 200
+    sheetBody().scrollTop = 200
     await user.click(screen.getByRole('button', { name: '지도 마커 선택' }))
-    expect(sidebar().scrollTop).toBe(0)
+    expect(sheetBody().scrollTop).toBe(0)
 
     await user.click(screen.getByRole('button', { name: '상세 닫기' }))
-    expect(sidebar().scrollTop).toBe(480)
+    expect(sheetBody().scrollTop).toBe(480)
     expect(card(/테스트 장소 07/)).toHaveFocus()
   })
 
@@ -430,9 +432,9 @@ describe('App 모바일(720px 이하)', () => {
     renderWithQuery(<App />)
     await findList()
     await user.click(screen.getByRole('button', { name: '공원' }))
-    sidebar().scrollTop = 300
+    sheetBody().scrollTop = 300
     await user.click(screen.getByRole('button', { name: '켜진 필터 1개, 필터 초기화' }))
-    expect(sidebar().scrollTop).toBe(0)
+    expect(sheetBody().scrollTop).toBe(0)
     expect(screen.getByRole('button', { name: '카페' })).toHaveFocus()
   })
 
@@ -441,10 +443,10 @@ describe('App 모바일(720px 이하)', () => {
     renderWithQuery(<App />)
     await findList()
     await user.click(screen.getByRole('button', { name: '숙소' }))
-    sidebar().scrollTop = 250
+    sheetBody().scrollTop = 250
     await user.click(card(/테스트 장소 06/))
     await screen.findByRole('region', { name: '장소 상세' })
-    expect(sidebar().scrollTop).toBe(0)
+    expect(sheetBody().scrollTop).toBe(0)
 
     // 상세를 연 채 숙소가 없는 곳으로 지도가 옮겨져 0곳이 된다.
     act(() => useMapStore.getState().setView({ center: JAMSIL, radius: 3000, radiusClamped: false }))
@@ -453,7 +455,7 @@ describe('App 모바일(720px 이하)', () => {
 
     await user.click(resetInList)
     expect(screen.queryByRole('region', { name: '장소 상세' })).not.toBeInTheDocument()
-    expect(sidebar().scrollTop).toBe(0)
+    expect(sheetBody().scrollTop).toBe(0)
     expect(filtersShown()).toBe(true)
     expect(screen.getByRole('button', { name: '카페' })).toHaveFocus()
   })
@@ -465,21 +467,21 @@ describe('App 모바일(720px 이하)', () => {
 
     // 실제 브라우저처럼 최대 스크롤 위치로 깎는다. 머리가 접히면 내용이 줄어 최대값이 400 → 120이 된다.
     let value = 0
-    Object.defineProperty(sidebar(), 'scrollTop', {
+    Object.defineProperty(sheetBody(), 'scrollTop', {
       configurable: true,
       get: () => Math.min(value, filtersShown() ? 400 : 120),
       set: (v: number) => {
         value = Math.max(0, Math.min(v, filtersShown() ? 400 : 120))
       },
     })
-    sidebar().scrollTop = 400
+    sheetBody().scrollTop = 400
 
     await user.click(card(/테스트 장소 09/))
     await screen.findByRole('region', { name: '장소 상세' })
-    expect(sidebar().scrollTop).toBe(0)
+    expect(sheetBody().scrollTop).toBe(0)
 
     await user.click(screen.getByRole('button', { name: '상세 닫기' }))
-    expect(sidebar().scrollTop).toBe(400)
+    expect(sheetBody().scrollTop).toBe(400)
     expect(card(/테스트 장소 09/)).toHaveFocus()
   })
 })

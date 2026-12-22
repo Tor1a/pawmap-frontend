@@ -17,6 +17,7 @@ import type { LocationCandidate } from './shared/api'
 import { MAX_RADIUS_M } from './shared/lib/geo'
 import { watchBfcacheReturn } from './shared/lib/loginDraft'
 import { useIsBodyScrollDesktop, useIsMobile, useIsShortDesktop } from './shared/lib/useMediaQuery'
+import { isTextEntry } from './shared/lib/useSheetDrag'
 import { BottomSheet } from './shared/ui/BottomSheet'
 import { MapTopBar } from './MapTopBar'
 import { SheetHead } from './SheetHead'
@@ -48,6 +49,8 @@ export function AppLayout() {
   const jumpId = useMapStore((s) => s.jumpId)
   const focusCenter = useMapStore((s) => s.focusCenter)
   const [selectedPlaceId, setSelectedPlaceId] = useState<number | null>(null)
+  // 모바일 내림에서 핀을 누르면 상세를 열지 않고 카드만 고른다(명세 4절). 선택이 바뀌면 함께 지운다
+  const [previewPlaceId, setPreviewPlaceId] = useState<number | null>(null)
   const firstCategoryRef = useRef<HTMLButtonElement>(null)
   // 필터를 바꾼 신호(결과 알림용). 조회 결과는 아래 usePlaces 뒤에 읽는다.
   const [filterChange, setFilterChange] = useState<FilterChangeSignal | null>(null)
@@ -67,6 +70,7 @@ export function AppLayout() {
       setReportRestore(null)
     }
     setSelectedPlaceId(id)
+    setPreviewPlaceId(null)
   }
 
   // 필터가 실제로 바뀌면 S-02 띠를 닫는다. 띠는 아래 제보 조립이 갖고 있어(그 조립이 필터 결과를 받는다) 조립 뒤에 이어 준다.
@@ -83,9 +87,13 @@ export function AppLayout() {
   const isMobile = useIsMobile()
   const isShortDesktop = useIsShortDesktop()
   const isBodyScrollDesktop = useIsBodyScrollDesktop()
-  // 상세를 여닫을 때 위치를 저장·복원하는 바깥 스크롤: 모바일은 사이드바, 높이 600 이하 데스크톱은 본문.
-  const outerScroll = isMobile ? 'sidebar' : isBodyScrollDesktop ? 'body' : null
-  const { sidebarRef, bodyRef, listRef, scrollOnSelect, scrollOnReset } = useSelectionScroll(selectedPlaceId, places.data, outerScroll)
+  // 상세를 여닫을 때 위치를 저장·복원하는 바깥 스크롤: 모바일은 시트 본문, 높이 600 이하 데스크톱은 본문.
+  const outerScroll = isMobile ? 'sheet' : isBodyScrollDesktop ? 'body' : null
+  const { sidebarRef, bodyRef, listRef, scrollOnSelect, scrollOnReset, revealAtTop } = useSelectionScroll(
+    selectedPlaceId,
+    places.data,
+    outerScroll,
+  )
   const filterAnnouncement = useFilterAnnouncement({
     change: filterChange,
     filtersActive: activeCount > 0,
@@ -153,8 +161,11 @@ export function AppLayout() {
     // 제보 중 마커를 누르면 선택하지 않고 제보 중단 규칙을 따른다.
     if (submission.interceptPlace(id)) return
     submission.clearSignInNotice()
+    // 모바일에서 카드·핀으로 상세를 열면 이름 제목(없으면 머리 줄 [✕])으로 포커스를 옮긴다(명세 3.1). 데스크톱은 지금 그대로(C2)
+    if (isMobile) focusDetailOnOpen.current = true
     openPlace(id)
   }
+  const focusDetailOnOpen = useRef(false)
 
   const selectLocation = (c: LocationCandidate) => {
     submission.clearSignInNotice()
@@ -166,6 +177,8 @@ export function AppLayout() {
     submission.clearSignInNotice()
     changeSelection(null)
   }
+  // 모바일 상세 머리 줄의 [✕]. 이름이 없는 상세에서 포커스가 갈 곳이다(C1-0 v3 F-1)
+  const detailCloseRef = useRef<HTMLButtonElement>(null)
 
   // S-02 띠를 ✕로 닫으면 상세가 열려 있으면 상세 머리(디자인 2.3), 없으면 띠 바로 앞 요소인 머리 진입점으로
   // 포커스를 돌려준다(components.md 5.1 접근성 "띠가 있던 자리 바로 앞 요소").
@@ -254,6 +267,72 @@ export function AppLayout() {
     setLocated(false)
   }
 
+  // 지도 핀(모바일 내림): 시트를 중간으로 올리고 카드만 골라 목록 맨 위에 보인다. 상세는 열지 않는다(명세 4절).
+  // 내림이 빠진 화면·상세·제보 중에는 지금 규칙(selectPlace) 그대로다
+  const selectPin = (id: number) => {
+    if (!isMobile || sheetMode !== 'list' || sheet.stop !== 'peek') {
+      selectPlace(id)
+      return
+    }
+    submission.clearSignInNotice()
+    markExplored()
+    setPreviewPlaceId(id)
+    sheet.requestStop('mid')
+    revealAtTop(id)
+  }
+
+  // 키보드로 시트 본문 안에 포커스가 가면 보이게 한다(명세 1.2 "가려진 곳의 포커스", 설계 v3 4.4).
+  // 내림이면 중간으로 올리고, 중간에서 포커스한 요소가 보이는 면 밖이면 본문을 그 요소가 맨 위에 오도록 맞춘다. 포인터 포커스는 뺀다
+  const lastInput = useRef<'key' | 'pointer'>('pointer')
+  useEffect(() => {
+    if (!isMobile) return
+    const onKey = () => {
+      lastInput.current = 'key'
+    }
+    const onPointer = () => {
+      lastInput.current = 'pointer'
+    }
+    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('pointerdown', onPointer, true)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('pointerdown', onPointer, true)
+    }
+  }, [isMobile])
+  const revealFocused = (e: { target: EventTarget }) => {
+    const body = bodyRef.current
+    if (!isMobile || lastInput.current !== 'key' || sheet.stop === 'full' || !body || !(e.target instanceof HTMLElement)) return
+    if (sheet.stop === 'peek') sheet.requestStop('mid')
+    const box = e.target.getBoundingClientRect()
+    const offset = box.top - body.getBoundingClientRect().top
+    // 중간 단계에서 본문이 보이는 높이 = 화면 아래끝 − (중간 윗선 + 머리)
+    const visible = sheet.geometry.parentH - sheet.stopTops.mid - sheet.geometry.headH
+    if (offset < 0 || offset + box.height > visible) body.scrollTop += offset
+  }
+
+  useLayoutEffect(() => {
+    if (!focusDetailOnOpen.current || selectedPlaceId === null) return
+    focusDetailOnOpen.current = false
+    detailRef.current?.focusHead()
+  }, [selectedPlaceId])
+
+  // Esc: 모바일 상세 닫기(명세 3.1). 포커스가 어디 있든(문서 본문 포함) 받는다.
+  // 검색 후보·제보 확인 상자·글 입력 칸은 자기 Esc를 먼저 쓴다
+  const closeDetailRef = useRef(closeDetail)
+  useLayoutEffect(() => {
+    closeDetailRef.current = closeDetail
+  })
+  useEffect(() => {
+    if (!isMobile || !detailOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || isTextEntry(e.target)) return
+      if (e.target instanceof Element && e.target.closest('.location-search, .confirm-box')) return
+      closeDetailRef.current()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [isMobile, detailOpen])
+
   const locate = () =>
     void relocator
       .relocate(() => {
@@ -293,7 +372,8 @@ export function AppLayout() {
           disabledPlaceholder={SEARCH_DISABLED}
         />
       )}
-      <aside ref={sidebarRef} className="sidebar">
+      {/* 이름은 모바일 시트 영역에만 붙인다. 데스크톱 DOM은 바꾸지 않는다(명세 8절, fe-part-lead 결정 12-22, E-8) */}
+      <aside ref={sidebarRef} className="sidebar" aria-label={isMobile ? '장소 목록과 필터' : undefined}>
         <BottomSheet
           ref={sheetHandleRef}
           enabled={isMobile}
@@ -307,8 +387,8 @@ export function AppLayout() {
           headBoxRef={headBoxRef}
           handleLabel={sheet.handleLabel}
           bodyRef={bodyRef}
-          raiseOnInputFocus={false}
-          keyboardInsetVar={false}
+          raiseOnInputFocus
+          keyboardInsetVar
           head={
             isMobile ? (
               <SheetHead
@@ -330,6 +410,8 @@ export function AppLayout() {
                 onLogin={loginDraft.onLogin}
                 onTempLineClickCapture={raiseForLogin}
                 locateNotice={noticeScope === 'list' ? locateNotice : undefined}
+                onCloseDetail={closeDetail}
+                detailCloseRef={detailCloseRef}
               />
             ) : (
               <SidebarHeader
@@ -353,7 +435,7 @@ export function AppLayout() {
             )
           }
         >
-          <div ref={bodyRef} className="sidebar__body" data-testid="panel-scroll">
+          <div ref={bodyRef} className="sidebar__body" data-testid="panel-scroll" onFocus={revealFocused}>
             {submission.signInNotice > 0 && <SubmissionSignInBand requests={submission.signInNotice} onClose={closeSignInNotice} />}
             {submission.active ? (
               <SubmissionPanel
@@ -371,6 +453,7 @@ export function AppLayout() {
                   onEditLanding={landing.edit}
                   reportRestore={reportRestore}
                   onCloseReportRestore={() => setReportRestore(null)}
+                  externalCloseRef={isMobile ? detailCloseRef : undefined}
                 />
               )
             )}
@@ -389,7 +472,7 @@ export function AppLayout() {
                 isPending={places.isPending}
                 isError={places.isError}
                 onRetry={retryPlaces}
-                selectedPlaceId={selectedPlaceId}
+                selectedPlaceId={selectedPlaceId ?? previewPlaceId}
                 onSelect={selectPlace}
                 filtersActive={activeCount > 0}
                 onResetFilters={resetFilters}
@@ -403,13 +486,19 @@ export function AppLayout() {
         <p className="visually-hidden" role="status" aria-live="polite" data-testid="filter-announcement">
           {filterAnnouncement}
         </p>
+        {/* 시트 단계 알림(명세 1.2). 머리 높이가 흔들리지 않게 머리 밖에 둔다(C1-0 v3 4.3). 모바일에만 */}
+        {isMobile && (
+          <p className="visually-hidden" role="status" aria-live="polite" data-testid="sheet-announcement">
+            {sheet.announcement}
+          </p>
+        )}
       </aside>
       <main className="map-area" {...mapSignals}>
         {/* 조회가 실패하면 남아 있는 이전 결과를 지금 결과처럼 그리지 않는다. */}
         <KakaoMap
           places={places.isError ? [] : (places.data ?? [])}
-          selectedPlaceId={selectedPlaceId}
-          onSelectPlace={selectPlace}
+          selectedPlaceId={selectedPlaceId ?? previewPlaceId}
+          onSelectPlace={selectPin}
           rangeCircle={radiusClamped ? { center, radius: MAX_RADIUS_M } : undefined}
           {...submission.map}
           viewport={sheet.viewport}

@@ -36,6 +36,20 @@ const DEFAULT_HEAD_H = 160
 
 const STOP_WORD: Record<SheetStop, string> = { peek: '접힘', mid: '반쯤 펼침', full: '모두 펼침' }
 
+/** 단계 알림 문구(기획 확정 r3, 명세 1.2). 제보 고정 단계에는 알림이 없다 */
+const ANNOUNCE: Partial<Record<SheetMode, Record<SheetStop, string>>> = {
+  list: { peek: '목록을 접었어요.', mid: '목록을 반쯤 펼쳤어요.', full: '목록을 모두 펼쳤어요.' },
+  // 상세에는 내림이 없다(허용 단계가 막는다). 표를 채우려고 중간 문구를 둔다
+  detail: { peek: '상세를 반쯤 펼쳤어요.', mid: '상세를 반쯤 펼쳤어요.', full: '상세를 모두 펼쳤어요.' },
+}
+
+type SettleTrack = {
+  settled: SheetStop
+  quiet: SheetStop | null
+  /** 숨은 status 영역에 둘 마지막 단계 알림 */
+  announcement: string
+}
+
 type Geometry = {
   /** 시트 부모(`.layout`) 높이 */
   parentH: number
@@ -81,27 +95,41 @@ export function useSheetLayout({ enabled, mode }: Options) {
   const allowed = mode === 'list' ? ordered.available : ALLOWED[mode]
 
   const [stop, setStop] = useState<SheetStop>(FIRST_STOP)
-  const [settled, setSettled] = useState<SheetStop>(FIRST_STOP)
+  // 멈춘 단계와 단계 알림. quiet = 사용자가 바꾼 것이 아니라 화면 종류 전환으로 맞춘 목표 단계(그 멈춤은 알리지 않는다)
+  const [track, setTrack] = useState<SettleTrack>({ settled: FIRST_STOP, quiet: null, announcement: '' })
+  const settled = track.settled
   const [dragging, setDragging] = useState(false)
   // 제보를 시작하기 전 단계. 제보를 마치거나 그만두면 이 단계로 돌아간다(명세 8.2-1)
   const [stopBeforeSubmission, setStopBeforeSubmission] = useState<SheetStop | null>(null)
+  // 상세를 열기 전 단계. 상세를 닫으면 이 단계로 돌아간다(명세 3.1)
+  const [stopBeforeDetail, setStopBeforeDetail] = useState<SheetStop | null>(null)
 
   // ── 화면 종류·켜짐이 바뀐 렌더에서 단계를 바로 맞춘다(그린 뒤 맞추면 한 프레임 엉뚱한 단계가 보인다) ──
-  const [seen, setSeen] = useState({ enabled, fixed, allowed })
-  if (seen.enabled !== enabled || seen.fixed !== fixed || seen.allowed !== allowed) {
-    setSeen({ enabled, fixed, allowed })
+  const [seen, setSeen] = useState({ enabled, mode, allowed })
+  if (seen.enabled !== enabled || seen.mode !== mode || seen.allowed !== allowed) {
+    setSeen({ enabled, mode, allowed })
     let next = stop
-    if (fixed !== seen.fixed) {
-      if (fixed && !seen.fixed) {
-        // 제보로 들어감: 시작 전 단계를 기억하고 고정 단계로
-        setStopBeforeSubmission(stop)
+    const was = seen.mode
+    if (mode !== was) {
+      const wasFixed = FIXED_STOP[was]
+      if (fixed) {
+        // 제보로 들어감: 시작 전 단계를 기억한다(상세에서 시작했으면 상세를 열기 전 단계). 고정 단계끼리 옮길 때는 그대로 둔다
+        if (!wasFixed) setStopBeforeSubmission(was === 'detail' ? (stopBeforeDetail ?? stop) : stop)
+        if (was === 'detail') setStopBeforeDetail(null)
         next = fixed
-      } else if (!fixed) {
+      } else if (mode === 'detail') {
+        // 상세를 엶: 열기 전 단계를 기억하고 올림으로(제보 결과 착지면 제보 시작 전 단계를 기억, 명세 3.1·8.2-1)
+        setStopBeforeDetail(wasFixed ? (stopBeforeSubmission ?? FIRST_STOP) : stop)
+        if (wasFixed) setStopBeforeSubmission(null)
+        next = 'full'
+      } else if (was === 'detail') {
+        // 상세를 닫음: 열기 전 단계로
+        next = stopBeforeDetail ?? FIRST_STOP
+        setStopBeforeDetail(null)
+      } else if (wasFixed) {
         // 제보에서 나옴: 시작 전 단계로(그 단계가 빠졌으면 가까운 허용 단계)
         next = stopBeforeSubmission ?? FIRST_STOP
         setStopBeforeSubmission(null)
-      } else {
-        next = fixed
       }
     }
     // 허용 단계에서 빠진 단계(상세의 내림 등)는 가까운 허용 단계로. 알림 없음(사용자가 바꾼 단계가 아님)
@@ -110,10 +138,13 @@ export function useSheetLayout({ enabled, mode }: Options) {
     // 켜짐·꺼짐 전환에서는 멈춤 알림(onSettle)이 오지 않는다. 끄던 중이었어도 여기서 멈춘 것으로 맞춘다(C1-0 v3 4.1)
     if (seen.enabled !== enabled) {
       setDragging(false)
-      setSettled(next)
+      setTrack((prev) => ({ ...prev, settled: next, quiet: null }))
     } else if (!enabled) {
       // 꺼진 동안(데스크톱)에는 시트가 움직이지 않으므로 멈춘 단계도 함께 옮긴다
-      setSettled(next)
+      setTrack((prev) => ({ ...prev, settled: next, quiet: null }))
+    } else if (next !== stop) {
+      // 켜진 채 화면 종류가 바뀌어 맞춘 단계: 시트가 그 단계에 멈춰도 알리지 않는다(4.5)
+      setTrack((prev) => ({ ...prev, quiet: next }))
     }
   }
 
@@ -148,10 +179,7 @@ export function useSheetLayout({ enabled, mode }: Options) {
           coverTop: measured(readCover(), prev.coverTop),
           headH: measured(readHead(), prev.headH),
         }
-        return next.parentH === prev.parentH &&
-          next.queryH === prev.queryH &&
-          next.coverTop === prev.coverTop &&
-          next.headH === prev.headH
+        return next.parentH === prev.parentH && next.queryH === prev.queryH && next.coverTop === prev.coverTop && next.headH === prev.headH
           ? prev
           : next
       })
@@ -173,10 +201,26 @@ export function useSheetLayout({ enabled, mode }: Options) {
     }
   }, [enabled, picking])
 
-  const requestStop = useCallback((next: SheetStop) => setStop(next), [])
+  // 알림 문구는 멈춘 그 순간의 화면 종류로 정한다(이벤트 때 읽으려고 ref에 둔다)
+  const modeRef = useRef(mode)
+  useLayoutEffect(() => {
+    modeRef.current = mode
+  })
+
+  const requestStop = useCallback((next: SheetStop) => {
+    setStop(next)
+    // 사용자·조립 화면이 바꾼 단계다. 앞서 맞춘 조용한 단계 표시는 버린다
+    setTrack((prev) => (prev.quiet === null ? prev : { ...prev, quiet: null }))
+  }, [])
   const onDragStart = useCallback(() => setDragging(true), [])
+  // 단계 알림은 멈춤 알림(onSettle)에서만, 직전에 멈춘 단계와 다를 때만 낸다(C1-0 v3 4.5, 1차 리뷰 낮음 ③).
+  // 화면 종류 전환으로 맞춘 단계(quiet)·제보 고정 단계에서는 내지 않는다(명세 8.2-1)
   const onSettle = useCallback((s: SheetStop) => {
-    setSettled(s)
+    const words = ANNOUNCE[modeRef.current]
+    setTrack((prev) => {
+      const say = prev.quiet !== s && s !== prev.settled && words !== undefined
+      return { settled: s, quiet: null, announcement: say ? words[s] : prev.announcement }
+    })
     setDragging(false)
   }, [])
 
@@ -229,6 +273,7 @@ export function useSheetLayout({ enabled, mode }: Options) {
     allowed,
     stopTops,
     handleLabel,
+    announcement: track.announcement,
     requestStop,
     onDragStart,
     onSettle,

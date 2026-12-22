@@ -163,12 +163,38 @@ describe('useSheetLayout 단계와 지도 틀', () => {
 })
 
 describe('useSheetLayout 화면 종류별 허용 단계', () => {
-  it('상세는 중간·올림만이고, 내림에서 상세가 되면 중간으로 옮긴다', () => {
+  it('상세를 열면 올림(중간·올림만)으로, 닫으면 열기 전 단계로 돌아간다. 열 때·닫을 때 단계 알림은 없다', () => {
     const { rerender } = render(<Harness enabled mode="list" />)
     act(() => latestOf().requestStop('peek'))
+    act(() => latestOf().onSettle('peek'))
     rerender(<Harness enabled mode="detail" />)
     expect(latestOf().allowed).toEqual(['mid', 'full'])
-    expect(latestOf().stop).toBe('mid')
+    expect(latestOf().stop).toBe('full')
+    act(() => latestOf().onSettle('full'))
+    expect(latestOf().announcement).toBe('목록을 접었어요.')
+    act(() => latestOf().requestStop('mid'))
+    act(() => latestOf().onSettle('mid'))
+    expect(latestOf().announcement).toBe('상세를 반쯤 펼쳤어요.')
+    rerender(<Harness enabled mode="list" />)
+    expect(latestOf().stop).toBe('peek')
+    act(() => latestOf().onSettle('peek'))
+    expect(latestOf().announcement).toBe('상세를 반쯤 펼쳤어요.')
+  })
+
+  it('단계 알림은 멈춤 알림에서만, 직전에 멈춘 단계와 다를 때만 낸다', () => {
+    render(<Harness enabled mode="list" />)
+    expect(latestOf().announcement).toBe('')
+    act(() => latestOf().requestStop('full'))
+    expect(latestOf().announcement).toBe('')
+    act(() => latestOf().onSettle('full'))
+    expect(latestOf().announcement).toBe('목록을 모두 펼쳤어요.')
+    // 끌었다가 같은 단계로 돌아와 멈추면 알리지 않는다
+    act(() => latestOf().onDragStart())
+    act(() => latestOf().onSettle('full'))
+    expect(latestOf().announcement).toBe('목록을 모두 펼쳤어요.')
+    act(() => latestOf().requestStop('mid'))
+    act(() => latestOf().onSettle('mid'))
+    expect(latestOf().announcement).toBe('목록을 반쯤 펼쳤어요.')
   })
 
   it.each([
@@ -181,8 +207,23 @@ describe('useSheetLayout 화면 종류별 허용 단계', () => {
     rerender(<Harness enabled mode={mode} />)
     expect(latestOf().allowed).toEqual([fixed])
     expect(latestOf().stop).toBe(fixed)
+    act(() => latestOf().onSettle(fixed))
     rerender(<Harness enabled mode="list" />)
     expect(latestOf().stop).toBe('full')
+    act(() => latestOf().onSettle('full'))
+    // 제보로 들어가고 나갈 때는 단계 알림이 없다(명세 8.2-1)
+    expect(latestOf().announcement).toBe('')
+  })
+
+  it('제보 결과로 상세가 열리면(S-11~S-13) 올림이고, 상세를 닫으면 제보 시작 전 단계로 돌아간다', () => {
+    const { rerender } = render(<Harness enabled mode="list" />)
+    act(() => latestOf().requestStop('peek'))
+    rerender(<Harness enabled mode="form" />)
+    rerender(<Harness enabled mode="detail" />)
+    expect(latestOf().stop).toBe('full')
+    expect(latestOf().allowed).toEqual(['mid', 'full'])
+    rerender(<Harness enabled mode="list" />)
+    expect(latestOf().stop).toBe('peek')
   })
 
   it('제보 위치 고르기 → 양식으로 넘어가도 끝나면 제보 시작 전 단계로 돌아간다', () => {
