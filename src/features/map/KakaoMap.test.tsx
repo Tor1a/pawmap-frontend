@@ -372,11 +372,11 @@ describe('KakaoMap 조회 범위 원', () => {
     expect(props).toMatchObject({
       center: { lat: 33.46, lng: 126.31 },
       radius: 50_000,
-      strokeColor: '#2e6a4c',
+      strokeColor: '#0E7A4F',
       strokeWeight: 2,
       strokeOpacity: 1,
       strokeStyle: 'solid',
-      fillColor: '#2e6a4c',
+      fillColor: '#0E7A4F',
       fillOpacity: 0.06,
     })
     expect(props.zIndex as number).toBeLessThan(0)
