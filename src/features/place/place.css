@@ -6,7 +6,7 @@
   border: 1px dashed var(--color-control-border);
   border-radius: 999px;
   background: var(--paper);
-  font-size: 0.72rem;
+  font-size: var(--fs-caption);
   font-weight: 600;
   line-height: 1.36;
   color: var(--ink);
