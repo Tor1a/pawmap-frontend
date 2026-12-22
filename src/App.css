@@ -964,17 +964,128 @@
     content-visibility: hidden;
   }
 
-  .sidebar__header {
-    padding: 16px var(--list-pad) 12px;
+  /* ── 지도 위에 떠 있는 줄(MapTopBar, 명세 6·8.1절, 디자인팀장 결정 4절 = E-4) ──
+     상자는 위(안전 영역 + 여백)·아래(여백) 여백까지 품는다. 그래서 상자 아래끝 = 가린 위쪽 띠(coverTop)이고
+     토큰 --map-cover-top과 같은 값이다(R-6). 여백 자리는 지도를 덮지 않도록 누름을 통과시킨다. */
+  .map-top-bar {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    z-index: 2;
+    padding: calc(env(safe-area-inset-top, 0px) + var(--map-overlay-pad)) var(--map-overlay-pad) var(--map-overlay-pad);
+    pointer-events: none;
   }
 
-  /* 상세가 열린 동안 브랜드 줄만 남긴 머리 */
-  .sidebar__header--collapsed {
-    padding: 10px var(--list-pad);
+  .map-top-bar__search {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    box-sizing: border-box;
+    height: var(--search-h);
+    padding: 0 var(--space-3);
+    border: 1px solid var(--color-control-border);
+    border-radius: var(--radius-md);
+    background: var(--color-bg);
+    box-shadow: var(--shadow-2);
+    pointer-events: auto;
   }
 
-  .brand__name {
-    font-size: 1.35rem;
+  /* 포커스 링은 칸이 아니라 줄 전체에 그린다(칸은 테두리 없이 줄을 채운다) */
+  .map-top-bar__search:focus-within {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
+  }
+
+  .map-top-bar__mark {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    fill: var(--forest);
+  }
+
+  /* 후보 목록은 줄 전체 폭 아래에 편다(위치 기준 = 검색 줄). 시트(z 1)보다 위다(R-4) */
+  .map-top-bar .location-search {
+    position: static;
+    flex: 1;
+    min-width: 0;
+    margin-bottom: 0;
+  }
+
+  .map-top-bar .location-search__input,
+  .map-top-bar .location-search__input:disabled {
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .map-top-bar .location-search__input:focus-visible {
+    outline: none;
+  }
+
+  /* ── 시트 머리(SheetHead): 임시 줄 + 필터 2줄 + 결과 줄 + R-01 + S-5b(명세 2.1, 7절) ── */
+  .sheet-head {
+    padding: 0 var(--list-pad);
+    background: var(--color-bg);
+  }
+
+  /* C1 임시 줄: 브랜드 + [장소 제보] + [로그인]. C1b에서 메뉴 서랍으로 옮겨 없어진다(설계 v3 2.3) */
+  .sheet-head__brand {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-2);
+    min-height: var(--tap-min);
+  }
+
+  .sheet-head__brand .brand__mark {
+    width: 22px;
+    height: 22px;
+  }
+
+  .sheet-head__brand .brand__name {
+    margin-right: auto;
+    font-size: 1.15rem;
+  }
+
+  .sheet-head__brand .submission-entry,
+  .sheet-head__brand .submission-entry__row {
+    display: contents;
+  }
+
+  .sheet-head__brand .submission-entry__button,
+  .sheet-head__brand .account {
+    margin-left: 0;
+  }
+
+  .sheet-head__brand .submission-entry__reason {
+    flex-basis: 100%;
+    order: 1;
+    margin: 0 0 var(--space-1);
+  }
+
+  .sheet-head__result {
+    display: flex;
+    align-items: center;
+    min-height: 28px;
+    margin: 0;
+    font-size: var(--fs-meta);
+    font-weight: var(--fw-semibold);
+    color: var(--color-ink);
+  }
+
+  .sheet-head__hint,
+  .sheet-head .locate-notice {
+    margin: 0;
+    padding-bottom: var(--space-2);
+    font-size: var(--fs-meta);
+    color: var(--color-ink-muted);
+  }
+
+  .locate-notice p {
+    margin: 0;
   }
 
   .place-detail {
@@ -1426,12 +1537,8 @@
 
 /* ── 장소 제보 중 좁은 화면 배치(디자인 2.1절, N-02·N-03) ── */
 @media (max-width: 720px) {
-  /* 위치 고르기(S-03): 시트는 내림 고정이고(useSheetLayout) 머리는 비운다. 아래 막대(안내 한 줄 + 버튼)만 남고,
+  /* 위치 고르기(S-03): 시트는 내림 고정이고(useSheetLayout) 머리는 비운다(SheetHead). 아래 막대(안내 한 줄 + 버튼)만 남고,
      내림 높이는 이 막대를 잰다(C1-0 v3 F-2). */
-  .layout--picking .sidebar__header {
-    display: none;
-  }
-
   .layout--picking .submission-step--pick {
     display: grid;
     grid-template-columns: auto 1fr;
@@ -1483,23 +1590,21 @@
     order: 1;
   }
 
-  .layout--picking .submission-step--pick .submission-step__quit {
+  /* [내 위치] 실패 안내(S-5b)는 W-08 바로 아래 전체 폭 한 줄, 그 뒤로 버튼 줄이 한 칸씩 밀린다(명세 8.2-1 r4b, C1-0 v3 F-2b) */
+  .layout--picking .submission-step--pick .locate-notice {
+    grid-column: 1 / -1;
     order: 2;
+    font-size: var(--fs-meta);
+    color: var(--color-ink-muted);
   }
 
-  .layout--picking .submission-step--pick .submission-pick__actions > button {
+  .layout--picking .submission-step--pick .submission-step__quit {
     order: 3;
   }
 
-  /* 근처 확인부터(S-04~): 시트는 올림 고정. 머리를 브랜드 줄(로그인·로그아웃)만 남기고 접는다. 검색·필터(탐색 필터 줄 포함)·진입점은 어차피 비활성이다. */
-  .layout--submitting .sidebar__header {
-    padding: 10px 16px;
+  .layout--picking .submission-step--pick .submission-pick__actions > button {
+    order: 4;
   }
 
-  .layout--submitting .sidebar__hint,
-  .layout--submitting .location-search,
-  .layout--submitting .filter-bar,
-  .layout--submitting .submission-entry {
-    display: none;
-  }
+  /* 근처 확인부터(S-04~): 시트는 올림 고정이고 머리는 임시 줄(로그인)만 남는다(SheetHead). 검색은 떠 있는 줄에서 막힌다. */
 }

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMapStore } from './useMapStore'
 
 const POSITION_OPTIONS: PositionOptions = { timeout: 8000, maximumAge: 60_000 }
+/** [내 위치]는 사용자가 "지금 위치"를 바라고 누르므로 캐시를 쓰지 않는다(fe-part-lead 결정 12-22). 시간 제한은 첫 진입과 같다 */
+export const RELOCATE_OPTIONS: PositionOptions = { timeout: 8000, maximumAge: 0 }
 
 const geolocationSupported = () => typeof navigator !== 'undefined' && 'geolocation' in navigator
 
@@ -50,6 +52,8 @@ export function useCurrentLocation(): LocationStatus {
  * - 실패(거부·시간 초과 등)해도 지도를 서울시청으로 옮기지 않고 false만 돌려준다(첫 진입과 다름).
  * - 첫 진입 상태(useCurrentLocation의 LocationStatus)는 성공·실패 모두 바꾸지 않는다.
  * - 찾는 중에 다시 부르면 새 요청을 만들지 않고 진행 중인 결과를 함께 받는다.
+ * - onFound: 위치를 받아 지도를 옮기기 바로 앞에 부른다(조립 쪽이 이동 전에 표시를 맞춘다, C1-0 v3 9.1 (1)).
+ *   진행 중인 요청에 합쳐진 호출의 onFound는 부르지 않는다.
  * - supported: 브라우저가 위치 기능을 지원하지 않으면 false(버튼을 그리지 않는다).
  */
 export function useRelocate() {
@@ -64,26 +68,32 @@ export function useRelocate() {
     }
   }, [])
 
-  const relocate = useCallback((): Promise<boolean> => {
-    if (pending.current) return pending.current
-    if (!geolocationSupported()) return Promise.resolve(false)
-    setBusy(true)
-    const request = new Promise<boolean>((resolve) => {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          if (mounted.current) setCenter({ lat: pos.coords.latitude, lng: pos.coords.longitude })
-          resolve(true)
-        },
-        () => resolve(false),
-        POSITION_OPTIONS,
-      )
-    }).finally(() => {
-      pending.current = null
-      if (mounted.current) setBusy(false)
-    })
-    pending.current = request
-    return request
-  }, [setCenter])
+  const relocate = useCallback(
+    (onFound?: () => void): Promise<boolean> => {
+      if (pending.current) return pending.current
+      if (!geolocationSupported()) return Promise.resolve(false)
+      setBusy(true)
+      const request = new Promise<boolean>((resolve) => {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            if (mounted.current) {
+              onFound?.()
+              setCenter({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+            }
+            resolve(true)
+          },
+          () => resolve(false),
+          RELOCATE_OPTIONS,
+        )
+      }).finally(() => {
+        pending.current = null
+        if (mounted.current) setBusy(false)
+      })
+      pending.current = request
+      return request
+    },
+    [setCenter],
+  )
 
   return { supported: geolocationSupported(), busy, relocate }
 }

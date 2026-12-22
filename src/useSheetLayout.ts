@@ -41,7 +41,7 @@ type Geometry = {
   parentH: number
   /** 조회 높이(숨은 탐침 `100lvh`) */
   queryH: number
-  /** 가린 위쪽 띠 높이(떠 있는 검색 줄 아래끝 + 여백). C1-3에서 잰다 */
+  /** 가린 위쪽 띠 높이(떠 있는 검색 줄 아래끝 + 여백, 명세 6절). 떠 있는 줄 상자가 아래 여백까지 품어 그 아래끝을 잰다 */
   coverTop: number
   /** 그 순간 그려진 시트 머리 높이(손잡이 줄 포함). S-03은 아래 막대 아래끝 − 시트 위끝 */
   headH: number
@@ -69,6 +69,7 @@ export function useSheetLayout({ enabled, mode }: Options) {
   const layoutRef = useRef<HTMLDivElement>(null)
   const probeRef = useRef<HTMLDivElement>(null)
   const headBoxRef = useRef<HTMLDivElement>(null)
+  const topBarRef = useRef<HTMLDivElement>(null)
 
   const [geo, setGeo] = useState<Geometry>(initialGeometry)
 
@@ -133,15 +134,26 @@ export function useSheetLayout({ enabled, mode }: Options) {
       const sheetTop = headBox?.parentElement?.getBoundingClientRect().top ?? 0
       return pickBar.getBoundingClientRect().bottom - sheetTop
     }
+    const topBar = topBarRef.current
+    const readCover = (): number | undefined => {
+      const layout = layoutRef.current
+      if (!topBar || !layout) return undefined
+      return topBar.getBoundingClientRect().bottom - layout.getBoundingClientRect().top
+    }
     const read = () =>
       setGeo((prev) => {
         const next: Geometry = {
           parentH: measured(layoutRef.current?.clientHeight, prev.parentH),
           queryH: measured(probeRef.current?.getBoundingClientRect().height, prev.queryH),
-          coverTop: prev.coverTop,
+          coverTop: measured(readCover(), prev.coverTop),
           headH: measured(readHead(), prev.headH),
         }
-        return next.parentH === prev.parentH && next.queryH === prev.queryH && next.headH === prev.headH ? prev : next
+        return next.parentH === prev.parentH &&
+          next.queryH === prev.queryH &&
+          next.coverTop === prev.coverTop &&
+          next.headH === prev.headH
+          ? prev
+          : next
       })
     // 조회 높이는 첫 페인트 전에 정한다(지도 첫 조회보다 앞서게, 설계 v3 4.2)
     read()
@@ -154,7 +166,7 @@ export function useSheetLayout({ enabled, mode }: Options) {
       })
     }
     const observer = new ResizeObserver(schedule)
-    for (const el of [layoutRef.current, probeRef.current, headBox, pickBar]) if (el) observer.observe(el)
+    for (const el of [layoutRef.current, probeRef.current, topBar, headBox, pickBar]) if (el) observer.observe(el)
     return () => {
       observer.disconnect()
       if (frame) cancelAnimationFrame(frame)
@@ -204,6 +216,7 @@ export function useSheetLayout({ enabled, mode }: Options) {
   return {
     layoutRef,
     probeRef,
+    topBarRef,
     headBoxRef,
     sheetHandleRef: setSheetHandle,
     layoutStyle,

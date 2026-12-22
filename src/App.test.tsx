@@ -369,31 +369,29 @@ describe('App 모바일(720px 이하)', () => {
   beforeEach(() => setMobileViewport())
 
   const sidebar = () => screen.getByRole('complementary')
-  const tools = () => sidebar().querySelector<HTMLElement>('.sidebar__tools')!
+  // 시트 머리의 필터 줄. 상세가 열린 동안에는 머리가 임시 줄(브랜드)만 남아 그리지 않는다(C1-0 v3 R-7)
+  const filtersShown = () => screen.queryByRole('group', { name: '동반 조건' }) !== null
   const card = (name: RegExp) => within(screen.getByRole('list', { name: '장소 목록' })).getByRole('button', { name })
 
-  it('상세가 열린 동안 브랜드 줄만 남기고 머리를 접고, 결과 알림 영역은 남긴다', async () => {
+  it('상세가 열린 동안 시트 머리에서 필터 줄을 빼고, 결과 알림 영역은 머리 밖에 남긴다', async () => {
     const user = userEvent.setup()
     renderWithQuery(<App />)
     await findList()
-    expect(tools()).not.toHaveAttribute('hidden')
+    expect(filtersShown()).toBe(true)
 
     await user.click(card(/테스트 장소 04/))
-    expect(tools()).toHaveAttribute('hidden')
-    expect(screen.queryByRole('group', { name: '동반 조건' })).not.toBeInTheDocument()
+    expect(filtersShown()).toBe(false)
     expect(screen.queryByRole('group', { name: '반려동물 종류' })).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '멍냥지도' })).toBeVisible()
     expect(screen.getByTestId('filter-announcement')).not.toHaveAttribute('hidden')
-    expect(tools()).not.toContainElement(screen.getByTestId('filter-announcement'))
+    expect(sidebar().querySelector('.sheet__head')).not.toContainElement(screen.getByTestId('filter-announcement'))
 
-    // 핀으로 다른 장소를 열어도 접힌 채다.
+    // 핀으로 다른 장소를 열어도 그대로다.
     await user.click(screen.getByRole('button', { name: '지도 마커 선택' }))
     expect(await screen.findByRole('heading', { name: '테스트 장소 07' })).toBeInTheDocument()
-    expect(tools()).toHaveAttribute('hidden')
+    expect(filtersShown()).toBe(false)
 
     await user.click(screen.getByRole('button', { name: '상세 닫기' }))
-    expect(tools()).not.toHaveAttribute('hidden')
-    expect(screen.getByRole('group', { name: '동반 조건' })).toBeInTheDocument()
+    expect(filtersShown()).toBe(true)
   })
 
   it('상세를 열면 사이드바를 맨 위로 올리고, 다른 장소로 바뀌어도 맨 위를 지킨다. 닫으면 위치를 되돌리고 그 카드에 포커스한다', async () => {
@@ -456,7 +454,7 @@ describe('App 모바일(720px 이하)', () => {
     await user.click(resetInList)
     expect(screen.queryByRole('region', { name: '장소 상세' })).not.toBeInTheDocument()
     expect(sidebar().scrollTop).toBe(0)
-    expect(tools()).not.toHaveAttribute('hidden')
+    expect(filtersShown()).toBe(true)
     expect(screen.getByRole('button', { name: '카페' })).toHaveFocus()
   })
 
@@ -469,9 +467,9 @@ describe('App 모바일(720px 이하)', () => {
     let value = 0
     Object.defineProperty(sidebar(), 'scrollTop', {
       configurable: true,
-      get: () => Math.min(value, tools().hidden ? 120 : 400),
+      get: () => Math.min(value, filtersShown() ? 400 : 120),
       set: (v: number) => {
-        value = Math.max(0, Math.min(v, tools().hidden ? 120 : 400))
+        value = Math.max(0, Math.min(v, filtersShown() ? 400 : 120))
       },
     })
     sidebar().scrollTop = 400

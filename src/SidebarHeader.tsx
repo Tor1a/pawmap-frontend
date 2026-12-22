@@ -21,10 +21,37 @@ const LOCATION_HINT = {
 } as const
 
 // 문구 R-01(docs/design/explore-filters.md 1.5). 거리는 상한 값에서 만든다.
-const RADIUS_CLAMPED_HINT = `지도 중심에서 ${MAX_RADIUS_M / 1000}km 안의 장소만 보여요. 원 밖은 지도를 옮기면 보이고, 확대하면 화면 전체가 범위 안에 들어와요.`
+export const RADIUS_CLAMPED_HINT = `지도 중심에서 ${MAX_RADIUS_M / 1000}km 안의 장소만 보여요. 원 밖은 지도를 옮기면 보이고, 확대하면 화면 전체가 범위 안에 들어와요.`
+
+/**
+ * 지금 보고 있는 곳을 말하는 위치 힌트(데스크톱 머리 힌트, 모바일 결과 줄의 {위치}, 명세 2.3).
+ * - located: [내 위치]가 성공한 뒤(모바일만). 검색·탐색보다 먼저 "현재 위치 주변"(PR-C 설계 v3 5절)
+ * - 지명 검색으로 옮겼으면 "{지명} 주변"
+ * - 지도를 직접 옮긴 뒤에는 현재 위치가 아니라 보고 있는 곳이 기준이다
+ */
+// 시트 머리(SheetHead) 결과 줄과 함께 쓰는 계산이라 이 파일에 둔다(PR-C 설계 v3 3.2, 새 파일을 만들지 않음).
+// eslint-disable-next-line react/only-export-components
+export function locationHint({
+  locationStatus,
+  explored,
+  searchLabel,
+  located,
+}: {
+  locationStatus: LocationStatus
+  explored: boolean
+  searchLabel: string | null
+  located: boolean
+}): string {
+  if (located) return LOCATION_HINT.granted
+  if (searchLabel) return `${searchLabel} 주변`
+  const hintStatus = explored && (locationStatus === 'granted' || locationStatus === 'fallback') ? 'skipped' : locationStatus
+  return LOCATION_HINT[hintStatus]
+}
 
 type Props = {
   locationStatus: LocationStatus
+  /** [내 위치] 성공 표시. 데스크톱에는 늘 거짓을 넘긴다(isMobile && located, C1-0 v3 9.1 (3)) */
+  located?: boolean
   onSelectLocation: (candidate: LocationCandidate) => void
   /** 탐색 필터(업종·조건·반려동물 종류)와 초기화 */
   filterBar: {
@@ -52,13 +79,19 @@ type Props = {
 }
 
 // 사이드바 머리: 브랜드·로그인, 위치 힌트·반경 상한 안내, 지명 검색, 탐색 필터, 장소 제보 진입점을 조립한다.
-export function SidebarHeader({ locationStatus, onSelectLocation, filterBar, collapsed, submission, entryRef, onLogin }: Props) {
+export function SidebarHeader({
+  locationStatus,
+  located = false,
+  onSelectLocation,
+  filterBar,
+  collapsed,
+  submission,
+  entryRef,
+  onLogin,
+}: Props) {
   const searchLabel = useMapStore((s) => s.searchLabel)
   const explored = useMapStore((s) => s.explored)
   const radiusClamped = useMapStore((s) => s.radiusClamped)
-
-  // 지도를 직접 옮긴 뒤에는 현재 위치가 아니라 보고 있는 곳이 기준이다.
-  const hintStatus = explored && (locationStatus === 'granted' || locationStatus === 'fallback') ? 'skipped' : locationStatus
 
   return (
     <header className={collapsed ? 'sidebar__header sidebar__header--collapsed' : 'sidebar__header'}>
@@ -74,7 +107,7 @@ export function SidebarHeader({ locationStatus, onSelectLocation, filterBar, col
         <AccountMenu onLogin={onLogin} />
       </div>
       <div className="sidebar__tools" hidden={collapsed}>
-        <p className="sidebar__hint">{searchLabel ? `${searchLabel} 주변` : LOCATION_HINT[hintStatus]}</p>
+        <p className="sidebar__hint">{locationHint({ locationStatus, explored, searchLabel, located })}</p>
         {radiusClamped && (
           <p className="sidebar__hint" role="status">
             {RADIUS_CLAMPED_HINT}

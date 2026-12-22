@@ -134,4 +134,32 @@ describe('useRelocate([내 위치])', () => {
       if (original) Object.defineProperty(navigator, 'geolocation', original)
     }
   })
+  it('다시 찾을 때는 캐시를 쓰지 않고(maximumAge 0) 시간 제한 8초, 첫 진입은 60초 캐시 그대로다', async () => {
+    geo.restore()
+    const calls: (PositionOptions | undefined)[] = []
+    const original = Object.getOwnPropertyDescriptor(navigator, 'geolocation')
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition: (_ok: PositionCallback, fail?: PositionErrorCallback | null, options?: PositionOptions) => {
+          calls.push(options)
+          fail?.({ code: 3, message: 'timeout' } as GeolocationPositionError)
+        },
+      },
+    })
+    try {
+      renderHook(() => useCurrentLocation())
+      const { result } = renderHook(() => useRelocate())
+      await act(async () => {
+        await result.current.relocate()
+      })
+      expect(calls).toEqual([
+        { timeout: 8000, maximumAge: 60_000 },
+        { timeout: 8000, maximumAge: 0 },
+      ])
+    } finally {
+      if (original) Object.defineProperty(navigator, 'geolocation', original)
+      else Reflect.deleteProperty(navigator, 'geolocation')
+    }
+  })
 })

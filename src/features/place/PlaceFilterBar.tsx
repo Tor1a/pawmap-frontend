@@ -1,4 +1,5 @@
 import { useId, type ReactNode, type Ref } from 'react'
+import { SHEET_PAN_X_ZONE } from '../../shared/ui/BottomSheet'
 import { CATEGORY_CHIP_LABEL, CATEGORY_ORDER, FILTER_DESCRIPTION, FILTER_LABEL } from './labels'
 import type { PlaceFilters, PlaceFilterToggle } from './usePlaceFilters'
 
@@ -59,7 +60,8 @@ export function PlaceFilterBar({
   const descriptionId = useId()
   return (
     <div className={disabled ? 'filter-bar filter-bar--disabled' : 'filter-bar'}>
-      <div className="filter-bar__row filter-bar__categories" role="group" aria-label={FILTER_LABEL.categoryGroup}>
+      {/* 두 칩 줄은 가로로 미는 줄이라 모바일 시트를 끌지 않는다(PR-A 계약 1.2). 데스크톱에서는 속성만 붙고 동작은 같다 */}
+      <div className="filter-bar__row filter-bar__categories" role="group" aria-label={FILTER_LABEL.categoryGroup} {...SHEET_PAN_X_ZONE}>
         {CATEGORY_ORDER.map((category, i) => (
           <Chip
             key={category}
@@ -72,7 +74,7 @@ export function PlaceFilterBar({
         ))}
       </div>
       <div className="filter-bar__row filter-bar__second">
-        <div className="filter-bar__scroll">
+        <div className="filter-bar__scroll" {...SHEET_PAN_X_ZONE}>
           <div className="filter-bar__conditions" role="group" aria-label={FILTER_LABEL.conditionGroup}>
             {TOGGLES.map((key) => (
               <Chip

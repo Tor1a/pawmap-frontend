@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSheetLayout, type SheetMode } from './useSheetLayout'
 
 // jsdom은 레이아웃을 계산하지 않으므로 부모 높이·탐침·머리 높이를 대역 값으로 준다.
-const size = { parent: 780, probe: 780, head: 160 }
+const size = { parent: 780, probe: 780, head: 160, cover: 72 }
 let notify: () => void = () => {}
 let frames: FrameRequestCallback[] = []
 
@@ -14,13 +14,14 @@ const seen = { commits: 0 } as { latest: Layout; commits: number }
 const latestOf = () => seen.latest
 
 function Harness({ enabled, mode }: { enabled: boolean; mode: SheetMode }) {
-  const { layoutRef, headBoxRef, probeRef, ...rest } = useSheetLayout({ enabled, mode })
+  const { layoutRef, headBoxRef, probeRef, topBarRef, ...rest } = useSheetLayout({ enabled, mode })
   useLayoutEffect(() => {
-    seen.latest = { layoutRef, headBoxRef, probeRef, ...rest }
+    seen.latest = { layoutRef, headBoxRef, probeRef, topBarRef, ...rest }
     seen.commits += 1
   })
   return (
     <div ref={layoutRef} data-testid="layout">
+      <div ref={topBarRef} data-testid="topbar" />
       <div>
         <div ref={headBoxRef} data-testid="head" />
       </div>
@@ -33,6 +34,7 @@ beforeEach(() => {
   size.parent = 780
   size.probe = 780
   size.head = 160
+  size.cover = 72
   frames = []
   vi.stubGlobal(
     'ResizeObserver',
@@ -51,7 +53,8 @@ beforeEach(() => {
   })
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     const id = (this as HTMLElement).dataset?.testid
-    return new DOMRect(0, 0, 360, id === 'probe' ? size.probe : id === 'head' ? size.head : 0)
+    const height = id === 'probe' ? size.probe : id === 'head' ? size.head : id === 'topbar' ? size.cover : 0
+    return new DOMRect(0, 0, 360, height)
   })
 })
 afterEach(() => {
@@ -96,6 +99,14 @@ describe('useSheetLayout 기하 측정', () => {
     flushFrame()
     expect(latestOf().geometry.parentH).toBe(700)
     expect(latestOf().viewport?.queryHeight).toBe(780)
+  })
+
+  it('가린 위쪽 띠는 떠 있는 줄 상자 아래끝이다. 안전 영역이 있으면(아이폰 119) 올림 윗선과 초점 영역 위끝이 따라 내려간다', () => {
+    size.cover = 119
+    render(<Harness enabled mode="list" />)
+    expect(latestOf().geometry.coverTop).toBe(119)
+    expect(latestOf().stopTops.full).toBe(147)
+    expect(latestOf().viewport?.focusArea?.top).toBe(119)
   })
 
   it('꺼져 있으면(데스크톱) viewport·틀 높이 변수를 넘기지 않는다', () => {
