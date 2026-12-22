@@ -6,6 +6,7 @@ import {
   focusCenterPoint,
   isInFocus,
   lockRects,
+  logoBoxFromRect,
   queryPoints,
   topAnchoredCenterPoint,
   type LockRect,
@@ -244,5 +245,62 @@ describe('lockRects 경계(보강)', () => {
   it('틀 높이가 28px(올림 띠)이면 위쪽 막 높이는 4px이다(28 - 24)', () => {
     const [top] = rects
     expect(28 - top.bottom - top.top!).toBe(4)
+  })
+})
+
+describe('logoBoxFromRect(QA BUG-1, D-1b)', () => {
+  // 올림 틀 W×100. 로고 링크는 틀 아래끝에서 9~19px 위(F1b·QA 실측)
+  const H = 100
+  const frame = (w: number) => ({ left: 0, top: 0, right: w, bottom: H })
+  const logo = (x0: number, x1: number, fromBottom0 = 9, fromBottom1 = 19) => ({ left: x0, right: x1, top: H - fromBottom1, bottom: H - fromBottom0 })
+  // 막 한 장이 덮는 사각형(틀 W×H 기준)
+  const coverOf = (r: LockRect, w: number) => {
+    const x0 = r.left
+    const x1 = r.right !== undefined ? w - r.right : x0 + r.width!
+    const y1 = H - r.bottom
+    const y0 = r.top !== undefined ? r.top : y1 - r.height!
+    return { x0, y0, x1, y1 }
+  }
+
+  it('① 360 실측(x 108~140, 아래에서 9~19)이면 지금 상수와 같다', () => {
+    expect(logoBoxFromRect(logo(108, 140), frame(360))).toEqual(MAP_LOGO_LINK_BOX)
+  })
+
+  it('② 320 실측(x 10~42)이면 left 0·right 54이고, 로고 네 귀퉁이가 막 세 장 어디에도 들지 않는다', () => {
+    const box = logoBoxFromRect(logo(10, 42), frame(320))!
+    expect(box).toEqual({ left: 0, right: 54, bottom: 4, top: 24 })
+    const corners = [
+      [10, H - 19],
+      [42, H - 19],
+      [10, H - 9],
+      [42, H - 9],
+    ]
+    for (const rect of lockRects(box)) {
+      const c = coverOf(rect, 320)
+      for (const [x, y] of corners) expect(x > c.x0 && x < c.x1 && y > c.y0 && y < c.y1).toBe(false)
+    }
+  })
+
+  it('T5 320 실측 상자로 만든 막 둘째 장(로고 왼쪽)은 폭 0이다', () => {
+    expect(lockRects(logoBoxFromRect(logo(10, 42), frame(320))!)[1].width).toBe(0)
+  })
+
+  it('③ 위아래는 5px 여유이고, 틀 아래끝·왼쪽 끝에 붙으면 0 아래로 내려가지 않는다', () => {
+    expect(logoBoxFromRect(logo(108, 140, 2, 12), frame(360))).toEqual({ left: 96, right: 152, bottom: 0, top: 17 })
+    expect(logoBoxFromRect(logo(3, 35), frame(320))).toMatchObject({ left: 0, right: 47 })
+    // 틀이 화면 아래쪽에 있어도 틀 기준으로 잰다
+    const shifted = { left: 0, top: 500, right: 360, bottom: 600 }
+    expect(logoBoxFromRect({ left: 108, right: 140, top: 581, bottom: 591 }, shifted)).toEqual(MAP_LOGO_LINK_BOX)
+  })
+
+  it.each([
+    ['폭 0', logo(108, 108)],
+    ['높이 0', logo(108, 140, 10, 10)],
+    ['틀 왼쪽 밖', logo(-40, -8)],
+    ['틀 오른쪽 밖', logo(350, 382)],
+    ['상자 폭 100 초과', logo(100, 190)],
+    ['top 28 초과', logo(108, 140, 9, 30)],
+  ])('⑤ 값이 이상하면(%s) null을 돌려 대체값을 쓰게 한다', (_label, rect) => {
+    expect(logoBoxFromRect(rect, frame(360))).toBeNull()
   })
 })

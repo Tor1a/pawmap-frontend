@@ -3,8 +3,8 @@ import { Circle, CustomOverlayMap, Map, MapMarker, useKakaoLoader } from 'react-
 import type { Place } from '../../shared/api'
 import { roundCoord, viewRadius, type LatLng } from '../../shared/lib/geo'
 import { CenterPin } from './CenterPin'
+import { useLogoLinkBox } from './useLogoLinkBox'
 import {
-  MAP_LOGO_LINK_BOX,
   SELECTED_PIN_HEAD_PX,
   centerPointToFocus,
   focusCenterPoint,
@@ -492,11 +492,42 @@ function MapCanvas({
     return () => observer.disconnect()
   }, [map, flags, setFocusCenter, setView])
 
+  // 조회 높이(queryHeight)만 바뀌면(화면 회전에서 탐침이 늦게 갱신됨, lvh 대체 경로) 조회 키를 한 번 비교해 다르면 다시 정한다
+  // (PR-C 설계 v3 4.4 "화면 회전", 결재 D-1). 지도를 움직이지 않고 조회값만 읽는다.
+  // 이동 중이면 중간 좌표로 읽지 않고, 이동이 끝난 뒤 한 번 비교한다(D-1a, C1-X 4). idle이 오면 idle이 최신 높이로 비교하고
+  // (이 타이머의 비교는 키가 같아 아무 일도 없다), 코드 이동이 idle 없이 타임아웃으로 끝나도 놓치지 않게 같은 시간 뒤 다시 본다.
+  // 그때도 코드 이동 중이면 한 번 더 기다리고, 사용자 이동(끌기·확대)이면 그 idle에 맡긴다.
+  // 숫자 → 없음(모바일 → 데스크톱)은 데스크톱 쪽 idle·폭 변화 처리가 맡으므로 하지 않는다. 데스크톱은 늘 없음이라 아무 일도 없다.
+  const queryHeight = viewport?.queryHeight
+  const lastQueryHeight = useRef(queryHeight)
+  useLayoutEffect(() => {
+    const previous = lastQueryHeight.current
+    lastQueryHeight.current = queryHeight
+    const frame = frameRef.current
+    if (!map || !frame || queryHeight === undefined || queryHeight === previous) return
+    const compare = () => {
+      const view = readQuery(map, viewportRef.current, frame.clientWidth)
+      if (!sameQuery(view, useMapStore.getState())) setView(view)
+    }
+    if (!flags.moving) {
+      compare()
+      return
+    }
+    let timer = 0
+    const later = () => {
+      timer = window.setTimeout(() => (flags.moving === 'code' ? later() : flags.moving ? undefined : compare()), CODE_MOVE_TIMEOUT_MS)
+    }
+    later()
+    return () => window.clearTimeout(timer)
+  }, [map, queryHeight, flags, setView])
+
   // 선택 장소를 뺀 장소를 묶어 동그라미(zIndex 0)와 낱개 핀(zIndex 1)으로 그린다. 선택 핀은 아래에서 따로 그린다(F-3).
   useClusterLayer({ map, places, selectedPlaceId, inert: clustersInert, onSelectPlace, frameRef })
 
   // 잠금 중에는 키보드 지도 조작(화살표·+/−)도 끈다. 풀면 잠금 전 값으로 되돌린다. 한 번도 잠그지 않았으면 넘기지 않는다(지금과 같음).
   const lock = viewport?.lock
+  // 막이 비울 로고 링크 상자는 잠글 때 실제 로고를 재서 정한다. 재지 못하면 고정값(QA BUG-1).
+  const logoBox = useLogoLinkBox(frameRef, lock !== undefined)
   const [everLocked, setEverLocked] = useState(false)
   if (lock && !everLocked) setEverLocked(true)
   const keyboardShortcuts = lock ? false : everLocked ? keyboardDefault : undefined
@@ -564,7 +595,7 @@ function MapCanvas({
         <CenterPin label={centerPin.label} lifted={moving} tipY={focusArea ? focusCenterPoint(0, focusArea).y : undefined} />
       )}
       {lock &&
-        lockRects(MAP_LOGO_LINK_BOX).map((rect, i) => (
+        lockRects(logoBox).map((rect, i) => (
           // 투명한 막. 보조기기·포커스에서 빼고, 터치 끌기·핀치가 지도로 가지 않게 한다(map.css).
           <div key={i} className="map-lock" aria-hidden="true" style={rect} onPointerDown={lock.onPointerDown} data-testid="map-lock" />
         ))}

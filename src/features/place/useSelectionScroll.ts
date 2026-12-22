@@ -3,11 +3,13 @@ import type { Place } from '../../shared/api'
 
 /**
  * 상세를 여닫을 때 위치를 저장·복원하는 바깥 스크롤 대상.
- * - 'sidebar': 모바일(사이드바 전체가 스크롤됨)
+ * - 'sheet': 모바일(시트 본문 상자 .sidebar__body가 스크롤됨, PR-C 설계 v3 3.2)
  * - 'body': 높이 600 이하 데스크톱(사이드바 본문 전체가 스크롤됨, 명세 1.3-1 규칙 2)
  * - null: 그 밖의 데스크톱(상세 고정, 목록만 스크롤)
+ * 두 경우 모두 같은 상자(.sidebar__body)다. 상세 닫기 때 위치 복원은 이 훅을 쓰는 부모의 레이아웃 effect에서 하므로
+ * 시트(자식)가 올림에서 내려가며 맨 위로 되돌린 뒤에 온다(C1-0 v3 4.4).
  */
-export type OuterScroll = 'sidebar' | 'body' | null
+export type OuterScroll = 'sheet' | 'body' | null
 
 /**
  * 장소를 골랐을 때 상세와 고른 카드가 보이도록 스크롤을 맞춘다.
@@ -30,10 +32,7 @@ export function useSelectionScroll(selectedPlaceId: number | null, places: Place
   // 이번 렌더가 필터 초기화로 생긴 것인지(위치를 되돌리지 않는다)
   const resetting = useRef(false)
 
-  const outerElement = useCallback(
-    (): HTMLElement | null => (outer === 'sidebar' ? sidebarRef.current : outer === 'body' ? bodyRef.current : null),
-    [outer],
-  )
+  const outerElement = useCallback((): HTMLElement | null => (outer === null ? null : bodyRef.current), [outer])
 
   const revealSelectedCard = useCallback(() => {
     // 바깥 스크롤이 있는 화면에서 상세가 열린 동안은 맨 위가 이긴다.
@@ -75,6 +74,41 @@ export function useSelectionScroll(selectedPlaceId: number | null, places: Place
   // 선택이 바뀌거나, 재조회로 목록의 내용·순서가 바뀌었을 때
   useLayoutEffect(revealSelectedCard, [revealSelectedCard, places])
 
+  // 내림에서 핀을 눌렀을 때 그 카드를 목록 맨 위로(명세 4절). 시트가 중간으로 올라가는 렌더 뒤에 맞춘다.
+  // 맞춘 뒤에도 사용자가 본문을 만질 때까지 고정을 유지해, 핀 이동 뒤 재조회로 순서가 바뀌면(places 변화) 다시 맞춘다(QA BUG-2).
+  // 상세가 열리거나, 시트 화면이 아니거나, 그 카드가 사라지거나 더 이상 고른 카드(aria-current)가 아니면 푼다.
+  // 부모 레이아웃 effect라 PR-A 자식 effect의 scrollTop = 0보다 뒤에 온다(C1-0 v3 4.4)
+  const topPin = useRef<number | null>(null)
+  const topPinFresh = useRef(false)
+  const topPinPlaces = useRef(places)
+  useLayoutEffect(() => {
+    const id = topPin.current
+    if (id === null) return
+    const body = bodyRef.current
+    const card = listRef.current?.querySelector(`[data-place-id="${id}"]`)
+    if (outer !== 'sheet' || selectedPlaceId !== null || !body || !card || card.getAttribute('aria-current') !== 'true') {
+      topPin.current = null
+      return
+    }
+    if (!topPinFresh.current && topPinPlaces.current === places) return
+    topPinFresh.current = false
+    topPinPlaces.current = places
+    body.scrollTop += card.getBoundingClientRect().top - body.getBoundingClientRect().top
+  })
+  // 사용자가 본문을 만지면(누름·휠·키) 고정을 푼다
+  useEffect(() => {
+    const body = bodyRef.current
+    if (!body || outer !== 'sheet') return
+    const release = () => {
+      topPin.current = null
+    }
+    const options = { capture: true, passive: true }
+    for (const type of ['pointerdown', 'wheel', 'keydown']) body.addEventListener(type, release, options)
+    return () => {
+      for (const type of ['pointerdown', 'wheel', 'keydown']) body.removeEventListener(type, release, options)
+    }
+  }, [outer])
+
   // 초기화 표시는 그 렌더에만 쓴다.
   useLayoutEffect(() => {
     resetting.current = false
@@ -107,5 +141,11 @@ export function useSelectionScroll(selectedPlaceId: number | null, places: Place
     if (target) target.scrollTop = 0
   }
 
-  return { sidebarRef, bodyRef, listRef, scrollOnSelect, scrollOnReset }
+  /** 상세를 열지 않고 카드만 고를 때(모바일 내림 핀). 다음 렌더 뒤 그 카드를 본문 맨 위로 올리고, 풀릴 때까지 지킨다 */
+  const revealAtTop = (id: number) => {
+    topPin.current = id
+    topPinFresh.current = true
+  }
+
+  return { sidebarRef, bodyRef, listRef, scrollOnSelect, scrollOnReset, revealAtTop }
 }

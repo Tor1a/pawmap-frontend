@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { NoticeBand } from '../../shared/ui/NoticeBand'
 import { ConfirmBox } from './ConfirmBox'
 import { QUIT, RESTORED_NOTICE, SIGN_IN_REQUIRED, STEP_HEAD, SUBMISSION_LABEL } from './copy'
@@ -11,13 +11,15 @@ import './submission.css'
 
 type Props = {
   submission: SubmissionFlowApi
+  /** 위치 고르기(S-03) 안내와 버튼 줄 사이에 둘 한 줄(모바일 S-5b, C1-0 v3 F-2b). 없으면 DOM이 그대로다 */
+  pickNotice?: ReactNode
 }
 
 /**
  * 제보 중 사이드바 본문(단계 화면). 단계 머리(번호·이름·그만두기) + 중단 확인 + 본문.
  * 세션이 풀리면 본문 맨 위에 C-01 띠를 세션에서 파생해 보인다(상태에 저장하지 않음).
  */
-export function SubmissionPanel({ submission }: Props) {
+export function SubmissionPanel({ submission, pickNotice }: Props) {
   const { flow, session, nearbyView, nearbyPlaces } = submission
   const titleRef = useRef<HTMLHeadingElement>(null)
   const topBandRef = useRef<HTMLDivElement>(null)
@@ -113,7 +115,7 @@ export function SubmissionPanel({ submission }: Props) {
             <p key={focusTop}>{SIGN_IN_REQUIRED}</p>
           </NoticeBand>
         )}
-        {flow.step === 'pick' && <PickStep showHint={session !== 'signedOut'} onConfirm={submission.confirmPoint} />}
+        {flow.step === 'pick' && <PickStep showHint={session !== 'signedOut'} onConfirm={submission.confirmPoint} pickNotice={pickNotice} />}
         {flow.step === 'nearby' && nearbyView && (
           <NearbyStep
             view={nearbyView}

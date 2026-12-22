@@ -1523,6 +1523,33 @@ describe('KakaoMap 지도 틀(PR-C0)', () => {
       expect(map.keyboard()).toBe(true)
       expect(locks(container)).toHaveLength(0)
     })
+
+    it('(QA BUG-1) 로고가 왼쪽 끝(x 10)에 있으면 잰 상자로 비운다: 셋째 막 left 54px, 둘째 막 폭 0', () => {
+      const frames: FrameRequestCallback[] = []
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+      vi.stubGlobal('cancelAnimationFrame', () => {})
+      // 틀 320×780(화면 왼쪽 위 0,0). 로고 링크는 x 10~42, 아래에서 9~19px(SDK가 330 미만에서 놓는 자리).
+      const rect = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom, width: right - left, height: bottom - top, x: left, y: top }) as DOMRect
+      const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        if (this.classList.contains('map-frame')) return rect(0, 0, 320, 780)
+        return this.tagName === 'A' ? rect(10, 761, 42, 771) : rect(0, 0, 0, 0)
+      })
+      statefulMap()
+      const { container } = renderCanvas({ viewport: { anchor: 'top', lock: {} } })
+      container.querySelector('.map-frame')!.insertAdjacentHTML('beforeend', '<a href="#"><img alt="Kakao 맵으로 이동(새창열림)"></a>')
+      // 재기 전에는 고정값(96·152·24)이다.
+      expect(locks(container)[2].style.left).toBe('152px')
+      expect(frames).toHaveLength(1)
+      act(() => frames.splice(0).forEach((cb) => cb(0)))
+      const shown = locks(container)
+      expect(shown).toHaveLength(3)
+      expect(shown.map((el) => [el.style.left, el.style.right, el.style.top, el.style.bottom, el.style.width, el.style.height])).toEqual([
+        ['0px', '0px', '0px', '24px', '', ''],
+        ['0px', '', '', '0px', '0px', '24px'],
+        ['54px', '0px', '', '0px', '', '24px'],
+      ])
+      spy.mockRestore()
+    })
   })
 
   describe('③-a 보강(C0-2): 순서를 바꾼 겹침', () => {
@@ -1729,6 +1756,148 @@ describe('KakaoMap 지도 틀(PR-C0)', () => {
       const { container } = renderCanvas({ viewport: { anchor: 'top', lock: {} } })
       for (const el of locks(container)) expect(el.style.pointerEvents).toBe('')
       expect(/\.map-lock\s*\{([^}]*)\}/.exec(mapCss)?.[1]).not.toMatch(/pointer-events/)
+    })
+  })
+
+  // C1 예외 effect(PR-C 설계 v3 4.4 "화면 회전", 결재 D-1): queryHeight만 바뀌면 조회 키를 한 번 비교한다.
+  describe('C1 queryHeight 변화 때 조회 키 비교', () => {
+    const vp = (queryHeight?: number) => (queryHeight === undefined ? undefined : { anchor: 'top' as const, queryHeight })
+
+    it('queryHeight만 바뀌어 키가 달라지면 조회값을 한 번 다시 정하고, 그 뒤 idle은 키가 같아 바꾸지 않는다', () => {
+      const map = statefulMap(undefined, { syncIdle: true })
+      const { update } = renderCanvas({ viewport: vp(780) })
+      const { views, unsubscribe } = countViews()
+      update({ viewport: vp(640) })
+      expect(views).toHaveLength(1)
+      idle(map)
+      unsubscribe()
+      expect(views).toHaveLength(1)
+      expect(sdk.calls.filter((c) => c === 'panTo' || c === 'relayout')).toHaveLength(0)
+    })
+
+    it('queryHeight가 바뀌어도 키가 같으면 조회값을 바꾸지 않는다', () => {
+      statefulMap(undefined, { syncIdle: true })
+      const { update } = renderCanvas({ viewport: vp(780) })
+      const { views, unsubscribe } = countViews()
+      update({ viewport: vp(781) })
+      unsubscribe()
+      expect(views).toHaveLength(0)
+    })
+
+    it('이동 중이면 건너뛰고 다음 idle의 키 비교에서 한 번 정한다', () => {
+      const map = statefulMap(undefined, { syncIdle: true })
+      const { update } = renderCanvas({ viewport: vp(780) })
+      const { views, unsubscribe } = countViews()
+      act(() => sdk.mapProps.onDragStart(map))
+      update({ viewport: vp(640) })
+      expect(views).toHaveLength(0)
+      idle(map)
+      unsubscribe()
+      expect(views).toHaveLength(1)
+    })
+
+    it('숫자 → 없음(모바일 → 데스크톱)이면 조회값을 바꾸지 않는다', () => {
+      statefulMap(undefined, { syncIdle: true })
+      const { update } = renderCanvas({ viewport: vp(780) })
+      const { views, unsubscribe } = countViews()
+      update({ viewport: undefined })
+      unsubscribe()
+      expect(views).toHaveLength(0)
+    })
+
+    it('없음 → 숫자(데스크톱 → 모바일)는 비교해 다르면 한 번 정한다', () => {
+      statefulMap(undefined, { syncIdle: true })
+      const { update } = renderCanvas()
+      const { views, unsubscribe } = countViews()
+      update({ viewport: vp(500) })
+      unsubscribe()
+      expect(views).toHaveLength(1)
+    })
+
+    // D-1a(C1-X 4): 이동 중이라 건너뛴 높이 변화는 이동이 끝난 뒤(idle 또는 코드 이동 타임아웃) 한 번 비교한다
+    function startCodeMove(queryHeight = 780) {
+      vi.useFakeTimers()
+      const map = statefulMap()
+      const view = renderCanvas({ viewport: vp(queryHeight) })
+      const far = map.at(180, 700)
+      const place = near(7, 'P', far.lat, far.lng)
+      view.update({ viewport: vp(queryHeight), places: [place], selectedPlaceId: 7 })
+      expect(sdk.panTo).toHaveBeenCalledTimes(1)
+      return { map, place, ...view }
+    }
+
+    it('T1 코드 이동 중 높이가 바뀌고 idle 없이 타임아웃이 지나면, 그때 새 높이로 한 번 정한다', () => {
+      const { place, update } = startCodeMove()
+      const { views, unsubscribe } = countViews()
+      const callsBefore = sdk.calls.length
+      update({ viewport: vp(640), places: [place], selectedPlaceId: 7 })
+      act(() => vi.advanceTimersByTime(999))
+      expect(views).toHaveLength(0)
+      act(() => vi.advanceTimersByTime(1))
+      expect(views).toHaveLength(1)
+      act(() => vi.advanceTimersByTime(5000))
+      unsubscribe()
+      expect(views).toHaveLength(1)
+      // 지도는 움직이지 않는다(조회값만 읽음)
+      expect(sdk.calls.slice(callsBefore).filter((c) => c === 'panTo' || c === 'relayout' || c.startsWith('setCenter:'))).toEqual([])
+    })
+
+    it('T2 코드 이동 중 높이가 바뀌고 타임아웃 전에 idle이 오면 idle에서 한 번만 정하고, 타이머가 지나도 더 바꾸지 않는다', () => {
+      const { map, place, update } = startCodeMove()
+      const { views, unsubscribe } = countViews()
+      update({ viewport: vp(640), places: [place], selectedPlaceId: 7 })
+      act(() => vi.advanceTimersByTime(300))
+      idle(map)
+      expect(views).toHaveLength(1)
+      act(() => vi.advanceTimersByTime(5000))
+      unsubscribe()
+      expect(views).toHaveLength(1)
+    })
+
+    it('T3 건너뛴 높이 변화의 키가 같으면 타임아웃 뒤에도 조회값을 바꾸지 않는다', () => {
+      const { place, update } = startCodeMove()
+      const { views, unsubscribe } = countViews()
+      update({ viewport: vp(781), places: [place], selectedPlaceId: 7 })
+      act(() => vi.advanceTimersByTime(5000))
+      unsubscribe()
+      expect(views).toHaveLength(0)
+    })
+
+    it('T4 건너뛴 뒤 타임아웃 전에 언마운트하면 타이머가 지나도 조회값을 바꾸지 않고 오류도 없다', () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { place, update, unmount } = startCodeMove()
+      const { views, unsubscribe } = countViews()
+      update({ viewport: vp(640), places: [place], selectedPlaceId: 7 })
+      unmount()
+      act(() => vi.advanceTimersByTime(5000))
+      unsubscribe()
+      expect(views).toHaveLength(0)
+      expect(error).not.toHaveBeenCalled()
+      error.mockRestore()
+    })
+
+    it('T5 사용자 끌기 중 높이가 바뀌면 시간이 지나도 바꾸지 않고 idle에서 반영한다', () => {
+      vi.useFakeTimers()
+      const map = statefulMap()
+      const { update } = renderCanvas({ viewport: vp(780) })
+      const { views, unsubscribe } = countViews()
+      act(() => sdk.mapProps.onDragStart(map))
+      update({ viewport: vp(640) })
+      act(() => vi.advanceTimersByTime(5000))
+      expect(views).toHaveLength(0)
+      idle(map)
+      unsubscribe()
+      expect(views).toHaveLength(1)
+    })
+
+    it('viewport가 없으면(데스크톱) 다시 그려도 아무 일이 없다', () => {
+      statefulMap(undefined, { syncIdle: true })
+      const { update } = renderCanvas()
+      const { views, unsubscribe } = countViews()
+      update({})
+      update({ places: [] })
+      unsubscribe()
+      expect(views).toHaveLength(0)
     })
   })
 

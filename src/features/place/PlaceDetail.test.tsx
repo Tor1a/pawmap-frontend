@@ -1,11 +1,12 @@
-import { screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import { createRef } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { Place } from '../../shared/api'
 import { server } from '../../test/server'
 import { renderWithQuery } from '../../test/render'
-import { PlaceDetail } from './PlaceDetail'
+import { PlaceDetail, type PlaceDetailHandle } from './PlaceDetail'
 import { PLACE_DEFAULTS, TEST_PLACES } from '../../test/fixtures/places'
 
 const BASE: Place = {
@@ -187,6 +188,47 @@ describe('PlaceDetail', () => {
     renderWithQuery(<PlaceDetail placeId={500} onClose={vi.fn()} />)
 
     expect(await screen.findByRole('heading', { name: '테스트 장소' })).toHaveAttribute('tabindex', '-1')
+  })
+
+  it('바깥 닫기 버튼(externalCloseRef)을 받으면 자기 [상세 닫기]를 그리지 않는다(모바일 시트 머리 줄, C1-0 v3 F-1)', async () => {
+    respondWith(BASE)
+    const externalCloseRef = createRef<HTMLButtonElement>()
+    renderWithQuery(<PlaceDetail placeId={500} onClose={vi.fn()} externalCloseRef={externalCloseRef} />)
+
+    await screen.findByRole('heading', { name: '테스트 장소' })
+    expect(screen.queryByRole('button', { name: '상세 닫기' })).not.toBeInTheDocument()
+    expect(document.querySelector('.place-detail__close')).not.toBeInTheDocument()
+  })
+
+  it('이름이 아직 없으면 focusHead는 바깥 닫기 버튼으로 포커스한다. 이름이 오면 이름 제목으로 간다', async () => {
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.get('*/api/places/:id', async () => {
+        await gate
+        return HttpResponse.json(BASE)
+      }),
+    )
+    const externalCloseRef = createRef<HTMLButtonElement>()
+    const ref = createRef<PlaceDetailHandle>()
+    renderWithQuery(
+      <>
+        <button ref={externalCloseRef} type="button">
+          바깥 닫기
+        </button>
+        <PlaceDetail ref={ref} placeId={500} onClose={vi.fn()} externalCloseRef={externalCloseRef} />
+      </>,
+    )
+
+    act(() => ref.current?.focusHead())
+    expect(screen.getByRole('button', { name: '바깥 닫기' })).toHaveFocus()
+
+    release()
+    const heading = await screen.findByRole('heading', { name: '테스트 장소' })
+    act(() => ref.current?.focusHead())
+    expect(heading).toHaveFocus()
   })
 
   it('afterLinks로 넘긴 줄을 외부 지도 링크 줄 바로 아래에 그린다', async () => {
