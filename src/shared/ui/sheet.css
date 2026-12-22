@@ -22,7 +22,7 @@
     flex-direction: column;
     /* hidden이면 포커스·scrollIntoView가 이 상자를 스크롤해 시트 내용이 밀린다. clip은 스크롤 자체가 없다 */
     overflow: clip;
-    background: var(--ui-sheet, var(--color-bg, #fff));
+    background: var(--color-bg, #fff);
     border-radius: var(--sheet-radius, 16px) var(--sheet-radius, 16px) 0 0;
     box-shadow: var(--shadow-sheet, 0 -4px 16px rgb(20 35 28 / 12%));
     transform: translateY(var(--sheet-y, 0px));
@@ -80,7 +80,7 @@
     width: var(--sheet-handle-bar-w, 40px);
     height: var(--sheet-handle-bar-h, 5px);
     border-radius: var(--radius-pill, 999px);
-    background: var(--color-line, var(--line, #d3dbc8));
+    background: var(--color-control-border, var(--moss, #76877e));
   }
 
   /* 목록 상자(부모의 .sidebar__body): 올림이 아니면 스크롤 막기. clip이면 scrollTop = 0 되돌리기가 먹지 않아 hidden */
