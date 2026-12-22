@@ -1523,6 +1523,33 @@ describe('KakaoMap 지도 틀(PR-C0)', () => {
       expect(map.keyboard()).toBe(true)
       expect(locks(container)).toHaveLength(0)
     })
+
+    it('(QA BUG-1) 로고가 왼쪽 끝(x 10)에 있으면 잰 상자로 비운다: 셋째 막 left 54px, 둘째 막 폭 0', () => {
+      const frames: FrameRequestCallback[] = []
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb))
+      vi.stubGlobal('cancelAnimationFrame', () => {})
+      // 틀 320×780(화면 왼쪽 위 0,0). 로고 링크는 x 10~42, 아래에서 9~19px(SDK가 330 미만에서 놓는 자리).
+      const rect = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom, width: right - left, height: bottom - top, x: left, y: top }) as DOMRect
+      const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        if (this.classList.contains('map-frame')) return rect(0, 0, 320, 780)
+        return this.tagName === 'A' ? rect(10, 761, 42, 771) : rect(0, 0, 0, 0)
+      })
+      statefulMap()
+      const { container } = renderCanvas({ viewport: { anchor: 'top', lock: {} } })
+      container.querySelector('.map-frame')!.insertAdjacentHTML('beforeend', '<a href="#"><img alt="Kakao 맵으로 이동(새창열림)"></a>')
+      // 재기 전에는 고정값(96·152·24)이다.
+      expect(locks(container)[2].style.left).toBe('152px')
+      expect(frames).toHaveLength(1)
+      act(() => frames.splice(0).forEach((cb) => cb(0)))
+      const shown = locks(container)
+      expect(shown).toHaveLength(3)
+      expect(shown.map((el) => [el.style.left, el.style.right, el.style.top, el.style.bottom, el.style.width, el.style.height])).toEqual([
+        ['0px', '0px', '0px', '24px', '', ''],
+        ['0px', '', '', '0px', '0px', '24px'],
+        ['54px', '0px', '', '0px', '', '24px'],
+      ])
+      spy.mockRestore()
+    })
   })
 
   describe('③-a 보강(C0-2): 순서를 바꾼 겹침', () => {

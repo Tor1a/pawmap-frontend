@@ -3,8 +3,8 @@ import { Circle, CustomOverlayMap, Map, MapMarker, useKakaoLoader } from 'react-
 import type { Place } from '../../shared/api'
 import { roundCoord, viewRadius, type LatLng } from '../../shared/lib/geo'
 import { CenterPin } from './CenterPin'
+import { useLogoLinkBox } from './useLogoLinkBox'
 import {
-  MAP_LOGO_LINK_BOX,
   SELECTED_PIN_HEAD_PX,
   centerPointToFocus,
   focusCenterPoint,
@@ -526,6 +526,8 @@ function MapCanvas({
 
   // 잠금 중에는 키보드 지도 조작(화살표·+/−)도 끈다. 풀면 잠금 전 값으로 되돌린다. 한 번도 잠그지 않았으면 넘기지 않는다(지금과 같음).
   const lock = viewport?.lock
+  // 막이 비울 로고 링크 상자는 잠글 때 실제 로고를 재서 정한다. 재지 못하면 고정값(QA BUG-1).
+  const logoBox = useLogoLinkBox(frameRef, lock !== undefined)
   const [everLocked, setEverLocked] = useState(false)
   if (lock && !everLocked) setEverLocked(true)
   const keyboardShortcuts = lock ? false : everLocked ? keyboardDefault : undefined
@@ -593,7 +595,7 @@ function MapCanvas({
         <CenterPin label={centerPin.label} lifted={moving} tipY={focusArea ? focusCenterPoint(0, focusArea).y : undefined} />
       )}
       {lock &&
-        lockRects(MAP_LOGO_LINK_BOX).map((rect, i) => (
+        lockRects(logoBox).map((rect, i) => (
           // 투명한 막. 보조기기·포커스에서 빼고, 터치 끌기·핀치가 지도로 가지 않게 한다(map.css).
           <div key={i} className="map-lock" aria-hidden="true" style={rect} onPointerDown={lock.onPointerDown} data-testid="map-lock" />
         ))}
