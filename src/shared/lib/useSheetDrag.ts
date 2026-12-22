@@ -106,6 +106,8 @@ export function useSheetDrag(options: UseSheetDragOptions): SheetDrag {
 
   const gesture = useRef<Gesture | null>(null)
   const suppressClick = useRef(false)
+  /** 동작마다 붙인 window·시트 포인터 리스너를 떼는 함수. 꺼지거나 사라질 때 남은 것을 모두 뗀다 */
+  const detachers = useRef(new Set<() => void>())
 
   const now = useCallback(() => (live.current.now ?? (() => performance.now()))(), [])
 
@@ -201,6 +203,7 @@ export function useSheetDrag(options: UseSheetDragOptions): SheetDrag {
   useEffect(() => {
     const sheet = sheetRef.current
     if (!enabled || !sheet) return
+    const pending = detachers.current
 
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) {
@@ -228,15 +231,20 @@ export function useSheetDrag(options: UseSheetDragOptions): SheetDrag {
       const onMove = (ev: PointerEvent) => {
         if (move(ev.clientX, ev.clientY)) ev.preventDefault()
       }
-      const onUp = () => {
+      const detach = () => {
         window.removeEventListener('pointermove', onMove)
         window.removeEventListener('pointerup', onUp)
         window.removeEventListener('pointercancel', onUp)
+        detachers.current.delete(detach)
+      }
+      const onUp = () => {
+        detach()
         end()
       }
       window.addEventListener('pointermove', onMove)
       window.addEventListener('pointerup', onUp)
       window.addEventListener('pointercancel', onUp)
+      detachers.current.add(detach)
     }
 
     const onClickCapture = (e: MouseEvent) => {
@@ -261,6 +269,9 @@ export function useSheetDrag(options: UseSheetDragOptions): SheetDrag {
       // 데스크톱으로 바뀌거나 사라지면 끄던 동작을 버린다. 끄던 중이었으면 부모에 끝(null)을 알린다
       const wasDragging = gesture.current?.mode === 'drag'
       gesture.current = null
+      // 끄던 중 꺼지면 end()가 오지 않아 클릭 막기가 남는다. 다시 켜졌을 때 손잡이·카드가 막히지 않게 푼다
+      suppressClick.current = false
+      for (const detach of [...pending]) detach()
       setDragY(null)
       if (wasDragging) live.current.onDragMove?.(null)
     }
@@ -281,19 +292,24 @@ export function useSheetDrag(options: UseSheetDragOptions): SheetDrag {
         if (ev.pointerId !== pointerId) return
         if (move(ev.clientX, ev.clientY)) ev.preventDefault()
       }
-      const onUp = (ev: PointerEvent) => {
-        if (ev.pointerId !== pointerId) return
+      const detach = () => {
         sheet.removeEventListener('pointermove', onMove)
         sheet.removeEventListener('pointerup', onUp)
         sheet.removeEventListener('pointercancel', onUp)
         sheet.removeEventListener('lostpointercapture', onUp)
         if (sheet.hasPointerCapture?.(pointerId)) sheet.releasePointerCapture(pointerId)
+        detachers.current.delete(detach)
+      }
+      const onUp = (ev: PointerEvent) => {
+        if (ev.pointerId !== pointerId) return
+        detach()
         end()
       }
       sheet.addEventListener('pointermove', onMove)
       sheet.addEventListener('pointerup', onUp)
       sheet.addEventListener('pointercancel', onUp)
       sheet.addEventListener('lostpointercapture', onUp)
+      detachers.current.add(detach)
     },
     [sheetRef, begin, move, end],
   )
