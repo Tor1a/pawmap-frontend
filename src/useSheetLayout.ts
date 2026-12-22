@@ -1,5 +1,7 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { clampStop, type SheetStop, type StopTops } from './shared/lib/sheetSnap'
+import { type CSSProperties, type PointerEvent as ReactPointerEvent, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { clampStop, type SheetStop } from './shared/lib/sheetSnap'
+import type { BottomSheetHandle } from './shared/ui/BottomSheet'
+import { frameHeight, mobileViewport, orderStops, rawStopTops } from './sheetViewport'
 
 /**
  * 시트 머리·본문이 무엇을 보여 주는지(설계 v3 5절 제보 중 시트 표, 6절).
@@ -14,9 +16,8 @@ export type SheetMode = 'list' | 'detail' | 'pick' | 'pickSignedOut' | 'form'
 /** 고정 단계 하나만 쓰는 화면. 손잡이 줄을 그리지 않고 단계 순서 규칙을 적용하지 않는다 */
 const FIXED_STOP: Partial<Record<SheetMode, SheetStop>> = { pick: 'peek', pickSignedOut: 'mid', form: 'full' }
 
-/** 화면 종류별 허용 단계(참조를 고정해 시트 쪽 effect가 렌더마다 다시 돌지 않게 한다) */
-const ALLOWED: Record<SheetMode, readonly SheetStop[]> = {
-  list: ['peek', 'mid', 'full'],
+/** 화면 종류별 허용 단계(참조를 고정해 시트 쪽 effect가 렌더마다 다시 돌지 않게 한다). 목록은 단계 순서 규칙이 정한다 */
+const ALLOWED: Record<Exclude<SheetMode, 'list'>, readonly SheetStop[]> = {
   detail: ['mid', 'full'],
   pick: ['peek'],
   pickSignedOut: ['mid'],
@@ -26,10 +27,8 @@ const ALLOWED: Record<SheetMode, readonly SheetStop[]> = {
 /** 첫 진입·목록 복귀 기본 단계(명세 1.1) */
 const FIRST_STOP: SheetStop = 'mid'
 
-/** 중간 단계 윗선 = 부모 높이 × 이 비율(토큰 `--sheet-stop-mid` 65% = 시트 높이) */
-const MID_TOP_RATIO = 0.35
-/** 올림 단계 카카오 로고 띠(토큰 `--logo-strip`) */
-const LOGO_STRIP_PX = 28
+/** 제보 위치 고르기(S-03)의 아래 막대. 이 화면의 머리는 비어 있어 내림 높이를 이 상자로 잰다(C1-0 v3 F-2) */
+const PICK_BAR_SELECTOR = '.submission-step--pick'
 
 /** 측정이 끝나기 전 첫 값(설계 v3 4.2): 가린 위쪽 72px(안전 영역 0), 머리 160px(문구 PR 뒤 목록 머리) */
 const DEFAULT_COVER_TOP = 72
@@ -44,7 +43,7 @@ type Geometry = {
   queryH: number
   /** 가린 위쪽 띠 높이(떠 있는 검색 줄 아래끝 + 여백). C1-3에서 잰다 */
   coverTop: number
-  /** 그 순간 그려진 시트 머리 높이(손잡이 줄 포함) */
+  /** 그 순간 그려진 시트 머리 높이(손잡이 줄 포함). S-03은 아래 막대 아래끝 − 시트 위끝 */
   headH: number
 }
 
@@ -74,7 +73,11 @@ export function useSheetLayout({ enabled, mode }: Options) {
   const [geo, setGeo] = useState<Geometry>(initialGeometry)
 
   const fixed = FIXED_STOP[mode]
-  const allowed = ALLOWED[mode]
+  // 고정 단계 화면은 날 값 그대로, 그 밖은 단계 순서 규칙(명세 1.1 r4b)을 적용한다
+  const raw = rawStopTops(geo.parentH, geo.headH, geo.coverTop)
+  const ordered = orderStops(raw)
+  const stopTops = fixed ? raw : ordered.tops
+  const allowed = mode === 'list' ? ordered.available : ALLOWED[mode]
 
   const [stop, setStop] = useState<SheetStop>(FIRST_STOP)
   const [settled, setSettled] = useState<SheetStop>(FIRST_STOP)
@@ -119,15 +122,24 @@ export function useSheetLayout({ enabled, mode }: Options) {
   }, [enabled])
 
   // ── 기하 측정: 켜진 동안만. 알림 여러 개는 rAF 한 번으로 묶어 그 프레임 마지막 값만 쓴다(Q-6) ──
+  // S-03은 머리가 비어 있어 .sheet__head가 0이 된다. 그래서 아래 막대 아래끝 − 시트 위끝을 잰다(같은 시트 안이라 translateY와 무관).
+  const picking = enabled && mode === 'pick'
   useLayoutEffect(() => {
     if (!enabled) return
+    const headBox = headBoxRef.current
+    const pickBar = picking ? (headBox?.parentElement?.querySelector<HTMLElement>(PICK_BAR_SELECTOR) ?? null) : null
+    const readHead = (): number | undefined => {
+      if (!pickBar) return headBox?.getBoundingClientRect().height
+      const sheetTop = headBox?.parentElement?.getBoundingClientRect().top ?? 0
+      return pickBar.getBoundingClientRect().bottom - sheetTop
+    }
     const read = () =>
       setGeo((prev) => {
         const next: Geometry = {
           parentH: measured(layoutRef.current?.clientHeight, prev.parentH),
           queryH: measured(probeRef.current?.getBoundingClientRect().height, prev.queryH),
           coverTop: prev.coverTop,
-          headH: measured(headBoxRef.current?.getBoundingClientRect().height, prev.headH),
+          headH: measured(readHead(), prev.headH),
         }
         return next.parentH === prev.parentH && next.queryH === prev.queryH && next.headH === prev.headH ? prev : next
       })
@@ -142,18 +154,12 @@ export function useSheetLayout({ enabled, mode }: Options) {
       })
     }
     const observer = new ResizeObserver(schedule)
-    for (const el of [layoutRef.current, probeRef.current, headBoxRef.current]) if (el) observer.observe(el)
+    for (const el of [layoutRef.current, probeRef.current, headBox, pickBar]) if (el) observer.observe(el)
     return () => {
       observer.disconnect()
       if (frame) cancelAnimationFrame(frame)
     }
-  }, [enabled])
-
-  const stopTops: StopTops = {
-    peek: geo.parentH - geo.headH,
-    mid: Math.round(geo.parentH * MID_TOP_RATIO),
-    full: geo.coverTop + LOGO_STRIP_PX,
-  }
+  }, [enabled, picking])
 
   const requestStop = useCallback((next: SheetStop) => setStop(next), [])
   const onDragStart = useCallback(() => setDragging(true), [])
@@ -162,12 +168,47 @@ export function useSheetLayout({ enabled, mode }: Options) {
     setDragging(false)
   }, [])
 
+  // 끄는 동안 시트 윗선. React 상태로 받지 않고 .layout의 CSS 변수만 쓴다(내 위치 버튼이 따라감, PR-A 계약 결정 1.3)
+  const onDragMove = useCallback((top: number | null) => {
+    const style = layoutRef.current?.style
+    if (!style) return
+    if (top === null) style.removeProperty('--sheet-live-top')
+    else style.setProperty('--sheet-live-top', `${top}px`)
+  }, [])
+
+  // 잠금 막(올림 28px 띠)을 누르면 시트 끌기로 받는다(넘김 11). 시트 손잡이는 콜백 ref로 받아 상태에 둔다(렌더 중 ref 읽기 없음)
+  const [sheetHandle, setSheetHandle] = useState<BottomSheetHandle | null>(null)
+  const startDragFromLock = useCallback((e: ReactPointerEvent) => sheetHandle?.startDragFrom(e), [sheetHandle])
+
   const handleLabel = `${mode === 'detail' ? '상세' : '목록'} 높이 조절, 지금 ${STOP_WORD[stop]}`
+
+  // 지도 틀 높이는 멈춘 단계, 내 위치 버튼 자리는 목표 단계를 따른다. 데스크톱은 아무것도 넘기지 않는다(develop과 같음)
+  const layoutStyle: CSSProperties | undefined = enabled
+    ? ({
+        '--map-frame-h': `${frameHeight(settled, dragging, stopTops, geo.parentH)}px`,
+        '--sheet-top': `${stopTops[stop]}px`,
+      } as CSSProperties)
+    : undefined
+  const viewport = enabled
+    ? mobileViewport({
+        stop,
+        settled,
+        dragging,
+        tops: stopTops,
+        coverTop: geo.coverTop,
+        queryH: geo.queryH,
+        onLockPointerDown: startDragFromLock,
+      })
+    : undefined
 
   return {
     layoutRef,
     probeRef,
     headBoxRef,
+    sheetHandleRef: setSheetHandle,
+    layoutStyle,
+    viewport,
+    onDragMove,
     geometry: geo,
     stop,
     settled,

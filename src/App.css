@@ -983,6 +983,44 @@
     overflow-y: visible;
   }
 
+  /* [내 위치] 버튼: 오른쪽, 시트 윗선에서 --fab-gap 위. 놓으면 다음 단계 윗선(--sheet-top)으로 시트와 같은 움직임으로,
+     끄는 동안은 시트와 같은 윗선(--sheet-live-top)을 바로 따라간다(C1-0 v3 4.2, 명세 1.2). 올림 단계에서는 숨긴다. */
+  .locate-button {
+    position: absolute;
+    top: 0;
+    right: var(--map-overlay-pad);
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: var(--fab-size);
+    height: var(--fab-size);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--color-bg);
+    box-shadow: var(--shadow-2);
+    color: var(--color-primary-strong);
+    transform: translateY(calc(var(--sheet-live-top, var(--sheet-top)) - var(--fab-gap) - var(--fab-size)));
+    transition: transform var(--sheet-motion) var(--sheet-ease);
+  }
+
+  .locate-button[hidden] {
+    display: none;
+  }
+
+  .layout[data-sheet-dragging] .locate-button {
+    transition: none;
+  }
+
+  .locate-button svg {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+
   /* 조회 높이 탐침. 키보드·주소창에 흔들리지 않는 높이(lvh)를 useSheetLayout이 읽는다(설계 v3 4.2). */
   .sheet-probe {
     position: absolute;

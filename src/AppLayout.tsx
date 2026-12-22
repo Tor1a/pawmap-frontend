@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useRefreshMemberOnSignIn, useRestoreSession } from './features/auth/useAuthActions'
 import { KakaoMap } from './features/map/KakaoMap'
-import { useCurrentLocation } from './features/map/useCurrentLocation'
+import { LocateButton } from './features/map/LocateButton'
+import { useCurrentLocation, useRelocate } from './features/map/useCurrentLocation'
 import { useMapStore } from './features/map/useMapStore'
 import { PlaceList } from './features/place/PlaceList'
 import { nextFilterChange, useFilterAnnouncement, type FilterChangeSignal } from './features/place/useFilterAnnouncement'
@@ -183,12 +184,20 @@ export function AppLayout() {
     : detailOpen
       ? 'detail'
       : 'list'
-  const { layoutRef, probeRef, headBoxRef, ...sheet } = useSheetLayout({ enabled: isMobile, mode: sheetMode })
+  const { layoutRef, probeRef, headBoxRef, sheetHandleRef, ...sheet } = useSheetLayout({ enabled: isMobile, mode: sheetMode })
+  // [내 위치](모바일). 실패해도 지도는 그대로다. 실패 안내(S-5b)와 결과 줄은 C1-3에서 잇는다
+  const relocator = useRelocate()
 
   return (
-    <div ref={layoutRef} className={submission.layoutClass ? `layout ${submission.layoutClass}` : 'layout'}>
+    <div
+      ref={layoutRef}
+      className={submission.layoutClass ? `layout ${submission.layoutClass}` : 'layout'}
+      style={sheet.layoutStyle}
+      data-sheet-dragging={isMobile && sheet.dragging ? '' : undefined}
+    >
       <aside ref={sidebarRef} className="sidebar">
         <BottomSheet
+          ref={sheetHandleRef}
           enabled={isMobile}
           stop={sheet.stop}
           allowed={sheet.allowed}
@@ -196,6 +205,7 @@ export function AppLayout() {
           onRequestStop={sheet.requestStop}
           onDragStart={sheet.onDragStart}
           onSettle={sheet.onSettle}
+          onDragMove={sheet.onDragMove}
           headBoxRef={headBoxRef}
           handleLabel={sheet.handleLabel}
           bodyRef={bodyRef}
@@ -277,8 +287,12 @@ export function AppLayout() {
           onSelectPlace={selectPlace}
           rangeCircle={radiusClamped ? { center, radius: MAX_RADIUS_M } : undefined}
           {...submission.map}
+          viewport={sheet.viewport}
         />
       </main>
+      {isMobile && relocator.supported && (
+        <LocateButton busy={relocator.busy} onLocate={() => void relocator.relocate()} hidden={sheet.stop === 'full' && !sheet.dragging} />
+      )}
       {/* 조회 높이 탐침(height: 100lvh). 키보드·주소창에 흔들리지 않는 높이를 잰다(설계 v3 4.2). 모바일에만 둔다 */}
       {isMobile && <div ref={probeRef} className="sheet-probe" aria-hidden="true" />}
     </div>

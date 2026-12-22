@@ -1732,6 +1732,72 @@ describe('KakaoMap 지도 틀(PR-C0)', () => {
     })
   })
 
+  // C1 예외 effect(PR-C 설계 v3 4.4 "화면 회전", 결재 D-1): queryHeight만 바뀌면 조회 키를 한 번 비교한다.
+  describe('C1 queryHeight 변화 때 조회 키 비교', () => {
+    const vp = (queryHeight?: number) => (queryHeight === undefined ? undefined : { anchor: 'top' as const, queryHeight })
+
+    it('queryHeight만 바뀌어 키가 달라지면 조회값을 한 번 다시 정하고, 그 뒤 idle은 키가 같아 바꾸지 않는다', () => {
+      const map = statefulMap(undefined, { syncIdle: true })
+      const { update } = renderCanvas({ viewport: vp(780) })
+      const { views, unsubscribe } = countViews()
+      update({ viewport: vp(640) })
+      expect(views).toHaveLength(1)
+      idle(map)
+      unsubscribe()
+      expect(views).toHaveLength(1)
+      expect(sdk.calls.filter((c) => c === 'panTo' || c === 'relayout')).toHaveLength(0)
+    })
+
+    it('queryHeight가 바뀌어도 키가 같으면 조회값을 바꾸지 않는다', () => {
+      statefulMap(undefined, { syncIdle: true })
+      const { update } = renderCanvas({ viewport: vp(780) })
+      const { views, unsubscribe } = countViews()
+      update({ viewport: vp(781) })
+      unsubscribe()
+      expect(views).toHaveLength(0)
+    })
+
+    it('이동 중이면 건너뛰고 다음 idle의 키 비교에서 한 번 정한다', () => {
+      const map = statefulMap(undefined, { syncIdle: true })
+      const { update } = renderCanvas({ viewport: vp(780) })
+      const { views, unsubscribe } = countViews()
+      act(() => sdk.mapProps.onDragStart(map))
+      update({ viewport: vp(640) })
+      expect(views).toHaveLength(0)
+      idle(map)
+      unsubscribe()
+      expect(views).toHaveLength(1)
+    })
+
+    it('숫자 → 없음(모바일 → 데스크톱)이면 조회값을 바꾸지 않는다', () => {
+      statefulMap(undefined, { syncIdle: true })
+      const { update } = renderCanvas({ viewport: vp(780) })
+      const { views, unsubscribe } = countViews()
+      update({ viewport: undefined })
+      unsubscribe()
+      expect(views).toHaveLength(0)
+    })
+
+    it('없음 → 숫자(데스크톱 → 모바일)는 비교해 다르면 한 번 정한다', () => {
+      statefulMap(undefined, { syncIdle: true })
+      const { update } = renderCanvas()
+      const { views, unsubscribe } = countViews()
+      update({ viewport: vp(500) })
+      unsubscribe()
+      expect(views).toHaveLength(1)
+    })
+
+    it('viewport가 없으면(데스크톱) 다시 그려도 아무 일이 없다', () => {
+      statefulMap(undefined, { syncIdle: true })
+      const { update } = renderCanvas()
+      const { views, unsubscribe } = countViews()
+      update({})
+      update({ places: [] })
+      unsubscribe()
+      expect(views).toHaveLength(0)
+    })
+  })
+
   describe('⑨ 가운데 핀 위치', () => {
     it('focusArea가 있으면 핀 끝 y가 영역 가운데, 없으면 지금처럼 50%(인라인 값 없음)다', () => {
       statefulMap()

@@ -492,6 +492,20 @@ function MapCanvas({
     return () => observer.disconnect()
   }, [map, flags, setFocusCenter, setView])
 
+  // 조회 높이(queryHeight)만 바뀌면(화면 회전에서 탐침이 늦게 갱신됨, lvh 대체 경로) 조회 키를 한 번 비교해 다르면 다시 정한다
+  // (PR-C 설계 v3 4.4 "화면 회전", 결재 D-1). 지도를 움직이지 않고 조회값만 읽는다. 이동 중이면 다음 idle의 키 비교에 맡긴다.
+  // 숫자 → 없음(모바일 → 데스크톱)은 데스크톱 쪽 idle·폭 변화 처리가 맡으므로 하지 않는다. 데스크톱은 늘 없음이라 아무 일도 없다.
+  const queryHeight = viewport?.queryHeight
+  const lastQueryHeight = useRef(queryHeight)
+  useLayoutEffect(() => {
+    const previous = lastQueryHeight.current
+    lastQueryHeight.current = queryHeight
+    const frame = frameRef.current
+    if (!map || !frame || queryHeight === undefined || queryHeight === previous || flags.moving) return
+    const view = readQuery(map, viewportRef.current, frame.clientWidth)
+    if (!sameQuery(view, useMapStore.getState())) setView(view)
+  }, [map, queryHeight, flags, setView])
+
   // 선택 장소를 뺀 장소를 묶어 동그라미(zIndex 0)와 낱개 핀(zIndex 1)으로 그린다. 선택 핀은 아래에서 따로 그린다(F-3).
   useClusterLayer({ map, places, selectedPlaceId, inert: clustersInert, onSelectPlace, frameRef })
 
