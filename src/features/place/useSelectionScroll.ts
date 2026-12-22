@@ -75,16 +75,39 @@ export function useSelectionScroll(selectedPlaceId: number | null, places: Place
   useLayoutEffect(revealSelectedCard, [revealSelectedCard, places])
 
   // 내림에서 핀을 눌렀을 때 그 카드를 목록 맨 위로(명세 4절). 시트가 중간으로 올라가는 렌더 뒤에 맞춘다.
-  const pendingTop = useRef<number | null>(null)
+  // 맞춘 뒤에도 사용자가 본문을 만질 때까지 고정을 유지해, 핀 이동 뒤 재조회로 순서가 바뀌면(places 변화) 다시 맞춘다(QA BUG-2).
+  // 상세가 열리거나, 시트 화면이 아니거나, 그 카드가 사라지거나 더 이상 고른 카드(aria-current)가 아니면 푼다.
+  // 부모 레이아웃 effect라 PR-A 자식 effect의 scrollTop = 0보다 뒤에 온다(C1-0 v3 4.4)
+  const topPin = useRef<number | null>(null)
+  const topPinFresh = useRef(false)
+  const topPinPlaces = useRef(places)
   useLayoutEffect(() => {
-    const id = pendingTop.current
+    const id = topPin.current
     if (id === null) return
-    pendingTop.current = null
     const body = bodyRef.current
     const card = listRef.current?.querySelector(`[data-place-id="${id}"]`)
-    if (!body || !card) return
+    if (outer !== 'sheet' || selectedPlaceId !== null || !body || !card || card.getAttribute('aria-current') !== 'true') {
+      topPin.current = null
+      return
+    }
+    if (!topPinFresh.current && topPinPlaces.current === places) return
+    topPinFresh.current = false
+    topPinPlaces.current = places
     body.scrollTop += card.getBoundingClientRect().top - body.getBoundingClientRect().top
   })
+  // 사용자가 본문을 만지면(누름·휠·키) 고정을 푼다
+  useEffect(() => {
+    const body = bodyRef.current
+    if (!body || outer !== 'sheet') return
+    const release = () => {
+      topPin.current = null
+    }
+    const options = { capture: true, passive: true }
+    for (const type of ['pointerdown', 'wheel', 'keydown']) body.addEventListener(type, release, options)
+    return () => {
+      for (const type of ['pointerdown', 'wheel', 'keydown']) body.removeEventListener(type, release, options)
+    }
+  }, [outer])
 
   // 초기화 표시는 그 렌더에만 쓴다.
   useLayoutEffect(() => {
@@ -118,9 +141,10 @@ export function useSelectionScroll(selectedPlaceId: number | null, places: Place
     if (target) target.scrollTop = 0
   }
 
-  /** 상세를 열지 않고 카드만 고를 때(모바일 내림 핀). 다음 렌더 뒤 그 카드를 본문 맨 위로 올린다 */
+  /** 상세를 열지 않고 카드만 고를 때(모바일 내림 핀). 다음 렌더 뒤 그 카드를 본문 맨 위로 올리고, 풀릴 때까지 지킨다 */
   const revealAtTop = (id: number) => {
-    pendingTop.current = id
+    topPin.current = id
+    topPinFresh.current = true
   }
 
   return { sidebarRef, bodyRef, listRef, scrollOnSelect, scrollOnReset, revealAtTop }

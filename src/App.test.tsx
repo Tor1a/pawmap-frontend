@@ -1138,6 +1138,71 @@ describe('App 모바일 시트(PR-C C1-5)', () => {
     expect(layout.style.getPropertyValue('--sheet-body-hidden')).toBe('0px')
   })
 
+  describe('내림 핀으로 맨 위에 올린 카드는 재조회로 순서가 바뀌어도 맨 위를 지킨다(QA BUG-2, c1-11)', () => {
+    const CARD_H = 80
+    const BODY_TOP = 40
+    const body = () => screen.getByTestId('panel-scroll')
+    const indexOf = (id: number) =>
+      [...document.querySelectorAll('[data-place-id]')].findIndex((el) => el.getAttribute('data-place-id') === String(id))
+
+    /** 카드 위치 = 목록 안 순서 × 80 − 본문 스크롤. 본문 위끝은 40 */
+    async function pinAtPeek() {
+      const user = userEvent.setup()
+      renderWithQuery(<App />)
+      await findList()
+      await toPeek(user)
+      const realRect = Element.prototype.getBoundingClientRect
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        if (this.matches('[data-testid="panel-scroll"]')) return new DOMRect(0, BODY_TOP, 360, 400)
+        const id = this.getAttribute('data-place-id')
+        if (id !== null) return new DOMRect(0, BODY_TOP + indexOf(Number(id)) * CARD_H - body().scrollTop, 360, CARD_H)
+        return realRect.call(this)
+      })
+      await user.click(screen.getByRole('button', { name: '지도 마커 선택' }))
+      expect(stopNow()).toBe('mid')
+      const before = indexOf(7)
+      expect(body().scrollTop).toBe(before * CARD_H)
+      return { user, before }
+    }
+
+    /** 지도가 테스트 장소 09 자리로 옮겨져 다시 조회한다(거리순이 바뀐다) */
+    async function refetchNearNine(before: number) {
+      act(() => useMapStore.getState().setView({ center: { lat: 37.5797, lng: 126.9705 }, radius: 3000, radiusClamped: false }))
+      await waitFor(() => expect(indexOf(7)).not.toBe(before))
+      expect(indexOf(7)).toBeGreaterThanOrEqual(0)
+    }
+
+    it('① 재조회로 카드 순서가 바뀌면 새 위치 기준으로 본문을 다시 맞춘다', async () => {
+      const { before } = await pinAtPeek()
+      await refetchNearNine(before)
+      expect(card(/테스트 장소 07/)).toHaveAttribute('aria-current', 'true')
+      expect(body().scrollTop).toBe(indexOf(7) * CARD_H)
+    })
+
+    it.each([
+      ['누름', () => fireEvent.pointerDown(body())],
+      ['휠', () => fireEvent.wheel(body())],
+      ['키', () => fireEvent.keyDown(body(), { key: 'ArrowDown' })],
+    ])('② 재조회 전에 사용자가 본문을 만지면(%s) 고정을 풀어 재조회 뒤 스크롤을 그대로 둔다', async (_label, touch) => {
+      const { before } = await pinAtPeek()
+      touch()
+      const kept = body().scrollTop
+      await refetchNearNine(before)
+      expect(body().scrollTop).toBe(kept)
+    })
+
+    it('③ 미리 고른 카드가 풀린 뒤(본문을 만지지 않고 다른 핀으로 상세를 열었다 머리 [✕]로 닫음) 재조회하면 맞추지 않는다', async () => {
+      const { user, before } = await pinAtPeek()
+      await user.click(screen.getByRole('button', { name: '다른 지도 마커 선택' }))
+      await screen.findByRole('heading', { level: 2, name: '테스트 장소 09' })
+      await user.click(screen.getByRole('button', { name: '상세 닫기' }))
+      expect(card(/테스트 장소 07/)).not.toHaveAttribute('aria-current')
+      const kept = body().scrollTop
+      await refetchNearNine(before)
+      expect(body().scrollTop).toBe(kept)
+    })
+  })
+
   it('중간에서 지도 핀을 누르면 상세를 연다. 상세 중 다른 핀은 단계를 그대로 둔다', async () => {
     const user = userEvent.setup()
     renderWithQuery(<App />)
