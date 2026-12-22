@@ -1,0 +1,103 @@
+/*
+ * 하단 시트(BottomSheet). 설계 v3 3.1, 스파이크 5절 1~5.
+ * - 데스크톱(enabled=false): 감싸개는 모두 display: contents. 이 한 묶음만 미디어 밖에 둔다.
+ * - 나머지 시트 규칙(위치·변환·overflow: clip·touch-action)은 모두 모바일 미디어 안.
+ * - 토큰은 아직 앱에 없어 대체값을 함께 적는다(값은 docs/design/ui-overhaul-tokens.md 5.6절).
+ */
+
+.sheet--off,
+.sheet--off > .sheet__head,
+.sheet--off > .sheet__content {
+  display: contents;
+}
+
+@media (max-width: 720px) {
+  /* 높이 = 부모 − 올림 윗선(top 인라인 값 ~ bottom 0)으로 고정하고 translateY로만 움직인다 */
+  .sheet--on {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    /* hidden이면 포커스·scrollIntoView가 이 상자를 스크롤해 시트 내용이 밀린다. clip은 스크롤 자체가 없다 */
+    overflow: clip;
+    background: var(--color-bg, #fff);
+    border-radius: var(--sheet-radius, 16px) var(--sheet-radius, 16px) 0 0;
+    box-shadow: var(--shadow-sheet, 0 -4px 16px rgb(20 35 28 / 12%));
+    transform: translateY(var(--sheet-y, 0px));
+    transition: transform var(--sheet-motion, 240ms) var(--sheet-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+    will-change: transform;
+  }
+
+  .sheet--on[data-dragging] {
+    transition: none;
+  }
+
+  .sheet--on > .sheet__head {
+    flex: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* 가로로 스크롤하는 줄(칩 줄)은 부모가 data-sheet-zone="pan-x"를 단다 */
+  .sheet--on [data-sheet-zone='pan-x'] {
+    touch-action: pan-x;
+    overscroll-behavior-x: contain;
+  }
+
+  .sheet--on > .sheet__content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  /* 손잡이 줄: 높이 44px 전체가 누름 영역(지도 쪽으로 넓히지 않음, 명세 1.2 (ㄱ)), 막대 40×5는 가운데 */
+  .sheet__handle-row {
+    flex: none;
+  }
+
+  .sheet__handle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: var(--sheet-handle-h, 44px);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .sheet__handle:focus-visible {
+    outline-offset: -4px;
+  }
+
+  .sheet__handle-bar {
+    width: var(--sheet-handle-bar-w, 40px);
+    height: var(--sheet-handle-bar-h, 5px);
+    border-radius: var(--radius-pill, 999px);
+    background: var(--color-control-border, var(--moss, #76877e));
+  }
+
+  /* 목록 상자(부모의 .sidebar__body): 올림이 아니면 스크롤 막기. clip이면 scrollTop = 0 되돌리기가 먹지 않아 hidden */
+  .sheet--on [data-sheet-body='locked'] {
+    overflow-y: hidden;
+    touch-action: none;
+  }
+
+  .sheet--on [data-sheet-body='scroll'] {
+    overflow-y: auto;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+  }
+}
+
+@media (max-width: 720px) and (prefers-reduced-motion: reduce) {
+  .sheet--on {
+    transition-duration: 0ms;
+  }
+}
