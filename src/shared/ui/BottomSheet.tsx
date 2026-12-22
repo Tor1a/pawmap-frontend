@@ -192,7 +192,8 @@ export function BottomSheet({
       if (current !== 'full' && allowedNow.includes('full')) request('full', 'focus')
       const timer = window.setTimeout(() => {
         timers.delete(timer)
-        if (target.isConnected) target.scrollIntoView({ block: 'center' })
+        // 그사이 포커스가 다른 곳으로 갔으면 앞 칸으로 스크롤하지 않는다
+        if (target.isConnected && document.activeElement === target) target.scrollIntoView({ block: 'center' })
       }, SHEET_FOCUS_SCROLL_DELAY_MS)
       timers.add(timer)
     }

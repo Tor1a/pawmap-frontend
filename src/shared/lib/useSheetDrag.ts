@@ -177,6 +177,8 @@ export function useSheetDrag(options: UseSheetDragOptions): SheetDrag {
       velocityWindowMs = SHEET_VELOCITY_WINDOW_MS,
     } = live.current
     const last = g.samples[g.samples.length - 1]
+    // 손가락을 멈춘 채 들고 있으면 touchmove가 오지 않는다. 놓는 시각에 같은 좌표 표본을 더해 멈춘 시간을 속도에 넣는다
+    g.samples.push({ t: now(), y: last.y })
     const releaseY = rubberBand(g.startSheetY + (last.y - g.startY), stopTops, allowed)
     const velocity = releaseVelocity(g.samples, velocityWindowMs)
     const next = pickStop(releaseY, velocity, stopTops, allowed, flingVelocity)
@@ -187,7 +189,7 @@ export function useSheetDrag(options: UseSheetDragOptions): SheetDrag {
     window.setTimeout(() => {
       suppressClick.current = false
     }, 0)
-  }, [])
+  }, [now])
 
   const zoneOf = useCallback(
     (target: EventTarget | null): Zone => {
@@ -281,6 +283,7 @@ export function useSheetDrag(options: UseSheetDragOptions): SheetDrag {
     (e: ReactPointerEvent<Element> | PointerEvent) => {
       const sheet = sheetRef.current
       if (!live.current.enabled || !sheet) return
+      if (gesture.current) return // 이미 끄는(또는 판정 중인) 동작이 있으면 새 포인터는 무시한다
       if (!begin(e.clientX, e.clientY, 'head')) return // 허용 단계 하나(제보 올림 고정)면 아무 일도 없다
       const pointerId = e.pointerId
       try {
