@@ -14,11 +14,13 @@ import type { LocationCandidate } from './shared/api'
 import { MAX_RADIUS_M } from './shared/lib/geo'
 import { watchBfcacheReturn } from './shared/lib/loginDraft'
 import { useIsBodyScrollDesktop, useIsMobile, useIsShortDesktop } from './shared/lib/useMediaQuery'
+import { BottomSheet } from './shared/ui/BottomSheet'
 import { SidebarDetail, type SidebarDetailHandle } from './SidebarDetail'
 import { SidebarHeader } from './SidebarHeader'
 import { useLanding } from './useLanding'
 import { useLoginDraft } from './useLoginDraft'
 import type { ReportRestore } from './useReportRestore'
+import { useSheetLayout, type SheetMode } from './useSheetLayout'
 import { useSubmissionAssembly } from './useSubmissionAssembly'
 
 // 지도(features/map)와 장소(features/place)를 조립하는 화면.
@@ -170,62 +172,98 @@ export function AppLayout() {
   // 모바일과 높이 700 이하 데스크톱에서 상세가 열린 동안은 브랜드 줄만 남기고 머리를 접는다(탐색 필터 명세 1.3, 1.3-1 규칙 1).
   const headCollapsed = detailOpen && (isMobile || isShortDesktop)
 
+  // 모바일 시트(설계 v3 3.2, 5절 제보 중 시트 표). 데스크톱은 시트를 끄고(감싸개 display: contents) 지금 배치 그대로다.
+  const { flow, session } = submission.submission
+  const sheetMode: SheetMode = submission.active
+    ? flow.step === 'pick'
+      ? session === 'signedOut'
+        ? 'pickSignedOut'
+        : 'pick'
+      : 'form'
+    : detailOpen
+      ? 'detail'
+      : 'list'
+  const { layoutRef, probeRef, headBoxRef, ...sheet } = useSheetLayout({ enabled: isMobile, mode: sheetMode })
+
   return (
-    <div className={submission.layoutClass ? `layout ${submission.layoutClass}` : 'layout'}>
+    <div ref={layoutRef} className={submission.layoutClass ? `layout ${submission.layoutClass}` : 'layout'}>
       <aside ref={sidebarRef} className="sidebar">
-        <SidebarHeader
-          locationStatus={locationStatus}
-          onSelectLocation={selectLocation}
-          filterBar={{
-            filters,
-            activeCount,
-            onSetPetType: setPetType,
-            onToggleCategory: toggleCategory,
-            onToggle: toggle,
-            onReset: resetFilters,
-            firstCategoryRef,
-          }}
-          collapsed={headCollapsed}
-          submission={submission.header}
-          entryRef={entryRef}
-          onLogin={loginDraft.onLogin}
-        />
-        <div ref={bodyRef} className="sidebar__body" data-testid="panel-scroll">
-          {submission.signInNotice > 0 && (
-            <SubmissionSignInBand requests={submission.signInNotice} onClose={closeSignInNotice} />
-          )}
-          {submission.active ? (
-            <SubmissionPanel submission={submission.submission} />
-          ) : (
-            selectedPlaceId !== null && (
-              <SidebarDetail
-                ref={detailRef}
-                placeId={selectedPlaceId}
-                onClose={closeDetail}
-                landing={landing.landing}
-                onCloseLanding={landing.clear}
-                onEditLanding={landing.edit}
-                reportRestore={reportRestore}
-                onCloseReportRestore={() => setReportRestore(null)}
-              />
-            )
-          )}
-          {/* 제보 중에는 목록을 숨긴다. 스크롤 맞춤이 같은 요소를 계속 보도록 지우지 않고 숨긴다. */}
-          <div ref={listRef} className="sidebar__list" data-testid="list-scroll" tabIndex={-1} hidden={submission.active}>
-            <PlaceList
-              places={places.data}
-              isPending={places.isPending}
-              isError={places.isError}
-              onRetry={retryPlaces}
-              selectedPlaceId={selectedPlaceId}
-              onSelect={selectPlace}
-              filtersActive={activeCount > 0}
-              onResetFilters={resetFilters}
-              clampedKm={radiusClamped ? MAX_RADIUS_M / 1000 : undefined}
-              emptyAction={<SubmissionListEntry {...submission.header.entry} />}
+        <BottomSheet
+          enabled={isMobile}
+          stop={sheet.stop}
+          allowed={sheet.allowed}
+          stopTops={sheet.stopTops}
+          onRequestStop={sheet.requestStop}
+          onDragStart={sheet.onDragStart}
+          onSettle={sheet.onSettle}
+          headBoxRef={headBoxRef}
+          handleLabel={sheet.handleLabel}
+          bodyRef={bodyRef}
+          raiseOnInputFocus={false}
+          keyboardInsetVar={false}
+          head={
+            <SidebarHeader
+              locationStatus={locationStatus}
+              onSelectLocation={selectLocation}
+              filterBar={{
+                filters,
+                activeCount,
+                onSetPetType: setPetType,
+                onToggleCategory: toggleCategory,
+                onToggle: toggle,
+                onReset: resetFilters,
+                firstCategoryRef,
+              }}
+              collapsed={headCollapsed}
+              submission={submission.header}
+              entryRef={entryRef}
+              onLogin={loginDraft.onLogin}
             />
+          }
+        >
+          <div ref={bodyRef} className="sidebar__body" data-testid="panel-scroll">
+            {submission.signInNotice > 0 && <SubmissionSignInBand requests={submission.signInNotice} onClose={closeSignInNotice} />}
+            {submission.active ? (
+              <SubmissionPanel submission={submission.submission} />
+            ) : (
+              selectedPlaceId !== null && (
+                <SidebarDetail
+                  ref={detailRef}
+                  placeId={selectedPlaceId}
+                  onClose={closeDetail}
+                  landing={landing.landing}
+                  onCloseLanding={landing.clear}
+                  onEditLanding={landing.edit}
+                  reportRestore={reportRestore}
+                  onCloseReportRestore={() => setReportRestore(null)}
+                />
+              )
+            )}
+            {/* 제보 중에는 목록을 숨긴다. 스크롤 맞춤이 같은 요소를 계속 보도록 지우지 않고 숨긴다.
+                모바일에서 상세가 열린 동안에도 마운트를 유지한 채 숨긴다(설계 v3 덧붙임 2.1: App.css가 이 속성으로 접는다). */}
+            <div
+              ref={listRef}
+              className="sidebar__list"
+              data-testid="list-scroll"
+              tabIndex={-1}
+              hidden={submission.active}
+              data-detail-open={isMobile && detailOpen ? '' : undefined}
+            >
+              <PlaceList
+                places={places.data}
+                isPending={places.isPending}
+                isError={places.isError}
+                onRetry={retryPlaces}
+                selectedPlaceId={selectedPlaceId}
+                onSelect={selectPlace}
+                filtersActive={activeCount > 0}
+                onResetFilters={resetFilters}
+                clampedKm={radiusClamped ? MAX_RADIUS_M / 1000 : undefined}
+                emptyAction={<SubmissionListEntry {...submission.header.entry} />}
+              />
+            </div>
           </div>
-        </div>
+        </BottomSheet>
         {/* 머리를 접을 때 함께 숨지 않도록 머리 밖에 둔다(C-5). */}
         <p className="visually-hidden" role="status" aria-live="polite" data-testid="filter-announcement">
           {filterAnnouncement}
@@ -241,6 +279,8 @@ export function AppLayout() {
           {...submission.map}
         />
       </main>
+      {/* 조회 높이 탐침(height: 100lvh). 키보드·주소창에 흔들리지 않는 높이를 잰다(설계 v3 4.2). 모바일에만 둔다 */}
+      {isMobile && <div ref={probeRef} className="sheet-probe" aria-hidden="true" />}
     </div>
   )
 }
