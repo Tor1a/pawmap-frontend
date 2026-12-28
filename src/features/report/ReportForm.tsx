@@ -133,13 +133,13 @@ export function ReportForm({
   // 404는 입력을 닫고 띠를 옮기므로(onGone) 여기서는 보이지 않는다.
   const lastError = showError && report.error && !(report.error instanceof ApiError && report.error.status === 404) ? report.error : null
   const lastStatus = lastError instanceof ApiError ? lastError.status : null
-  // login이면 띠 안에 [로그인]을 둔다(C-02).
+  // login이면 띠 안에 [로그인]을 둔다(C-02, 401의 C-10). 403·409·네트워크 오류 띠에는 두지 않는다.
   const band: { tone: 'info' | 'error'; text: string; login: boolean } | null = bandDismissed
     ? null
     : pressedWhileSignedOut || (signedOut && lastStatus !== 401)
       ? { tone: 'info', text: SIGN_IN_TO_REPORT, login: true }
       : lastError !== null
-        ? { tone: 'error', text: reportErrorMessage(lastError, target.type), login: false }
+        ? { tone: 'error', text: reportErrorMessage(lastError, target.type), login: lastStatus === 401 }
         : null
 
   const showBandAgain = () => {

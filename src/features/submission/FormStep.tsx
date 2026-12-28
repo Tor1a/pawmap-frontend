@@ -63,7 +63,7 @@ export function FormStep({ flow, submitting, onEdit, onSubmit, onShowOnMap, onCh
     flow.auth === 'signInRequired'
       ? { tone: 'info' as const, text: SIGN_IN_REQUIRED, login: true }
       : flow.auth === 'lost'
-        ? { tone: 'error' as const, text: AUTH_LOST, login: false }
+        ? { tone: 'error' as const, text: AUTH_LOST, login: true }
         : flow.submitError
           ? { tone: 'error' as const, text: SUBMIT_FAILED[flow.submitError], login: false }
           : null
