@@ -1107,7 +1107,9 @@ describe('fe-senior: 모바일 R-10 띠 ✕ 뒤 포커스(C1-R 지적 1)', () =>
     await leaveFromPlaceReport401(user)
     resetMockCommunity()
     setViewportMatches((query) => query === '(max-width: 720px)' || query === '(prefers-reduced-motion: reduce)')
-    await comeBack()
+    // 모바일(C1b)은 [로그아웃]이 메뉴 서랍 안에만 있어 머리 대신 세션 상태로 돌아옴을 기다린다(선택자만, 표 밖)
+    await returnFromLogin()
+    await waitFor(() => expect(useSession.getState().status).toBe('signedIn'))
 
     const band = (await screen.findByText(W35)).closest('.notice-band') as HTMLElement
     expect(within(detailBox()).getByRole('alert')).toHaveTextContent('장소를 찾을 수 없어요.')

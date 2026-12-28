@@ -218,7 +218,6 @@ describe('useSheetLayout 화면 종류별 허용 단계', () => {
 
   it.each([
     ['pick', 'peek'],
-    ['pickSignedOut', 'mid'],
     ['form', 'full'],
   ] as const)('제보 %s는 %s 고정이고, 끝나면 시작 전 단계로 돌아간다', (mode, fixed) => {
     const { rerender } = render(<Harness enabled mode="list" />)

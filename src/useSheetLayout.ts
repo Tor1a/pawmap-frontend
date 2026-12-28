@@ -7,20 +7,18 @@ import { bodyHiddenHeight, frameHeight, mobileViewport, orderStops, rawStopTops 
  * 시트 머리·본문이 무엇을 보여 주는지(설계 v3 5절 제보 중 시트 표, 6절).
  * - list: 목록. 세 단계
  * - detail: 장소 상세. 중간·올림만
- * - pick: 제보 위치 고르기 S-03(로그인). 내림 고정
- * - pickSignedOut: S-03 비로그인(문구 PR 병합 전). 중간 고정
+ * - pick: 제보 위치 고르기 S-03. 비로그인이어도 내림 고정이다(C1b, 명세 8.2-1 "문구 PR 병합 뒤")
  * - form: 제보 근처 확인·양식 S-04~. 올림 고정
  */
-export type SheetMode = 'list' | 'detail' | 'pick' | 'pickSignedOut' | 'form'
+export type SheetMode = 'list' | 'detail' | 'pick' | 'form'
 
 /** 고정 단계 하나만 쓰는 화면. 손잡이 줄을 그리지 않고 단계 순서 규칙을 적용하지 않는다 */
-const FIXED_STOP: Partial<Record<SheetMode, SheetStop>> = { pick: 'peek', pickSignedOut: 'mid', form: 'full' }
+const FIXED_STOP: Partial<Record<SheetMode, SheetStop>> = { pick: 'peek', form: 'full' }
 
 /** 화면 종류별 허용 단계(참조를 고정해 시트 쪽 effect가 렌더마다 다시 돌지 않게 한다). 목록은 단계 순서 규칙이 정한다 */
 const ALLOWED: Record<Exclude<SheetMode, 'list'>, readonly SheetStop[]> = {
   detail: ['mid', 'full'],
   pick: ['peek'],
-  pickSignedOut: ['mid'],
   form: ['full'],
 }
 

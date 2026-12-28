@@ -1,4 +1,4 @@
-import { type MouseEvent, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type MouseEvent, type PointerEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { loginStartOptions } from './features/auth/loginOptions'
 import { useRefreshMemberOnSignIn, useRestoreSession } from './features/auth/useAuthActions'
 import { KakaoMap } from './features/map/KakaoMap'
@@ -22,6 +22,7 @@ import { useIsBodyScrollDesktop, useIsMobile, useIsShortDesktop } from './shared
 import { isTextEntry } from './shared/lib/useSheetDrag'
 import { BottomSheet } from './shared/ui/BottomSheet'
 import { MapTopBar } from './MapTopBar'
+import { MobileMenu } from './MobileMenu'
 import { SheetHead } from './SheetHead'
 import { SidebarDetail, type SidebarDetailHandle } from './SidebarDetail'
 import { SidebarHeader } from './SidebarHeader'
@@ -133,7 +134,11 @@ export function AppLayout() {
   const submission = useSubmissionAssembly({
     places: places.data,
     selectedPlaceId,
-    openPlace,
+    // 제보 중 마커·근처 항목으로 닫고 연 상세도 모바일은 카드·핀과 같은 열 때 포커스를 준다(C1b BUG-1·2, 설계 2.8 정정)
+    openPlace: (id, from) => {
+      if (from === 'exit' && isMobile) focusDetailOnOpen.current = true
+      openPlace(id)
+    },
     clearSelection: () => changeSelection(null),
     land: landing.land,
     clearLanding: landing.clear,
@@ -186,13 +191,13 @@ export function AppLayout() {
   // 모바일 상세 머리 줄의 [✕]. 이름이 없는 상세에서 포커스가 갈 곳이다(C1-0 v3 F-1)
   const detailCloseRef = useRef<HTMLButtonElement>(null)
 
-  // S-02 띠를 ✕로 닫으면 상세가 열려 있으면 상세 머리(디자인 2.3), 없으면 띠 바로 앞 요소인 머리 진입점으로
-  // 포커스를 돌려준다(components.md 5.1 접근성 "띠가 있던 자리 바로 앞 요소").
+  // S-02 띠를 ✕로 닫으면 상세가 열려 있으면 상세 머리(디자인 2.3), 없으면 띠를 띄운 진입점으로 포커스를 돌려준다
+  // (components.md 5.1 접근성, C1b 설계 v2 2.8절). 진입점 ref와 출처는 아래 "제보를 닫은 뒤 포커스"에 있다.
   const entryRef = useRef<HTMLButtonElement>(null)
   const closeSignInNotice = () => {
     submission.clearSignInNotice()
     if (detailRef.current) detailRef.current.focusHead()
-    else entryRef.current?.focus()
+    else focusEntryOrigin()
   }
 
   // 제보 중에는 상세를 그리지 않으므로(아래) 머리도 접지 않는다.
@@ -201,18 +206,26 @@ export function AppLayout() {
   const headCollapsed = detailOpen && (isMobile || isShortDesktop)
 
   // 모바일 시트(설계 v3 3.2, 5절 제보 중 시트 표). 데스크톱은 시트를 끄고(감싸개 display: contents) 지금 배치 그대로다.
-  const { flow, session } = submission.submission
-  const sheetMode: SheetMode = submission.active
-    ? flow.step === 'pick'
-      ? session === 'signedOut'
-        ? 'pickSignedOut'
-        : 'pick'
-      : 'form'
-    : detailOpen
-      ? 'detail'
-      : 'list'
+  const { flow } = submission.submission
+  // 위치 고르기는 비로그인이어도 내림 고정이다(C1b, 명세 8.2-1 "문구 PR 병합 뒤")
+  const sheetMode: SheetMode = submission.active ? (flow.step === 'pick' ? 'pick' : 'form') : detailOpen ? 'detail' : 'list'
   const { layoutRef, probeRef, topBarRef, headBoxRef, sheetHandleRef, ...sheet } = useSheetLayout({ enabled: isMobile, mode: sheetMode })
-  const picking = sheetMode === 'pick' || sheetMode === 'pickSignedOut'
+  const picking = sheetMode === 'pick'
+
+  // P-1(C1b 보충 3.3절): 모바일 위치 고르기(내림 고정) 동안 시트 본문 scrollTop은 늘 0이다.
+  // 잠긴 본문이 코드로 올라가면(펼친 제공자 줄 보정 L-5a, 포커스 스크롤) 막대 윗부분이 잘린 채 되돌릴 수 없고,
+  // 막대 측정(useSheetLayout)이 스크롤만큼 작게 잰다. scroll은 위로 올라오지 않으므로 본문 상자에 직접 단다(MA-4)
+  const lockBodyTop = isMobile && sheetMode === 'pick'
+  useEffect(() => {
+    const body = bodyRef.current
+    if (!lockBodyTop || !body) return
+    body.scrollTop = 0
+    const onScroll = () => {
+      if (body.scrollTop !== 0) body.scrollTop = 0
+    }
+    body.addEventListener('scroll', onScroll, { passive: true })
+    return () => body.removeEventListener('scroll', onScroll)
+  }, [lockBodyTop, bodyRef])
 
   // ── [내 위치](모바일, PR-C 설계 v3 5절). 실패해도 지도는 그대로이고 S-5b 한 줄을 띄운다 ──
   const relocator = useRelocate()
@@ -398,13 +411,73 @@ export function AppLayout() {
       })
   const locateNotice = locateFailure.count > 0 ? <LocateNotice attempt={locateFailure.count} /> : undefined
 
-  // 내림에서 임시 줄 [로그인]을 누르면 제공자 목록이 화면 밖에 펼쳐지므로 중간으로 올린다(C1-0 v3 R-8).
-  // 로그인 쪽 버튼에만 aria-expanded가 있다(로그아웃은 잡지 않음). AccountMenu는 LoginStart look="header"로 같은 클래스를 유지한다
-  const raiseForLogin = (e: MouseEvent) => {
-    if (sheet.stop === 'peek' && e.target instanceof Element && e.target.closest('.account__button[aria-expanded]')) {
-      sheet.requestStop('mid')
-    }
+  // ── 모바일 메뉴 서랍(C1b 설계 v2 2.4·2.5절) ──
+  // 열림은 여기 useState 하나이고 저장·복원하지 않는다(새로고침·로그인 복귀·복원 뒤 늘 닫힘, 디자인팀장 D-c 조건 3).
+  // 뒤 화면 inert는 이 값으로 같은 렌더에서 건다. 그래서 닫힌 뒤 도는 effect는 모두 inert가 풀린 DOM을 본다(C-4).
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const menuId = useId()
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
+  const focusMenuAfterClose = useRef(false)
+  // 열린 채 데스크톱 폭이 되면 닫는다. 메뉴 버튼이 없어지므로 포커스는 옮기지 않는다
+  if (!isMobile && drawerOpen) setDrawerOpen(false)
+  // [✕]·Esc·가림막: 닫고 다음 커밋 뒤 메뉴 버튼으로 돌려준다
+  const closeDrawer = () => {
+    focusMenuAfterClose.current = true
+    setDrawerOpen(false)
   }
+  useEffect(() => {
+    if (drawerOpen || !focusMenuAfterClose.current) return
+    focusMenuAfterClose.current = false
+    menuButtonRef.current?.focus()
+  }, [drawerOpen])
+  // 제공자 화면에서 뒤로 가기로 bfcache에서 돌아오면(persisted) 앱이 다시 마운트되지 않는다.
+  // 열려 있던 서랍은 [✕]와 같은 경로로 닫는다(D-c 조건 3, 디자인팀장 c1bx 2번). 닫힘 움직임·낭독은 없다
+  useEffect(() => {
+    if (!drawerOpen) return
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return
+      focusMenuAfterClose.current = true
+      setDrawerOpen(false)
+    }
+    window.addEventListener('pageshow', onPageShow)
+    return () => window.removeEventListener('pageshow', onPageShow)
+  }, [drawerOpen])
+  // "장소 제보": 같은 처리기에서 닫고 제보를 시작한다(한 렌더). 포커스는 S-02 띠·단계 이름이 가져간다
+  const startFromMenu = () => {
+    entryOrigin.current = 'menu'
+    setDrawerOpen(false)
+    submission.header.entry.onStart()
+  }
+
+  // ── 제보를 닫은 뒤 포커스(C1b 설계 v2 2.8절, 디자인팀장 D-b) ──
+  // 진입점을 누를 때 출처를 적어 둔다. 제보가 끝나 S-00으로 돌아오면(상세가 열려 있지 않으면) 그 버튼으로 돌려준다.
+  // 마커·근처 항목으로 버림과 등록 성공은 같은 처리기에서 상세를 열므로(useSubmissionFlow.run → onExit) 이 조건에 걸러진다.
+  // 로그인 복귀로 되살린 제보처럼 출처가 없으면 대체 자리로 간다.
+  const entryOrigin = useRef<'header' | 'listEnd' | 'empty' | 'menu' | null>(null)
+  const listEndEntryRef = useRef<HTMLButtonElement>(null)
+  const emptyEntryRef = useRef<HTMLButtonElement>(null)
+  // 연 버튼이 사라졌을 때(빈 결과가 목록으로 바뀜, 숨김, 비활성)의 대체 자리. 모바일은 결과 줄, 데스크톱은 머리 진입점
+  const resultLineRef = useRef<HTMLParagraphElement>(null)
+  const startFrom = (origin: 'header' | 'listEnd' | 'empty') => () => {
+    entryOrigin.current = origin
+    submission.header.entry.onStart()
+  }
+  const focusEntryOrigin = () => {
+    const refs = { header: entryRef, listEnd: listEndEntryRef, empty: emptyEntryRef, menu: menuButtonRef }
+    const origin = entryOrigin.current ? refs[entryOrigin.current].current : null
+    const usable = origin && origin.isConnected && !origin.disabled && !origin.closest('[hidden]')
+    const target = usable ? origin : isMobile ? resultLineRef.current : entryRef.current
+    target?.focus()
+  }
+  const wasSubmitting = useRef(submission.active)
+  useEffect(() => {
+    const was = wasSubmitting.current
+    wasSubmitting.current = submission.active
+    if (!was || submission.active || selectedPlaceId !== null) return
+    focusEntryOrigin()
+    // 판단은 제보가 끝난 커밋에서 한 번만 한다(M-4)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [submission.active, selectedPlaceId])
 
   return (
     <LoginStartContext.Provider value={loginOptions}>
@@ -413,6 +486,7 @@ export function AppLayout() {
         className={submission.layoutClass ? `layout ${submission.layoutClass}` : 'layout'}
         style={sheet.layoutStyle}
         data-sheet-dragging={isMobile && sheet.dragging ? '' : undefined}
+        inert={drawerOpen}
       >
         {isMobile && (
           <MapTopBar
@@ -420,6 +494,10 @@ export function AppLayout() {
             onSelectLocation={selectLocation}
             searchDisabled={submission.header.searchDisabled}
             disabledPlaceholder={SEARCH_DISABLED}
+            menuOpen={drawerOpen}
+            menuId={menuId}
+            onOpenMenu={() => setDrawerOpen(true)}
+            menuButtonRef={menuButtonRef}
           />
         )}
         {/* 이름은 모바일 시트 영역에만 붙인다. 데스크톱 DOM은 바꾸지 않는다(명세 8절, fe-part-lead 결정 12-22, E-8) */}
@@ -455,10 +533,8 @@ export function AppLayout() {
                     onReset: resetFilters,
                     firstCategoryRef,
                   }}
-                  entry={submission.header.entry}
-                  entryRef={entryRef}
-                  onLogin={loginDraft.onLogin}
-                  onTempLineClickCapture={raiseForLogin}
+                  filterDisabled={submission.header.filterDisabled}
+                  resultRef={resultLineRef}
                   locateNotice={noticeScope === 'list' ? locateNotice : undefined}
                   onCloseDetail={closeDetail}
                   detailCloseRef={detailCloseRef}
@@ -478,7 +554,7 @@ export function AppLayout() {
                     firstCategoryRef,
                   }}
                   collapsed={headCollapsed}
-                  submission={submission.header}
+                  submission={{ ...submission.header, entry: { ...submission.header.entry, onStart: startFrom('header') } }}
                   entryRef={entryRef}
                   onLogin={loginDraft.onLogin}
                 />
@@ -527,7 +603,12 @@ export function AppLayout() {
                   filtersActive={activeCount > 0}
                   onResetFilters={resetFilters}
                   clampedKm={radiusClamped ? MAX_RADIUS_M / 1000 : undefined}
-                  emptyAction={<SubmissionListEntry {...submission.header.entry} />}
+                  emptyAction={
+                    <SubmissionListEntry {...submission.header.entry} onStart={startFrom('empty')} showReason={isMobile} ref={emptyEntryRef} />
+                  }
+                  listEnd={
+                    <SubmissionListEntry {...submission.header.entry} onStart={startFrom('listEnd')} showReason={isMobile} ref={listEndEntryRef} />
+                  }
                 />
               </div>
             </div>
@@ -565,6 +646,10 @@ export function AppLayout() {
         {/* 조회 높이 탐침(height: 100lvh). 키보드·주소창에 흔들리지 않는 높이를 잰다(설계 v3 4.2). 모바일에만 둔다 */}
         {isMobile && <div ref={probeRef} className="sheet-probe" aria-hidden="true" />}
       </div>
+      {/* 서랍은 document.body로 포털한다(.layout 밖이라 inert에 막히지 않음). 서랍 [로그인]이 같은 제공자 목록을 받도록 공급자 안에 둔다(D-4, MA-2) */}
+      {isMobile && (
+        <MobileMenu open={drawerOpen} id={menuId} onClose={closeDrawer} onStart={startFromMenu} entry={submission.header.entry} />
+      )}
     </LoginStartContext.Provider>
   )
 }

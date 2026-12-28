@@ -1,0 +1,75 @@
+/* ── 모달 서랍 틀(Drawer, 명세 8.1, 목업 ui-overhaul-menu-*-360). 토큰만 쓴다(M-8) ──
+   document.body에 포털로 붙어 화면 전체를 덮는다. 쌓임은 앱의 어떤 층(검색 후보 z 10 포함)보다 위다.
+   닫히면 DOM에서 빠지므로 남는 막이 없다(디자인팀장 D-c 조건 1). */
+.drawer-root {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+}
+
+.drawer__scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--color-ink);
+  opacity: 0.4;
+}
+
+/* 세로 3칸: 머리 · 가운데(넘치면 스크롤) · 바닥(늘 보임, D-c 조건 2) */
+.drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(296px, 100%);
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) 0;
+  background: var(--color-bg);
+  box-shadow: var(--shadow-sheet);
+}
+
+.drawer__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.drawer__close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-ink);
+  font-size: var(--fs-name);
+  cursor: pointer;
+}
+
+.drawer__close:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-offset));
+}
+
+.drawer__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.drawer__foot {
+  flex: none;
+  padding: var(--space-4);
+  font-size: var(--fs-caption);
+  color: var(--color-ink-muted);
+}

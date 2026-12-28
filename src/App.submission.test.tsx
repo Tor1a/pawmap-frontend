@@ -11,7 +11,7 @@ import { failOnce } from './test/mockFailures'
 import { renderWithQuery } from './test/render'
 import { spyScrollIntoView } from './test/scrollIntoView'
 import { server } from './test/server'
-import { setViewportMatches } from './test/media'
+import { setMobileViewport, setViewportMatches } from './test/media'
 import { stubGeolocation } from './test/geolocation'
 
 // 카카오맵 SDK는 jsdom에서 로드할 수 없다. 이 파일 안에서 대역을 따로 정의한다(다른 테스트 파일의 대역은 건드리지 않는다).
@@ -443,8 +443,8 @@ describe('제보 중 로그인이 풀림(v2 2.2)', () => {
 
     act(() => useSession.getState().signOut())
     expect(screen.getByText(C01)).toBeInTheDocument()
-    // 좁은 화면에서 '로그인'이 보이도록 위치 고르기 배치를 뗀다.
-    expect(document.querySelector('.layout')).not.toHaveClass('layout--picking')
+    // 비로그인이어도 위치 고르기 배치를 그대로 둔다. [로그인]은 아래 막대 안 C-01 띠에 있다(C1b, 명세 8.2-1 "문구 PR 병합 뒤")
+    expect(document.querySelector('.layout')).toHaveClass('layout--picking')
 
     // ✕로 닫아도 다음 누름에서 다시 보인다.
     await user.click(screen.getByRole('button', { name: '안내 닫기' }))
@@ -1934,19 +1934,24 @@ describe('모바일 제보 중 시트(PR-C C1-0 v3 5절 제보 중 시트 표)',
     expect(announcement()).toBe(before)
   })
 
-  it('위치 고르기 중 로그아웃되면 중간 고정이고 임시 줄([로그인])이 보인다. 다시 로그인하면 내림으로 돌아간다', async () => {
+  it('위치 고르기 중 로그아웃돼도 내림 고정·손잡이 없음이고, C-01 띠([로그인])는 아래 막대 안에 있다. 다시 로그인해도 내림 그대로다', async () => {
     const user = await renderSignedIn()
     await startPick(user)
     expect(stopNow()).toBe('peek')
 
     act(() => useSession.getState().signOut())
-    expect(stopNow()).toBe('mid')
+    expect(stopNow()).toBe('peek')
     expect(handle()).not.toBeInTheDocument()
-    expect(within(document.querySelector('.sheet__head') as HTMLElement).getByRole('button', { name: '로그인' })).toBeInTheDocument()
+    expect(document.querySelector('.layout')).toHaveClass('layout--picking')
+    const band = bandOf(C01)
+    expect(band).toHaveClass('submission-panel__signin-band')
+    expect(document.querySelector('.submission-step--pick')).toContainElement(band)
+    expect(within(band).getByRole('button', { name: '로그인' })).toBeInTheDocument()
     expect(announcement()).toBe('')
 
     await signIn()
-    await waitFor(() => expect(stopNow()).toBe('peek'))
+    await waitFor(() => expect(screen.queryByText(C01)).not.toBeInTheDocument())
+    expect(stopNow()).toBe('peek')
   })
 
   it('새 장소 등록 결과(S-11)는 상세를 올림으로 열고, 닫으면 제보 시작 전 단계로 돌아간다', async () => {
@@ -2107,7 +2112,7 @@ describe('모바일 보강(C1-R 지적 1·2)', () => {
     expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument()
 
     act(() => setViewportMatches(MOBILE))
-    expect(screen.queryByRole('button', { name: '장소 제보' })).not.toBeInTheDocument()
+    expect(within(document.querySelector('.sheet__head') as HTMLElement).queryByRole('button', { name: '장소 제보' })).not.toBeInTheDocument()
     await user.click(within(bandOf(C01)).getByRole('button', { name: '안내 닫기' }))
     expect(screen.queryByText(C01)).not.toBeInTheDocument()
     expect(headClose()).toHaveFocus()
@@ -2128,15 +2133,16 @@ describe('모바일 보강(C1-R 지적 1·2)', () => {
     expect(document.querySelector('.place-detail')).toBe(detail)
   })
 
-  it('R-8: 로그인 뒤 임시 줄 [로그아웃]을 눌러도 단계는 그대로다', async () => {
+  it('R-8: 로그인 뒤 서랍 [로그아웃]을 눌러도 단계는 그대로다', async () => {
     setViewportMatches(MOBILE)
     const user = await renderSignedIn()
     screen.getByRole('button', { name: /높이 조절/ }).focus()
     await user.keyboard('{ArrowDown}')
     expect(stopNow()).toBe('peek')
 
-    await user.click(await screen.findByRole('button', { name: '로그아웃' }))
-    await screen.findByRole('button', { name: '로그인' })
+    await user.click(screen.getByRole('button', { name: '메뉴' }))
+    await user.click(await within(screen.getByRole('dialog', { name: '메뉴' })).findByRole('button', { name: '로그아웃' }))
+    await within(screen.getByRole('dialog', { name: '메뉴' })).findByRole('button', { name: '로그인' })
     expect(stopNow()).toBe('peek')
   })
 
@@ -2228,9 +2234,12 @@ describe('모바일 교차 리뷰 반영(C1-X 1·2·8)', () => {
     it.each([
       ['터치', async (user: ReturnType<typeof userEvent.setup>) => user.click(entry())],
       [
-        'Enter',
+        // 내림에서 목록 끝 진입점은 화면 밖이다(키보드로 가면 1.2 규칙으로 먼저 올라간다). 키보드로 내림에서 여는 길은 메뉴다(C1b)
+        'Enter(메뉴)',
         async (user: ReturnType<typeof userEvent.setup>) => {
-          entry().focus()
+          screen.getByRole('button', { name: '메뉴' }).focus()
+          await user.keyboard('{Enter}')
+          within(screen.getByRole('dialog', { name: '메뉴' })).getByRole('button', { name: '장소 제보' }).focus()
           await user.keyboard('{Enter}')
         },
       ],
@@ -2312,5 +2321,231 @@ describe('모바일 교차 리뷰 반영(C1-X 1·2·8)', () => {
       await screen.findByRole('list', { name: '장소 목록' })
       expect(screen.queryAllByText(FAILED)).toHaveLength(0)
     })
+  })
+})
+
+// C1b 포커스 복귀(설계 v2 2.8절, 디자인팀장 D-b). 연 버튼으로 돌려주는 것은 제보 전 화면(S-00)으로 돌아갈 때뿐이다.
+describe('제보를 닫은 뒤 포커스(C1b 2.8)', () => {
+  const listEndButton = () =>
+    within(screen.getByRole('list', { name: '장소 목록' }).nextElementSibling as HTMLElement).getByRole('button', { name: '장소 제보' })
+  const emptyButton = async () => {
+    const message = (await screen.findByText('이 근처에는 조건에 맞는 장소가 없어요. 지도를 옮겨 보세요.')).closest('.list-message') as HTMLElement
+    return within(message).getByRole('button', { name: '장소 제보' })
+  }
+  const menuButton = () => screen.getByRole('button', { name: '메뉴' })
+  const pickTitle = () => screen.findByRole('heading', { level: 2, name: '제보할 위치 정하기' })
+  const quit = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: '그만두기' }))
+    await screen.findByRole('list', { name: '장소 목록' })
+  }
+  const signedOut = () => useSession.setState({ accessToken: null, status: 'signedOut' })
+
+  describe('데스크톱', () => {
+    it('머리 [장소 제보]로 열고 [그만두기]면 머리 진입점으로 돌아온다', async () => {
+      const user = await renderSignedIn()
+      await startPick(user)
+      await quit(user)
+      await waitFor(() => expect(entry()).toHaveFocus())
+    })
+
+    it('목록 끝으로 열고 [그만두기]면 목록 끝 [장소 제보]로 돌아온다', async () => {
+      const user = await renderSignedIn()
+      await user.click(listEndButton())
+      await pickTitle()
+      await quit(user)
+      await waitFor(() => expect(listEndButton()).toHaveFocus())
+    })
+
+    it('빈 결과로 열고 S-14 [버리기](목적지 S-00)면 빈 결과 [장소 제보]로 돌아온다', async () => {
+      const user = await renderSignedIn(EMPTY_SPOT)
+      await user.click(await emptyButton())
+      await pickTitle()
+      await user.click(screen.getByRole('button', { name: '이 위치로 정하기' }))
+      await user.click(await screen.findByRole('button', { name: '장소 정보 입력하기' }))
+      await screen.findByRole('heading', { level: 2, name: '장소 정보와 리뷰' })
+      await user.type(screen.getByRole('textbox', { name: '장소 이름' }), '초코네')
+      await user.click(screen.getByRole('button', { name: '그만두기' }))
+      await user.click(screen.getByRole('button', { name: '버리기' }))
+      await waitFor(async () => expect(await emptyButton()).toHaveFocus())
+    })
+
+    it('S-14 [버리기]의 목적지가 장소 상세면 연 버튼으로 돌려보내지 않는다', async () => {
+      const user = await renderSignedIn()
+      await user.click(listEndButton())
+      await pickTitle()
+      await user.click(screen.getByRole('button', { name: '이 위치로 정하기' }))
+      await user.click(await screen.findByRole('button', { name: '여기에 없어요' }))
+      await screen.findByRole('heading', { level: 2, name: '장소 정보와 리뷰' })
+      await user.click(screen.getByRole('checkbox', { name: '고양이' }))
+      await user.click(screen.getByRole('button', { name: '지도 마커 선택' }))
+      await user.click(screen.getByRole('button', { name: '버리기' }))
+      expect(await screen.findByRole('heading', { level: 2, name: PARK.name })).toBeInTheDocument()
+      await act(async () => {})
+      expect(listEndButton()).not.toHaveFocus()
+      expect(entry()).not.toHaveFocus()
+    })
+
+    it('등록 성공이면 연 버튼이 아니라 결과 띠에 포커스가 있다', async () => {
+      const user = await renderSignedIn()
+      await user.click(listEndButton())
+      await pickTitle()
+      await user.click(screen.getByRole('button', { name: '이 위치로 정하기' }))
+      await user.click(await screen.findByRole('button', { name: '여기에 없어요' }))
+      await screen.findByRole('heading', { level: 2, name: '장소 정보와 리뷰' })
+      await fillValid(user)
+      await user.click(submitButton())
+      expect(await screen.findByRole('heading', { level: 2, name: '새 테스트 카페' })).toBeInTheDocument()
+      await waitFor(() => expect(bandOf(C06)).toHaveFocus())
+      await act(async () => {})
+      expect(bandOf(C06)).toHaveFocus()
+    })
+
+    it('빈 목록에서 연 S-02 띠를 ✕로 닫으면 빈 결과 [장소 제보]로 돌아온다(머리 진입점이 아님)', async () => {
+      signedOut()
+      useMapStore.setState({ center: { ...EMPTY_SPOT }, explored: true })
+      const user = userEvent.setup()
+      renderWithQuery(<App />)
+      await user.click(await emptyButton())
+      expect(bandOf(C01)).toHaveFocus()
+      await user.click(within(bandOf(C01)).getByRole('button', { name: '안내 닫기' }))
+      expect(await emptyButton()).toHaveFocus()
+    })
+
+    it('연 버튼이 사라졌으면(빈 결과 → 목록) 머리 [장소 제보]로 간다', async () => {
+      const user = await renderSignedIn(EMPTY_SPOT)
+      await user.click(await emptyButton())
+      await pickTitle()
+      // 위치 고르기 중 지도를 장소가 있는 곳으로 옮긴다. 돌아오면 빈 결과가 아니라 목록이다
+      act(() => useMapStore.setState({ center: { ...SUBMISSION_CENTER }, focusCenter: { ...SUBMISSION_CENTER } }))
+      await waitFor(() => expect(screen.queryByText('이 근처에는 조건에 맞는 장소가 없어요. 지도를 옮겨 보세요.')).not.toBeInTheDocument())
+      await quit(user)
+      await waitFor(() => expect(entry()).toHaveFocus())
+    })
+  })
+
+  describe('모바일', () => {
+    beforeEach(() => setMobileViewport())
+
+    it('메뉴 "장소 제보"로 열고 [그만두기]면 메뉴 버튼으로 돌아온다(서랍은 닫힌 채)', async () => {
+      const user = await renderSignedIn()
+      await user.click(menuButton())
+      await user.click(within(screen.getByRole('dialog', { name: '메뉴' })).getByRole('button', { name: '장소 제보' }))
+      await pickTitle()
+      await quit(user)
+      await waitFor(() => expect(menuButton()).toHaveFocus())
+      expect(screen.queryByRole('dialog', { name: '메뉴' })).not.toBeInTheDocument()
+    })
+
+    it('목록 끝으로 열고 [그만두기]면 목록 끝 [장소 제보]로 돌아온다', async () => {
+      const user = await renderSignedIn()
+      await user.click(listEndButton())
+      await pickTitle()
+      await quit(user)
+      await waitFor(() => expect(listEndButton()).toHaveFocus())
+    })
+
+    it('연 버튼이 사라졌으면(빈 결과 → 목록) 결과 줄로 간다', async () => {
+      const user = await renderSignedIn(EMPTY_SPOT)
+      await user.click(await emptyButton())
+      await pickTitle()
+      act(() => useMapStore.setState({ center: { ...SUBMISSION_CENTER }, focusCenter: { ...SUBMISSION_CENTER } }))
+      await waitFor(() => expect(screen.queryByText('이 근처에는 조건에 맞는 장소가 없어요. 지도를 옮겨 보세요.')).not.toBeInTheDocument())
+      await quit(user)
+      const result = document.querySelector('.sheet-head__result') as HTMLElement
+      expect(result).toHaveAttribute('tabindex', '-1')
+      await waitFor(() => expect(result).toHaveFocus())
+    })
+
+    it('메뉴에서 연 S-02 띠를 ✕로 닫으면 메뉴 버튼으로, 목록 끝에서 열었으면 목록 끝으로 돌아온다', async () => {
+      signedOut()
+      const user = userEvent.setup()
+      renderWithQuery(<App />)
+      await screen.findByRole('list', { name: '장소 목록' })
+      await user.click(menuButton())
+      await user.click(within(screen.getByRole('dialog', { name: '메뉴' })).getByRole('button', { name: '장소 제보' }))
+      await waitFor(() => expect(bandOf(C01)).toHaveFocus())
+      await user.click(within(bandOf(C01)).getByRole('button', { name: '안내 닫기' }))
+      expect(menuButton()).toHaveFocus()
+
+      await user.click(listEndButton())
+      expect(bandOf(C01)).toHaveFocus()
+      await user.click(within(bandOf(C01)).getByRole('button', { name: '안내 닫기' }))
+      expect(listEndButton()).toHaveFocus()
+    })
+  })
+})
+
+// C1b BUG-1·2(dev-lead 결재 MA-10·MA-12, 디자인팀장 C-1·C-2): 제보 중 마커·근처 항목으로 제보를 닫고 상세를 열면
+// 모바일은 카드·핀으로 열 때와 같은 "열 때 포커스"(이름 제목, 아직 없으면 [상세 닫기])를 한 번만 준다. C-04 띠가 뜨면 띠가 가진다.
+describe('제보 중 상세로 닫힐 때 포커스(C1b BUG-1·2)', () => {
+  const closeDetail = () => screen.getByRole('button', { name: '상세 닫기' })
+
+  /** 입력 단계에서 이름을 쓰고 [위치 바꾸기]로 S-03에 돌아간다(입력 유지) */
+  async function toPickWithInput(user: ReturnType<typeof userEvent.setup>) {
+    await toForm(user)
+    await user.type(screen.getByRole('textbox', { name: '장소 이름' }), '초코네')
+    await user.click(screen.getByRole('button', { name: '위치 바꾸기' }))
+    await screen.findByRole('heading', { level: 2, name: '제보할 위치 정하기' })
+  }
+
+  /** 입력을 들고 S-06에서 근처 항목(테스트 제보 카페)을 누르고 S-14 [버리기] */
+  async function discardToCafe(user: ReturnType<typeof userEvent.setup>) {
+    await toPickWithInput(user)
+    await user.click(screen.getByRole('button', { name: '이 위치로 정하기' }))
+    await user.click(await screen.findByRole('button', { name: /^테스트 제보 카페, 카페/ }))
+    await user.click(screen.getByRole('button', { name: '버리기' }))
+  }
+
+  describe('모바일', () => {
+    beforeEach(() => setMobileViewport())
+
+    it('T-1 S-03 마커 → S-14 [버리기]: 상세를 연 순간 [상세 닫기]에 포커스하고, 이름이 불러와져도 옮기지 않는다', async () => {
+      const user = await renderSignedIn()
+      await toPickWithInput(user)
+      await user.click(screen.getByRole('button', { name: '지도 마커 선택' }))
+      await user.click(screen.getByRole('button', { name: '버리기' }))
+      expect(closeDetail()).toHaveFocus()
+      expect(await screen.findByRole('heading', { level: 2, name: PARK.name })).not.toHaveFocus()
+      expect(closeDetail()).toHaveFocus()
+    })
+
+    it('T-2 S-06 항목 → S-14 [버리기], 내 리뷰 없음: S-12를 연 순간 [상세 닫기]에 포커스하고 자동으로 열린 쓰기 폼에는 주지 않는다', async () => {
+      const user = await renderSignedIn()
+      await discardToCafe(user)
+      expect(closeDetail()).toHaveFocus()
+      expect(await screen.findByRole('heading', { level: 2, name: CAFE.name })).not.toHaveFocus()
+      expect(await screen.findByRole('button', { name: '등록' })).toBeInTheDocument()
+      expect(closeDetail()).toHaveFocus()
+      expect(screen.queryByText(C04)).not.toBeInTheDocument()
+    })
+
+    it('T-2b S-06 항목을 입력 없이 누름, 내 리뷰 없음: T-2와 같이 [상세 닫기]에 포커스한다', async () => {
+      const user = await renderSignedIn()
+      await toNearby(user)
+      await user.click(await screen.findByRole('button', { name: /^테스트 제보 카페, 카페/ }))
+      expect(closeDetail()).toHaveFocus()
+      expect(await screen.findByRole('heading', { level: 2, name: CAFE.name })).not.toHaveFocus()
+      expect(closeDetail()).toHaveFocus()
+    })
+
+    it('T-3 S-06 항목 → S-14 [버리기], 내 리뷰 있음: C-04 띠가 포커스를 가진다', async () => {
+      seedMockReviews([myReview(CAFE.id)])
+      const user = await renderSignedIn()
+      await discardToCafe(user)
+      await screen.findByText(C04)
+      await waitFor(() => expect(bandOf(C04)).toHaveFocus())
+    })
+  })
+
+  it('T-4 C2 전까지: 데스크톱 S-08 마커 → S-14 [버리기]로 연 상세는 포커스를 옮기지 않는다(body)', async () => {
+    // 지금 동작을 고정한다. C2(데스크톱 상세 열 때 포커스)에서 바꿀 기대값이다(dev-lead 결재 MA-14 ④)
+    const user = await renderSignedIn()
+    await toForm(user)
+    await user.type(screen.getByRole('textbox', { name: '장소 이름' }), '초코네')
+    await user.click(screen.getByRole('button', { name: '지도 마커 선택' }))
+    await user.click(screen.getByRole('button', { name: '버리기' }))
+    expect(await screen.findByRole('heading', { level: 2, name: PARK.name })).toBeInTheDocument()
+    await act(async () => {})
+    expect(document.body).toHaveFocus()
   })
 })

@@ -150,3 +150,31 @@ describe('PlaceList 선택 처리(A3)', () => {
     expect(current()).toEqual([])
   })
 })
+
+describe('PlaceList 목록 끝 slot(listEnd, C1b)', () => {
+  const places = TEST_PLACES.slice(0, 2)
+  const end = <button type="button">장소 제보</button>
+
+  it('장소가 있으면 <ul> 바로 뒤(목록 밖)에 그린다. 카드 선택자 ul > li button에는 들지 않는다(M-5)', () => {
+    const { container } = render(<PlaceList {...base} places={places} listEnd={end} />)
+    const list = screen.getByRole('list', { name: '장소 목록' })
+    expect(list.nextElementSibling).toHaveAccessibleName('장소 제보')
+    expect(list).not.toContainElement(screen.getByRole('button', { name: '장소 제보' }))
+    expect(container.querySelectorAll('ul.place-list[aria-label="장소 목록"] > li button')).toHaveLength(places.length)
+  })
+
+  it('빈 목록·불러오는 중·오류에서는 그리지 않는다. 빈 목록은 emptyAction이 맡는다', () => {
+    const { rerender } = render(<PlaceList {...base} listEnd={end} />)
+    expect(screen.queryByRole('button', { name: '장소 제보' })).not.toBeInTheDocument()
+    rerender(<PlaceList {...base} isPending listEnd={end} />)
+    expect(screen.queryByRole('button', { name: '장소 제보' })).not.toBeInTheDocument()
+    rerender(<PlaceList {...base} isError listEnd={end} />)
+    expect(screen.queryByRole('button', { name: '장소 제보' })).not.toBeInTheDocument()
+  })
+
+  it('listEnd가 없으면 목록 DOM은 <ul> 하나 그대로다', () => {
+    const { container } = render(<PlaceList {...base} places={places} />)
+    expect(container.children).toHaveLength(1)
+    expect(container.firstElementChild?.tagName).toBe('UL')
+  })
+})

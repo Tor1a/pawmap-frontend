@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useMapStore } from './features/map/useMapStore'
 import { MOCK_MEMBER, seedMockSubmittedPlace } from './shared/api/mocks/handlers'
@@ -8,8 +8,8 @@ import { departures, resetDepartures, returnFromLogin } from './test/loginRoundT
 import { setMobileViewport } from './test/media'
 import { server } from './test/server'
 import {
-  bandLogin, bandOf, C01, C10, expireAndSubmit, fillForm, forgetMember, headLogin, leaveThrough, loseSessionElsewhere,
-  nameInput, openSignedIn, toForm, type User,
+  accountLogin, accountLogout, bandLogin, bandOf, C01, C10, expectMember, expireAndSubmit, fillForm, forgetMember, leaveThrough,
+  loseSessionElsewhere, nameInput, openSignedIn, toForm, waitSession, type User,
 } from './test/signinScenes'
 
 // 문구 PR S-2 G-1(QC-6): "작성 회원 모름"·"길이 초과"면 입구(E2 띠, E4 401 띠, 머리 (ㄹ))에 상관없이
@@ -59,14 +59,14 @@ async function reach(door: Door, reason: Reason, user: User, client: Parameters<
     if (reason === 'unknownAuthor') forgetMember(client)
     return () => bandLogin(bandOf(C10))
   }
-  // (ㄹ) 머리: 직접 로그아웃하면 회원 캐시가 지워지고, 세션이 풀려도 같은 머리 [로그인]이 보인다.
+  // 계정 입구((ㄹ) 데스크톱 머리, (ㄷ) 모바일 서랍): 직접 로그아웃하면 회원 캐시가 지워지고, 세션이 풀려도 같은 계정 [로그인]이 보인다.
   if (reason === 'unknownAuthor') {
-    await user.click(screen.getByRole('button', { name: '로그아웃' }))
+    await accountLogout(user)
   } else {
     await loseSessionElsewhere()
   }
-  await waitFor(() => headLogin())
-  return () => headLogin()
+  const login = await accountLogin(user)
+  return () => login
 }
 
 beforeEach(() => {
@@ -115,8 +115,8 @@ describe.each([
         expect(screen.queryByText(/저장하지|초안|임시 저장/)).not.toBeInTheDocument()
 
         await returnFromLogin()
-        await screen.findByRole('button', { name: '로그아웃' })
-        await screen.findByText('목업 회원')
+        await waitSession('signedIn')
+        await expectMember(user, '목업 회원')
         expect(screen.queryByRole('region', { name: '장소 제보' })).not.toBeInTheDocument()
         expect(screen.queryByText(W33)).not.toBeInTheDocument()
         expect(screen.queryByDisplayValue(LONG_NAME)).not.toBeInTheDocument()

@@ -390,7 +390,7 @@ describe('App 모바일(720px 이하)', () => {
   const sidebar = () => screen.getByRole('complementary')
   // 모바일에서 스크롤되는 상자는 시트 본문이다(PR-A data-sheet-body, 설계 v3 3.2)
   const sheetBody = () => screen.getByTestId('panel-scroll')
-  // 시트 머리의 필터 줄. 상세가 열린 동안에는 머리가 임시 줄(브랜드)만 남아 그리지 않는다(C1-0 v3 R-7)
+  // 시트 머리의 필터 줄. 상세가 열린 동안에는 머리가 상세 머리 줄로 바뀌어 그리지 않는다(C1-0 v3 R-7)
   const filtersShown = () => screen.queryByRole('group', { name: '동반 조건' }) !== null
   const card = (name: RegExp) => within(screen.getByRole('list', { name: '장소 목록' })).getByRole('button', { name })
 
@@ -1297,16 +1297,16 @@ describe('App 모바일 시트(PR-C C1-5)', () => {
     expect(useMapStore.getState().radius).toBe(radius)
   })
 
-  it('내림에서 임시 줄 [로그인]을 누르면 중간으로 올린다(R-8). 중간에서는 단계를 바꾸지 않는다', async () => {
+  it('서랍 [로그인]은 시트 단계를 바꾸지 않는다(C1b, 임시 줄 R-8 대체). 내림이면 내림 그대로다', async () => {
     const user = userEvent.setup()
     renderWithQuery(<App />)
     await findList()
     await toPeek(user)
-
-    await user.click(await screen.findByRole('button', { name: '로그인' }))
-    expect(stopNow()).toBe('mid')
-    await user.click(screen.getByRole('button', { name: '로그인' }))
-    expect(stopNow()).toBe('mid')
+    await user.click(screen.getByRole('button', { name: '메뉴' }))
+    await user.click(await within(screen.getByRole('dialog', { name: '메뉴' })).findByRole('button', { name: '로그인' }))
+    expect(screen.getByRole('group', { name: '로그인 방법' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '메뉴 닫기' }))
+    expect(stopNow()).toBe('peek')
   })
 
   it('데스크톱에서는 시트를 끄고 손잡이·위쪽 검색 막대·시트 알림·영역 이름·[내 위치]가 없다', async () => {
@@ -1557,11 +1557,19 @@ describe.each([
     const user = userEvent.setup()
     renderWithQuery(<App />)
     await findList()
+    // 모바일(C1b): 닫힌 서랍 0, 연 서랍 1. 제공자는 "로그인 방법" 그룹 안 버튼이다(M-3). 데스크톱은 그대로 1개·.account__providers
+    const mobile = window.matchMedia('(max-width: 720px)').matches
+    if (mobile) {
+      await waitFor(() => expect(screen.queryByRole('button', { name: '메뉴' })).toBeInTheDocument())
+      expect(screen.queryAllByRole('button', { name: '로그인' })).toHaveLength(0)
+      await user.click(screen.getByRole('button', { name: '메뉴' }))
+    }
     const login = screen.getAllByRole('button', { name: '로그인' })
     expect(login).toHaveLength(1)
 
     await user.click(login[0])
-    await waitFor(() => expect(document.querySelectorAll('.account__providers button').length).toBeGreaterThan(0))
+    if (mobile) await waitFor(() => expect(within(screen.getByRole('group', { name: '로그인 방법' })).getAllByRole('button').length).toBeGreaterThan(0))
+    else await waitFor(() => expect(document.querySelectorAll('.account__providers button').length).toBeGreaterThan(0))
   })
 })
 
@@ -1648,5 +1656,250 @@ describe('모바일 교차 리뷰 반영(C1-X 6·7·9·10)', () => {
       lock.remove()
       expect(stopNow()).toBe('mid')
     })
+  })
+})
+
+// C1b 메뉴 서랍(설계 v2 2.4·2.5절). 위 줄 번호(성능 선택자 묶음 등)가 밀리지 않게 도우미는 이 묶음 안에서만 불러온다.
+describe('App 모바일 메뉴 서랍(C1b)', () => {
+  beforeEach(() => {
+    setMobileViewport()
+    useMapStore.setState({ ...useMapStore.getInitialState(), mapStatus: 'ready' }, true)
+  })
+  afterEach(() => server.events.removeAllListeners())
+
+  const layout = () => document.querySelector('.layout') as HTMLElement
+  const menuButton = () => screen.getByRole('button', { name: '메뉴' })
+  const drawer = () => screen.getByRole('dialog', { name: '메뉴' })
+  const stopNow = () => document.querySelector('.sheet')?.getAttribute('data-sheet-stop')
+
+  async function renderMenuApp({ signedIn = false } = {}) {
+    const { postApiAuthProviderLogin, useSession } = await import('./shared/api')
+    if (signedIn) {
+      const res = await postApiAuthProviderLogin('kakao', { code: 'test-code', redirectUri: 'http://localhost/auth/callback' })
+      if (res.status !== 200) throw new Error('목업 로그인 실패')
+      useSession.getState().signIn(res.data.accessToken)
+    }
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    await waitFor(() => expect(useSession.getState().status).toBe(signedIn ? 'signedIn' : 'signedOut'))
+    return user
+  }
+
+  it('[메뉴]는 떠 있는 줄에 있고, 누르면 body에 포털한 모달 서랍이 열려 [✕]에 포커스한다. 열린 동안 .layout에 inert', async () => {
+    const user = await renderMenuApp()
+    const menu = menuButton()
+    expect(document.querySelector('.map-top-bar')).toContainElement(menu)
+    expect(menu).toHaveAttribute('aria-haspopup', 'dialog')
+    expect(menu).toHaveAttribute('aria-expanded', 'false')
+    expect(menu).not.toHaveAttribute('aria-controls')
+    expect(layout()).not.toHaveAttribute('inert')
+
+    await user.click(menu)
+    expect(drawer()).toHaveAttribute('aria-modal', 'true')
+    expect(menu).toHaveAttribute('aria-expanded', 'true')
+    expect(menu).toHaveAttribute('aria-controls', drawer().id)
+    expect(layout()).toHaveAttribute('inert')
+    // 서랍은 .layout 밖(body)이라 inert에 막히지 않는다(MA-2)
+    expect(layout().contains(drawer())).toBe(false)
+    expect(screen.getByRole('button', { name: '메뉴 닫기' })).toHaveFocus()
+  })
+
+  it.each(['[✕]', 'Esc', '가림막'])('%s로 닫으면 inert가 풀리고 포커스는 메뉴 버튼으로 돌아온다', async (how) => {
+    const user = await renderMenuApp()
+    await user.click(menuButton())
+    if (how === '[✕]') await user.click(screen.getByRole('button', { name: '메뉴 닫기' }))
+    if (how === 'Esc') await user.keyboard('{Escape}')
+    if (how === '가림막') await user.click(document.querySelector('.drawer__scrim') as HTMLElement)
+    expect(screen.queryByRole('dialog', { name: '메뉴' })).not.toBeInTheDocument()
+    expect(layout()).not.toHaveAttribute('inert')
+    expect(menuButton()).toHaveFocus()
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('상세가 열린 채 Esc를 누르면 서랍만 닫힌다. 포커스가 body로 떨어진 뒤의 Esc도 같다', async () => {
+    const user = await renderMenuApp()
+    await user.click(within(await findList()).getAllByRole('button')[0])
+    await screen.findByRole('region', { name: '장소 상세' })
+
+    await user.click(menuButton())
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: '메뉴' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: '장소 상세' })).toBeInTheDocument()
+
+    await user.click(menuButton())
+    ;(document.activeElement as HTMLElement).blur()
+    expect(document.body).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: '메뉴' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: '장소 상세' })).toBeInTheDocument()
+  })
+
+  it('서랍을 여닫아도 시트 단계는 그대로이고 요청이 없다(QM-10)', async () => {
+    const user = await renderMenuApp()
+    const before = stopNow()
+    const seen: string[] = []
+    server.events.on('request:start', ({ request }) => seen.push(`${request.method} ${new URL(request.url).pathname}`))
+    await user.click(menuButton())
+    await user.click(screen.getByRole('button', { name: '메뉴 닫기' }))
+    expect(stopNow()).toBe(before)
+    expect(seen).toEqual([])
+  })
+
+  it('서랍 "장소 제보"(비로그인): 서랍이 닫히고 포커스는 메뉴 버튼이 아니라 S-02 띠에 있다', async () => {
+    const user = await renderMenuApp()
+    await user.click(menuButton())
+    await user.click(within(drawer()).getByRole('button', { name: '장소 제보' }))
+    expect(screen.queryByRole('dialog', { name: '메뉴' })).not.toBeInTheDocument()
+    expect(layout()).not.toHaveAttribute('inert')
+    const band = screen.getByText('제보하려면 로그인해 주세요.').closest('.notice-band')
+    await waitFor(() => expect(band).toHaveFocus())
+  })
+
+  it('서랍 "장소 제보"(로그인): 서랍이 닫히고 포커스는 제보 단계 이름에 있다', async () => {
+    const user = await renderMenuApp({ signedIn: true })
+    await user.click(menuButton())
+    await user.click(within(drawer()).getByRole('button', { name: '장소 제보' }))
+    const title = await screen.findByRole('heading', { level: 2, name: '제보할 위치 정하기' })
+    expect(screen.queryByRole('dialog', { name: '메뉴' })).not.toBeInTheDocument()
+    await waitFor(() => expect(title).toHaveFocus())
+  })
+
+  it('제보 중에는 서랍 "장소 제보"가 이유 줄 없이 비활성이다(B-9)', async () => {
+    const user = await renderMenuApp({ signedIn: true })
+    await user.click(menuButton())
+    await user.click(within(drawer()).getByRole('button', { name: '장소 제보' }))
+    await screen.findByRole('heading', { level: 2, name: '제보할 위치 정하기' })
+    await user.click(menuButton())
+    expect(within(drawer()).getByRole('button', { name: '장소 제보' })).toBeDisabled()
+    expect(drawer().querySelector('.mobile-menu__reason')).toBeNull()
+  })
+
+  it('열린 채 데스크톱 폭이 되면 서랍을 닫고 inert를 푼다', async () => {
+    const user = await renderMenuApp()
+    await user.click(menuButton())
+    act(() => setViewportMatches(() => false))
+    expect(screen.queryByRole('dialog', { name: '메뉴' })).not.toBeInTheDocument()
+    expect(layout()).not.toHaveAttribute('inert')
+  })
+
+  it('데스크톱에는 [메뉴]도 서랍도 없다', async () => {
+    setViewportMatches(() => false)
+    renderWithQuery(<App />)
+    await findList()
+    expect(screen.queryByRole('button', { name: '메뉴' })).not.toBeInTheDocument()
+  })
+})
+
+// C1b 진입점 자리(설계 v2 2.7절, 디자인팀장 D-a). 시트 머리에는 진입점·이유 줄·로그인이 없다.
+describe('App 제보 진입점 자리(C1b)', () => {
+  beforeEach(() => useMapStore.setState({ ...useMapStore.getInitialState(), mapStatus: 'ready' }, true))
+
+  const head = () => document.querySelector('.sheet__head') as HTMLElement
+  const listEndEntry = () => {
+    const list = screen.getByRole('list', { name: '장소 목록' })
+    return list.nextElementSibling as HTMLElement
+  }
+
+  it('모바일: 머리에 브랜드·[장소 제보]·[로그인]이 없고, h1 "멍냥지도"는 떠 있는 줄에 하나다', async () => {
+    setMobileViewport()
+    renderWithQuery(<App />)
+    await findList()
+    expect(within(head()).queryByRole('button', { name: '장소 제보' })).not.toBeInTheDocument()
+    expect(within(head()).queryByRole('button', { name: '로그인' })).not.toBeInTheDocument()
+    expect(head().querySelector('.sheet-head__brand')).toBeNull()
+    const titles = screen.getAllByRole('heading', { level: 1 })
+    expect(titles).toHaveLength(1)
+    expect(titles[0]).toHaveTextContent('멍냥지도')
+    expect(document.querySelector('.map-top-bar')).toContainElement(titles[0])
+  })
+
+  it('모바일·데스크톱 모두 목록 끝에 "찾는 곳이 없나요? [장소 제보]"가 목록 밖 바로 뒤에 있다', async () => {
+    setMobileViewport()
+    const { unmount } = renderWithQuery(<App />)
+    await findList()
+    expect(listEndEntry()).toHaveClass('list-entry')
+    expect(within(listEndEntry()).getByRole('button', { name: '장소 제보' })).toBeEnabled()
+    unmount()
+
+    setViewportMatches(() => false)
+    renderWithQuery(<App />)
+    await findList()
+    expect(within(listEndEntry()).getByRole('button', { name: '장소 제보' })).toBeEnabled()
+    // 데스크톱 머리 진입점은 그대로 첫 번째다
+    expect(screen.getAllByRole('button', { name: '장소 제보' })[0].closest('.sidebar__header, .sidebar__tools, .submission-entry')).not.toBeNull()
+  })
+
+  it('모바일: 지도 오류면 목록 끝 [장소 제보]가 비활성이고 바로 아래 이유 줄(W-04)이 설명이다. 머리에는 이유 줄이 없다', async () => {
+    setMobileViewport()
+    renderWithQuery(<App />)
+    await findList()
+    act(() => useMapStore.getState().setMapStatus('error'))
+    const button = within(listEndEntry()).getByRole('button', { name: '장소 제보' })
+    expect(button).toBeDisabled()
+    expect(button).toHaveAccessibleDescription('지도를 불러오지 못해 지금은 제보할 수 없어요.')
+    expect(listEndEntry().querySelector('.submission-entry__reason')).not.toHaveAttribute('role')
+    expect(head().querySelector('.submission-entry__reason')).toBeNull()
+  })
+
+  it('데스크톱: 목록 끝 진입점에는 이유 줄을 두지 않는다(머리에만)', async () => {
+    setViewportMatches(() => false)
+    renderWithQuery(<App />)
+    await findList()
+    act(() => useMapStore.getState().setMapStatus('error'))
+    const button = within(listEndEntry()).getByRole('button', { name: '장소 제보' })
+    expect(button).toBeDisabled()
+    expect(listEndEntry().querySelector('.submission-entry__reason')).toBeNull()
+    expect(document.querySelectorAll('.submission-entry__reason')).toHaveLength(1)
+  })
+})
+
+// C1b 보충 P-1: 모바일 위치 고르기(내림 고정) 동안 시트 본문 scrollTop은 늘 0이다(MA-4). 윗선이 막대를 따라가는지는 QM-7a가 잰다.
+describe('App 위치 고르기 본문 스크롤 0 유지(C1b P-1)', () => {
+  beforeEach(() => useMapStore.setState({ ...useMapStore.getInitialState(), mapStatus: 'ready' }, true))
+
+  const sheetBody = () => screen.getByTestId('panel-scroll')
+
+  async function toSignedOutPick() {
+    const { postApiAuthProviderLogin, useSession } = await import('./shared/api')
+    const res = await postApiAuthProviderLogin('kakao', { code: 'test-code', redirectUri: 'http://localhost/auth/callback' })
+    if (res.status !== 200) throw new Error('목업 로그인 실패')
+    useSession.getState().signIn(res.data.accessToken)
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    await user.click(screen.getAllByRole('button', { name: '장소 제보' })[0])
+    await screen.findByRole('heading', { level: 2, name: '제보할 위치 정하기' })
+    act(() => useSession.getState().signOut())
+    await screen.findByText('제보하려면 로그인해 주세요.')
+    return user
+  }
+
+  it('모바일 비로그인 S-03: 본문이 스크롤되면 곧바로 0으로 되돌린다. 목록으로 돌아간 뒤에는 되돌리지 않는다', async () => {
+    setMobileViewport()
+    const user = await toSignedOutPick()
+    act(() => {
+      sheetBody().scrollTop = 40
+      fireEvent.scroll(sheetBody())
+    })
+    expect(sheetBody().scrollTop).toBe(0)
+
+    await user.click(screen.getByRole('button', { name: '그만두기' }))
+    await findList()
+    act(() => {
+      sheetBody().scrollTop = 40
+      fireEvent.scroll(sheetBody())
+    })
+    expect(sheetBody().scrollTop).toBe(40)
+  })
+
+  it('데스크톱 폭의 위치 고르기에서는 되돌리지 않는다(본문이 정상 스크롤 상자)', async () => {
+    setViewportMatches(() => false)
+    await toSignedOutPick()
+    act(() => {
+      sheetBody().scrollTop = 40
+      fireEvent.scroll(sheetBody())
+    })
+    expect(sheetBody().scrollTop).toBe(40)
   })
 })
