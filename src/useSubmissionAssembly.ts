@@ -11,7 +11,7 @@ type Options = {
   places: Place[] | undefined
   selectedPlaceId: number | null
   /** 장소 상세를 연다(선택 + 스크롤). 근처 항목·마커로 제보를 닫고 갈 때 쓴다 */
-  openPlace: (id: number) => void
+  openPlace: (id: number, from?: 'exit') => void
   /** 선택 장소를 해제한다(P-C-09) */
   clearSelection: () => void
   /** 제보 결과 착지(S-11~S-13)를 정한다 */
@@ -33,7 +33,7 @@ export function useSubmissionAssembly({ places, selectedPlaceId, openPlace, clea
     onStart: clearSelection,
     onExit: (exit) => {
       if (exit.kind === 'place') {
-        openPlace(exit.placeId)
+        openPlace(exit.placeId, 'exit')
         // 근처 항목을 고른 것만 결과 착지(S-12)다. 마커로 나간 것은 평소 장소 선택과 같다.
         if (exit.via === 'nearby') land({ placeId: exit.placeId, kind: 'picked' })
       }

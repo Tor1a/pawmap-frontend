@@ -134,7 +134,11 @@ export function AppLayout() {
   const submission = useSubmissionAssembly({
     places: places.data,
     selectedPlaceId,
-    openPlace,
+    // 제보 중 마커·근처 항목으로 닫고 연 상세도 모바일은 카드·핀과 같은 열 때 포커스를 준다(C1b BUG-1·2, 설계 2.8 정정)
+    openPlace: (id, from) => {
+      if (from === 'exit' && isMobile) focusDetailOnOpen.current = true
+      openPlace(id)
+    },
     clearSelection: () => changeSelection(null),
     land: landing.land,
     clearLanding: landing.clear,
@@ -187,13 +191,13 @@ export function AppLayout() {
   // 모바일 상세 머리 줄의 [✕]. 이름이 없는 상세에서 포커스가 갈 곳이다(C1-0 v3 F-1)
   const detailCloseRef = useRef<HTMLButtonElement>(null)
 
-  // S-02 띠를 ✕로 닫으면 상세가 열려 있으면 상세 머리(디자인 2.3), 없으면 진입점으로 포커스를 돌려준다
-  // (components.md 5.1 접근성). 데스크톱은 머리 진입점, 모바일은 머리 진입점이 없어 목록 끝 진입점이다(C1b).
+  // S-02 띠를 ✕로 닫으면 상세가 열려 있으면 상세 머리(디자인 2.3), 없으면 띠를 띄운 진입점으로 포커스를 돌려준다
+  // (components.md 5.1 접근성, C1b 설계 v2 2.8절). 진입점 ref와 출처는 아래 "제보를 닫은 뒤 포커스"에 있다.
   const entryRef = useRef<HTMLButtonElement>(null)
   const closeSignInNotice = () => {
     submission.clearSignInNotice()
     if (detailRef.current) detailRef.current.focusHead()
-    else entryRef.current?.focus()
+    else focusEntryOrigin()
   }
 
   // 제보 중에는 상세를 그리지 않으므로(아래) 머리도 접지 않는다.
@@ -440,9 +444,40 @@ export function AppLayout() {
   }, [drawerOpen])
   // "장소 제보": 같은 처리기에서 닫고 제보를 시작한다(한 렌더). 포커스는 S-02 띠·단계 이름이 가져간다
   const startFromMenu = () => {
+    entryOrigin.current = 'menu'
     setDrawerOpen(false)
     submission.header.entry.onStart()
   }
+
+  // ── 제보를 닫은 뒤 포커스(C1b 설계 v2 2.8절, 디자인팀장 D-b) ──
+  // 진입점을 누를 때 출처를 적어 둔다. 제보가 끝나 S-00으로 돌아오면(상세가 열려 있지 않으면) 그 버튼으로 돌려준다.
+  // 마커·근처 항목으로 버림과 등록 성공은 같은 처리기에서 상세를 열므로(useSubmissionFlow.run → onExit) 이 조건에 걸러진다.
+  // 로그인 복귀로 되살린 제보처럼 출처가 없으면 대체 자리로 간다.
+  const entryOrigin = useRef<'header' | 'listEnd' | 'empty' | 'menu' | null>(null)
+  const listEndEntryRef = useRef<HTMLButtonElement>(null)
+  const emptyEntryRef = useRef<HTMLButtonElement>(null)
+  // 연 버튼이 사라졌을 때(빈 결과가 목록으로 바뀜, 숨김, 비활성)의 대체 자리. 모바일은 결과 줄, 데스크톱은 머리 진입점
+  const resultLineRef = useRef<HTMLParagraphElement>(null)
+  const startFrom = (origin: 'header' | 'listEnd' | 'empty') => () => {
+    entryOrigin.current = origin
+    submission.header.entry.onStart()
+  }
+  const focusEntryOrigin = () => {
+    const refs = { header: entryRef, listEnd: listEndEntryRef, empty: emptyEntryRef, menu: menuButtonRef }
+    const origin = entryOrigin.current ? refs[entryOrigin.current].current : null
+    const usable = origin && origin.isConnected && !origin.disabled && !origin.closest('[hidden]')
+    const target = usable ? origin : isMobile ? resultLineRef.current : entryRef.current
+    target?.focus()
+  }
+  const wasSubmitting = useRef(submission.active)
+  useEffect(() => {
+    const was = wasSubmitting.current
+    wasSubmitting.current = submission.active
+    if (!was || submission.active || selectedPlaceId !== null) return
+    focusEntryOrigin()
+    // 판단은 제보가 끝난 커밋에서 한 번만 한다(M-4)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [submission.active, selectedPlaceId])
 
   return (
     <LoginStartContext.Provider value={loginOptions}>
@@ -499,6 +534,7 @@ export function AppLayout() {
                     firstCategoryRef,
                   }}
                   filterDisabled={submission.header.filterDisabled}
+                  resultRef={resultLineRef}
                   locateNotice={noticeScope === 'list' ? locateNotice : undefined}
                   onCloseDetail={closeDetail}
                   detailCloseRef={detailCloseRef}
@@ -518,7 +554,7 @@ export function AppLayout() {
                     firstCategoryRef,
                   }}
                   collapsed={headCollapsed}
-                  submission={submission.header}
+                  submission={{ ...submission.header, entry: { ...submission.header.entry, onStart: startFrom('header') } }}
                   entryRef={entryRef}
                   onLogin={loginDraft.onLogin}
                 />
@@ -567,8 +603,12 @@ export function AppLayout() {
                   filtersActive={activeCount > 0}
                   onResetFilters={resetFilters}
                   clampedKm={radiusClamped ? MAX_RADIUS_M / 1000 : undefined}
-                  emptyAction={<SubmissionListEntry {...submission.header.entry} showReason={isMobile} />}
-                  listEnd={<SubmissionListEntry {...submission.header.entry} showReason={isMobile} ref={isMobile ? entryRef : undefined} />}
+                  emptyAction={
+                    <SubmissionListEntry {...submission.header.entry} onStart={startFrom('empty')} showReason={isMobile} ref={emptyEntryRef} />
+                  }
+                  listEnd={
+                    <SubmissionListEntry {...submission.header.entry} onStart={startFrom('listEnd')} showReason={isMobile} ref={listEndEntryRef} />
+                  }
                 />
               </div>
             </div>

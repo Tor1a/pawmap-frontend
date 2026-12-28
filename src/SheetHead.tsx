@@ -34,6 +34,8 @@ type Props = {
   onCloseDetail: () => void
   /** 상세 머리 줄 [✕]. 이름이 없는 상세의 포커스 대체 자리라 조립 화면이 ref를 단다(C1-0 v3 F-1) */
   detailCloseRef?: Ref<HTMLButtonElement>
+  /** 결과 줄. 제보를 연 버튼이 사라졌을 때의 포커스 대체 자리다(C1b 설계 v2 2.8절) */
+  resultRef?: Ref<HTMLParagraphElement>
 }
 
 /**
@@ -53,6 +55,7 @@ export function SheetHead({
   locateNotice,
   onCloseDetail,
   detailCloseRef,
+  resultRef,
 }: Props) {
   const searchLabel = useMapStore((s) => s.searchLabel)
   const explored = useMapStore((s) => s.explored)
@@ -91,7 +94,9 @@ export function SheetHead({
       >
         <PetTypeFilter value={filterBar.filters.petType} onChange={filterBar.onSetPetType} disabled={filterDisabled} />
       </PlaceFilterBar>
-      <p className="sheet-head__result">{result}</p>
+      <p ref={resultRef} className="sheet-head__result" tabIndex={-1}>
+        {result}
+      </p>
       {radiusClamped && (
         <p className="sheet-head__hint" role="status">
           {RADIUS_CLAMPED_HINT}
