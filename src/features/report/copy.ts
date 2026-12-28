@@ -15,7 +15,7 @@ export function reportButtonLabel(type: ReportRequestTargetType, subject: string
 }
 
 /** C-02 */
-export const SIGN_IN_TO_REPORT = "신고하려면 위의 '로그인'을 눌러 주세요."
+export const SIGN_IN_TO_REPORT = '신고하려면 로그인해 주세요.'
 /** C-08 */
 export const REPORT_RECEIVED = '신고가 접수됐어요.'
 /** C-09 */

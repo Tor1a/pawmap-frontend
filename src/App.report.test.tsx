@@ -136,7 +136,7 @@ describe('App 신고 — 진입', () => {
     await openPlace('제보 카페')
 
     await userEvent.click(await screen.findByRole('button', { name: '제보 카페 장소 신고' }))
-    expect(screen.getByText("신고하려면 위의 '로그인'을 눌러 주세요.")).toBeInTheDocument()
+    expect(screen.getByText("신고하려면 로그인해 주세요.")).toBeInTheDocument()
     expect(screen.queryByRole('form')).not.toBeInTheDocument()
     expect(requests.filter((r) => r === 'POST /api/reports')).toHaveLength(0)
   })

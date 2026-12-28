@@ -15,7 +15,7 @@ export const ENTRY_REASON = {
 } as const
 
 /** C-01 */
-export const SIGN_IN_REQUIRED = "제보하려면 위의 '로그인'을 눌러 주세요."
+export const SIGN_IN_REQUIRED = '제보하려면 로그인해 주세요.'
 
 /** W-33 로그인 왕복 뒤 제보 복원 안내(S-16). S-03으로 돌아오면 앞 문장만 */
 export const RESTORED_NOTICE = {

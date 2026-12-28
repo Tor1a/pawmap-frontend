@@ -51,7 +51,7 @@ const BAKERY: Place = { ...CAFE, id: 9100, name: '테스트 빵집', // 명세�
   category: 'BAKERY' as Place['category'], lat: 37.5701, lng: 126.982 }
 /** 근처 100m 안에 아무것도 없는 곳 */
 const EMPTY_SPOT = { lat: 35.1, lng: 129.04 }
-const C01 = "제보하려면 위의 '로그인'을 눌러 주세요."
+const C01 = "제보하려면 로그인해 주세요."
 
 /** 목업 로그인 API로 로그인한다(/api/members/me가 401로 세션을 풀지 않도록). */
 async function signIn() {

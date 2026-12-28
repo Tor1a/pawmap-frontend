@@ -3,6 +3,7 @@ import { categoryLabel } from '../../shared/lib/category'
 import { reviewFieldId } from '../../shared/lib/reviewValues'
 import { AUTH_LOST } from '../../shared/ui/copy'
 import { FieldError } from '../../shared/ui/FieldError'
+import { LoginStart } from '../../shared/ui/LoginStart'
 import { NoticeBand } from '../../shared/ui/NoticeBand'
 import { ReviewFields } from '../../shared/ui/ReviewFields'
 import {
@@ -43,6 +44,7 @@ export function FormStep({ flow, submitting, onEdit, onSubmit, onShowOnMap, onCh
   const reviewTitleId = `${id}-review`
   const reviewPrefix = `${id}-review`
   const noteId = `${id}-note`
+  const bandTextId = `${id}-band`
   const { draft, errors } = flow
 
   // 검사에 실패할 때마다 첫 오류 항목으로 포커스를 옮긴다(이름 → 카테고리 첫 선택지 → 리뷰 첫 오류 항목).
@@ -56,14 +58,14 @@ export function FormStep({ flow, submitting, onEdit, onSubmit, onShowOnMap, onCh
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flow.focusError])
 
-  // [제보 등록] 바로 위 띠(S-15 자리). 401은 C-10, 비로그인으로 누름은 C-01 정보 띠.
+  // [제보 등록] 바로 위 띠(S-15 자리). 401은 C-10, 비로그인으로 누름은 C-01 정보 띠. login이면 띠 안에 [로그인]을 둔다.
   const band =
     flow.auth === 'signInRequired'
-      ? { tone: 'info' as const, text: SIGN_IN_REQUIRED }
+      ? { tone: 'info' as const, text: SIGN_IN_REQUIRED, login: true }
       : flow.auth === 'lost'
-        ? { tone: 'error' as const, text: AUTH_LOST }
+        ? { tone: 'error' as const, text: AUTH_LOST, login: false }
         : flow.submitError
-          ? { tone: 'error' as const, text: SUBMIT_FAILED[flow.submitError] }
+          ? { tone: 'error' as const, text: SUBMIT_FAILED[flow.submitError], login: false }
           : null
 
   // 띠가 [제보 등록] 앞에 끼어들면 버튼이 보이는 영역 밖으로 밀린다(좁은 화면, S-15 N-03).
@@ -148,8 +150,8 @@ export function FormStep({ flow, submitting, onEdit, onSubmit, onShowOnMap, onCh
         {SUBMIT_NOTE}
       </p>
       {band && (
-        <NoticeBand key={bandKey} tone={band.tone} focusOnMount onClose={onCloseBand}>
-          <p>{band.text}</p>
+        <NoticeBand key={bandKey} tone={band.tone} focusOnMount onClose={onCloseBand} actions={band.login ? <LoginStart describedBy={bandTextId} /> : undefined}>
+          <p id={bandTextId}>{band.text}</p>
         </NoticeBand>
       )}
       <div className="review-form__actions">

@@ -48,7 +48,7 @@ const PLACE: Place = {
 }
 const W34 = '로그인 전에 쓰던 신고를 불러왔어요. 내용을 확인하고 보내 주세요.'
 const W35 = '로그인 전에 쓰던 신고를 불러오지 못했어요.'
-const C02 = "신고하려면 위의 '로그인'을 눌러 주세요."
+const C02 = "신고하려면 로그인해 주세요."
 const C10 = '로그인이 풀렸어요. 다시 로그인해 주세요.'
 const FORBIDDEN = ['신고가 접수됐어요.', '신고가 접수되어 이 장소는 이제 지도에 보이지 않아요.']
 const MEMO = '  지금은   반려동물 출입이 안 돼요  '
@@ -125,7 +125,8 @@ async function loseSessionElsewhere() {
 }
 
 async function leaveForLogin(user: User) {
-  await user.click(screen.getByRole('button', { name: '로그인' }))
+  // 띠 [로그인]과 함께 보일 수 있어 머리(AccountMenu) 안으로 좁힌다(문구 PR 1.5 (나), 선택자만)
+  await user.click(within(document.querySelector('.account') as HTMLElement).getByRole('button', { name: '로그인' }))
   await user.click(screen.getByRole('button', { name: '카카오로 로그인' }))
   return lastDeparture()
 }
@@ -676,7 +677,8 @@ describe('fe-associate: 저장하지 않는 경우 (AC-F-R-13-19·21)', () => {
     const user = await openPlaceSignedIn()
     await fillPlaceReport(user)
     await user.click(screen.getByRole('button', { name: '로그아웃' }))
-    await screen.findByRole('button', { name: '로그인' })
+    // 띠 [로그인]과 함께 보일 수 있어 머리(AccountMenu) 안으로 좁힌다(문구 PR 1.5 (나), 선택자만)
+    await waitFor(() => within(document.querySelector('.account') as HTMLElement).getByRole('button', { name: '로그인' }))
     // 입력은 열려 있다. 열린 입력이 있어도 작성 회원을 모르면 저장하지 않는다.
     expect(placeForm()).toBeInTheDocument()
 
