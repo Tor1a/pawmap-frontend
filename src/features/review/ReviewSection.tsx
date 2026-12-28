@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useSession, type Review, type ReviewSummary } from '../../shared/api'
+import { LoginStart } from '../../shared/ui/LoginStart'
+import { SIGN_IN_TO_REVIEW } from './labels'
 import { ReviewForm } from './ReviewForm'
 import { ReviewItem } from './ReviewItem'
 import type { ReviewFormValues } from './reviewValues'
@@ -102,9 +104,17 @@ function MyReviewArea({ placeId, autoOpenWrite = false, editDraft }: { placeId: 
   const myReview = useMyReview(placeId)
   // autoOpenWrite면 내 리뷰가 없다고 확인될 때 쓰기 폼이 이미 열려 있다. 내 리뷰가 있으면 이 값은 쓰이지 않는다.
   const [writing, setWriting] = useState(autoOpenWrite)
+  const hintId = useId()
 
   if (status === 'signedOut') {
-    return <p className="reviews__hint">리뷰를 쓰려면 위의 '로그인'을 눌러 주세요.</p>
+    return (
+      <>
+        <p id={hintId} className="reviews__hint">
+          {SIGN_IN_TO_REVIEW}
+        </p>
+        <LoginStart describedBy={hintId} />
+      </>
+    )
   }
   if (myReview.isError) {
     return (

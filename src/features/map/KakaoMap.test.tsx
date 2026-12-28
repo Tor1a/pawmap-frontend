@@ -1913,3 +1913,11 @@ describe('KakaoMap 지도 틀(PR-C0)', () => {
     })
   })
 })
+
+describe('KakaoMap 지도 오류 문구', () => {
+  it('SDK를 불러오지 못하면 "지도를 불러오지 못했어요."를 alert로 보인다(문구 PR 말투 통일, D-1d)', () => {
+    sdk.error = new Error('load')
+    renderMap(null)
+    expect(screen.getByRole('alert')).toHaveTextContent('지도를 불러오지 못했어요.')
+  })
+})

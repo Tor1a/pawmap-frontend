@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { SubmissionCandidate } from '../../shared/api'
 import { categoryLabel } from '../../shared/lib/category'
 import { AUTH_LOST } from '../../shared/ui/copy'
+import { LoginStart } from '../../shared/ui/LoginStart'
 import { NoticeBand } from '../../shared/ui/NoticeBand'
 import {
   CHANGE_POINT,
@@ -40,6 +41,7 @@ type Props = {
  * [위치 바꾸기]는 화면이 바뀌어도 같은 요소로 둔다. 자동 재조회처럼 포커스를 옮기지 않는 전환에서 포커스를 잃지 않게 한다.
  */
 export function NearbyStep({ view, attempt, places, onEnterForm, onPickNearby, onRetry, onChangePoint, onBandClosed, quiet = false }: Props) {
+  const authLostId = useId()
   // 오류 띠를 닫으면 띠 안 동작을 본문으로 옮겨 계속 쓸 수 있게 한다. 닫은 띠는 그 조회·화면에서만 닫혀 있다.
   const screenId = `${view}-${attempt}`
   const [closedFor, setClosedFor] = useState<string | null>(null)
@@ -162,11 +164,11 @@ export function NearbyStep({ view, attempt, places, onEnterForm, onPickNearby, o
           </NoticeBand>
         )
       case 'authLost':
-        // 401은 fetcher가 갱신·재시도까지 한 결과라 다시 시도가 없다. 머리에 "로그인"이 보인다.
+        // 401은 fetcher가 갱신·재시도까지 한 결과라 다시 시도가 없다. 띠 안에 [로그인]을 둔다.
         if (bandClosed) return null
         return (
-          <NoticeBand tone="error" focusOnMount={!quiet} onClose={closeBand}>
-            <p>{AUTH_LOST}</p>
+          <NoticeBand tone="error" focusOnMount={!quiet} onClose={closeBand} actions={<LoginStart describedBy={authLostId} />}>
+            <p id={authLostId}>{AUTH_LOST}</p>
           </NoticeBand>
         )
       case 'held':

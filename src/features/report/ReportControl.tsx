@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { useSession, type ReportRequestTargetType } from '../../shared/api'
+import { LoginStart } from '../../shared/ui/LoginStart'
 import { NoticeBand } from '../../shared/ui/NoticeBand'
 import { REPORT_BUTTON, REPORT_RECEIVED, REPORT_RESTORED, REPORT_TARGET_GONE, REPORTED_BUTTON, reportButtonLabel, SIGN_IN_TO_REPORT } from './copy'
 import { reportTargetKey, useReportedTargets } from './reportedTargetsContext'
@@ -23,13 +24,20 @@ const NOTICE_TEXT: Record<ReportNotice['kind'], (type: ReportRequestTargetType) 
   gone: (type) => REPORT_TARGET_GONE[type],
 }
 
-/** 신고 결과 띠(C-02 정보, C-08 성공, A-12 오류). 버튼 아래나 옮겨진 자리에 쓴다. */
+/** 신고 결과 띠(C-02 정보 + [로그인], C-08 성공, A-12 오류). 버튼 아래나 옮겨진 자리에 쓴다. */
 export function ReportNoticeBand({ notice, type, onClose, className }: { notice: ReportNotice; type: ReportRequestTargetType; onClose: () => void; className?: string }) {
+  const textId = useId()
   const tone = notice.kind === 'signIn' ? 'info' : notice.kind === 'received' ? 'success' : 'error'
   return (
     // 비로그인 안내(R-01)는 누른 버튼에 포커스를 둔 채 읽히게 하고, 결과 띠(R-05~R-07)는 띠로 포커스를 옮긴다.
-    <NoticeBand tone={tone} focusOnMount={notice.kind !== 'signIn'} onClose={onClose} className={className}>
-      <p>{NOTICE_TEXT[notice.kind](type)}</p>
+    <NoticeBand
+      tone={tone}
+      focusOnMount={notice.kind !== 'signIn'}
+      onClose={onClose}
+      className={className}
+      actions={notice.kind === 'signIn' ? <LoginStart describedBy={textId} /> : undefined}
+    >
+      <p id={textId}>{NOTICE_TEXT[notice.kind](type)}</p>
     </NoticeBand>
   )
 }
@@ -68,9 +76,15 @@ export function ReportControl({ target }: { target: ReportTarget }) {
   const reported = isReported(key)
   const isOpen = scope.open === key && !reported
   const notice = scope.notice?.key === key ? scope.notice : null
-  const { register } = scope
+  const { register, setNotice } = scope
+  const signInNoticeShown = notice?.kind === 'signIn'
 
   useEffect(() => register(key), [register, key])
+
+  // 비로그인 안내를 띄운 뒤 같은 상세에서 세션이 돌아오면 그 안내([로그인] 포함)만 거둔다(추가 리뷰 2).
+  useEffect(() => {
+    if (status === 'signedIn' && signInNoticeShown) setNotice(null)
+  }, [status, signInNoticeShown, setNotice])
 
   const focusButton = () => buttonRef.current?.focus()
 

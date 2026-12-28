@@ -9,7 +9,7 @@ import { useSession } from './shared/api'
 import { clearLoginDraft, readLoginDraft, saveLoginDraft, type LoginDraftEnvelope, type LoginDraftKind } from './shared/lib/loginDraft'
 
 // 로그인 왕복 초안(설계안 1.4·1.5절)을 조립한다. 봉투(shared/lib/loginDraft)와 각 feature의 본문 검사를 여기서 잇는다.
-// - 떠날 때: 머리 '로그인'에서 제공자를 고르는 순간 한 곳에서 저장한다(onLogin).
+// - 떠날 때: 모든 로그인 입구(머리·띠·안내 옆 [로그인])에서 제공자를 고르는 순간 한 곳에서 저장한다(onLogin).
 // - 돌아왔을 때: 마운트 → 로그인 확인 → 회원 응답 → 회원 대조 → 저장본 삭제 → 그리기. 이 탭에서 한 번만 판단한다.
 // 저장소 읽기·지우기는 이펙트와 이벤트 핸들러에서만 한다(결재 C2-1).
 
@@ -104,7 +104,7 @@ export function useLoginDraft(options: Options) {
     }
   }
 
-  /** 머리 '로그인'의 제공자 버튼. 저장이 어떻게 끝나든 로그인을 시작한다(결재 C3). */
+  /** 모든 로그인 입구의 제공자 버튼. 저장이 어떻게 끝나든 로그인을 시작한다(결재 C3). */
   const onLogin = (provider: Provider) => {
     try {
       saveOnDeparture()

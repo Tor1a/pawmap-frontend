@@ -51,7 +51,7 @@ const BAKERY: Place = { ...CAFE, id: 9100, name: '테스트 빵집', // 명세�
   category: 'BAKERY' as Place['category'], lat: 37.5701, lng: 126.982 }
 /** 근처 100m 안에 아무것도 없는 곳 */
 const EMPTY_SPOT = { lat: 35.1, lng: 129.04 }
-const C01 = "제보하려면 위의 '로그인'을 눌러 주세요."
+const C01 = "제보하려면 로그인해 주세요."
 
 /** 목업 로그인 API로 로그인한다(/api/members/me가 401로 세션을 풀지 않도록). */
 async function signIn() {
@@ -1150,7 +1150,7 @@ describe('결과 — 새 장소 등록(S-11)', () => {
     server.use(http.get('*/api/places/9999', () => HttpResponse.json({ status: 404, title: 'Not Found' }, { status: 404 })))
     await user.click(submitButton())
 
-    expect(await screen.findByText('장소를 찾을 수 없습니다.')).toBeInTheDocument()
+    expect(await screen.findByText('장소를 찾을 수 없어요.')).toBeInTheDocument()
     expect(bandOf(C06)).toBeInTheDocument()
   })
 
@@ -1287,7 +1287,7 @@ describe('결과 — 기존 장소에 연결(S-13, D-7 A안)', () => {
     const myReviewSettled = afterResponse(`/api/members/me/reviews?placeId=${CAFE.id}`)
     await user.click(submitButton())
 
-    expect(await screen.findByText('장소를 찾을 수 없습니다.')).toBeInTheDocument()
+    expect(await screen.findByText('장소를 찾을 수 없어요.')).toBeInTheDocument()
     await myReviewSettled()
     const band = bandOf(C07)
     expect(within(band).getByText(A07)).toBeInTheDocument()
@@ -1594,6 +1594,9 @@ describe('전송 오류 — 401 뒤 다시 로그인하면 보낼 수 있다(AC-
     expect(posts(seen)).toHaveLength(1)
 
     await signIn()
+    // 추가 리뷰 1(T-8): 다시 누르기 전에 C-10 띠와 양식 안 [로그인]이 사라진다.
+    await waitFor(() => expect(screen.queryByText('로그인이 풀렸어요. 다시 로그인해 주세요.')).not.toBeInTheDocument())
+    expect(within(document.querySelector('.submission-form') as HTMLElement).queryByRole('button', { name: '로그인' })).not.toBeInTheDocument()
     await user.click(submitButton())
     expect(await screen.findByRole('heading', { level: 2, name: '새 테스트 카페' })).toBeInTheDocument()
     expect(bodies).toHaveLength(2)
@@ -1813,7 +1816,7 @@ describe('취소·닫기 뒤 포커스(fe-manager #14 지적 3·7)', () => {
     answerSubmit({ placeId: 9999, linkedToExisting: false })
     server.use(http.get('*/api/places/9999', () => HttpResponse.json({ status: 404, title: 'Not Found' }, { status: 404 })))
     await user.click(submitButton())
-    await screen.findByText('장소를 찾을 수 없습니다.')
+    await screen.findByText('장소를 찾을 수 없어요.')
 
     await user.click(within(bandOf(C06)).getByRole('button', { name: '안내 닫기' }))
     expect(screen.queryByText(C06)).not.toBeInTheDocument()
@@ -2069,8 +2072,8 @@ describe('모바일 보강(C1-R 지적 1·2)', () => {
   }
 
   it.each([
-    ['404', () => HttpResponse.json({ status: 404, title: 'Not Found' }, { status: 404 }), '장소를 찾을 수 없습니다.'],
-    ['오류', () => HttpResponse.json({ status: 500, title: 'Server Error' }, { status: 500 }), '상세 정보를 불러오지 못했습니다.'],
+    ['404', () => HttpResponse.json({ status: 404, title: 'Not Found' }, { status: 404 }), '장소를 찾을 수 없어요.'],
+    ['오류', () => HttpResponse.json({ status: 500, title: 'Server Error' }, { status: 500 }), '상세 정보를 불러오지 못했어요.'],
   ])('이름 없는 상세(%s)에서 결과 띠 ✕를 누르면 포커스가 시트 머리 줄 [✕]로 간다', async (_label, respond, message) => {
     setViewportMatches(MOBILE)
     const user = await renderSignedIn()
@@ -2114,7 +2117,7 @@ describe('모바일 보강(C1-R 지적 1·2)', () => {
   it('넘나듦: 데스크톱에서 이름 없이 연 상세를 모바일 폭으로 줄인 뒤 결과 띠 ✕를 누르면 머리 줄 [✕]로 가고, 상세는 다시 마운트되지 않는다(E-6)', async () => {
     const user = await renderSignedIn()
     await landOnNamelessDetail(user, () => HttpResponse.json({ status: 404, title: 'Not Found' }, { status: 404 }))
-    await screen.findByText('장소를 찾을 수 없습니다.')
+    await screen.findByText('장소를 찾을 수 없어요.')
     const detail = document.querySelector('.place-detail')
     expect(detail?.querySelector('.place-detail__close')).toBeInTheDocument()
 

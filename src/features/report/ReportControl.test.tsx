@@ -5,7 +5,9 @@ import { http } from 'msw'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useSession } from '../../shared/api'
 import { failMock, problem, seedMockReviews, seedMockSubmittedPlace, type MockReview } from '../../shared/api/mocks/handlers'
+import { LoginStartContext } from '../../shared/lib/loginStart'
 import { PLACE_DEFAULTS } from '../../test/fixtures/places'
+import { NOOP_LOGIN_OPTIONS } from '../../test/render'
 import { server } from '../../test/server'
 import { ReportControl, type ReportTarget } from './ReportControl'
 import { ReportedTargetsProvider } from './ReportedTargets'
@@ -32,19 +34,21 @@ function renderControls(...targets: ReportTarget[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <ReportedTargetsProvider>
-        <ReportScope>
-          {targets.map((t) =>
-            t.type === 'PLACE' ? (
-              <ReportControl key={t.id} target={t} />
-            ) : (
-              <article key={t.id} className="review" aria-label={`${t.subject}님의 리뷰`}>
-                <ReportControl target={t} />
-              </article>
-            ),
-          )}
-        </ReportScope>
-      </ReportedTargetsProvider>
+      <LoginStartContext.Provider value={NOOP_LOGIN_OPTIONS}>
+        <ReportedTargetsProvider>
+          <ReportScope>
+            {targets.map((t) =>
+              t.type === 'PLACE' ? (
+                <ReportControl key={t.id} target={t} />
+              ) : (
+                <article key={t.id} className="review" aria-label={`${t.subject}님의 리뷰`}>
+                  <ReportControl target={t} />
+                </article>
+              ),
+            )}
+          </ReportScope>
+        </ReportedTargetsProvider>
+      </LoginStartContext.Provider>
     </QueryClientProvider>,
   )
 }
@@ -105,12 +109,41 @@ describe('ReportControl — 진입(R-00, R-01)', () => {
 
     await userEvent.click(placeButton())
     expect(screen.queryByRole('form')).not.toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent("신고하려면 위의 '로그인'을 눌러 주세요.")
+    expect(screen.getByRole('status')).toHaveTextContent("신고하려면 로그인해 주세요.")
     expect(screen.getByRole('status').parentElement).toHaveClass('report-row')
 
     await userEvent.click(screen.getByRole('button', { name: '보리아빠님의 리뷰 신고' }))
     const reviewBox = screen.getByRole('article', { name: '보리아빠님의 리뷰' })
-    expect(within(reviewBox).getByRole('status')).toHaveTextContent("신고하려면 위의 '로그인'을 눌러 주세요.")
+    expect(within(reviewBox).getByRole('status')).toHaveTextContent("신고하려면 로그인해 주세요.")
+    expect(reports.count()).toBe(0)
+  })
+
+  it('비로그인 안내(제공자 줄 펼침)를 띄운 뒤 같은 상세에서 세션이 돌아오면 안내와 [로그인]·제공자 줄을 거둔다 (추가 리뷰 2)', async () => {
+    useSession.getState().signOut()
+    const user = userEvent.setup()
+    const reports = recordReports()
+    renderControls(PLACE_TARGET, reviewTarget(7, '보리아빠'))
+
+    await user.click(placeButton())
+    const row = placeButton().parentElement as HTMLElement
+    await user.click(within(row).getByRole('button', { name: '로그인' }))
+    expect(within(row).getByRole('group', { name: '로그인 방법' })).toBeInTheDocument()
+
+    act(() => useSession.getState().signIn('mock-access-token-1'))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '로그인' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '로그인 방법' })).not.toBeInTheDocument()
+
+    // 리뷰 신고 안내도 같다. 다시 누르면 안내 없이 입력이 열린다.
+    act(() => useSession.getState().signOut())
+    const reviewBox = screen.getByRole('article', { name: '보리아빠님의 리뷰' })
+    await user.click(within(reviewBox).getByRole('button', { name: '보리아빠님의 리뷰 신고' }))
+    expect(within(reviewBox).getByRole('button', { name: '로그인' })).toBeInTheDocument()
+    act(() => useSession.getState().signIn('mock-access-token-1'))
+    expect(within(reviewBox).queryByRole('status')).not.toBeInTheDocument()
+    expect(within(reviewBox).queryByRole('button', { name: '로그인' })).not.toBeInTheDocument()
+    await user.click(within(reviewBox).getByRole('button', { name: '보리아빠님의 리뷰 신고' }))
+    expect(within(reviewBox).getByRole('form', { name: '리뷰 신고 입력' })).toBeInTheDocument()
     expect(reports.count()).toBe(0)
   })
 
@@ -432,7 +465,7 @@ describe('ReportControl — 거절·실패(R-07)', () => {
 
     await user.click(submitButton())
     const info = within(form).getByRole('status')
-    expect(info).toHaveTextContent("신고하려면 위의 '로그인'을 눌러 주세요.")
+    expect(info).toHaveTextContent("신고하려면 로그인해 주세요.")
     expect(info).toHaveFocus()
     expect(within(form).queryByRole('alert')).not.toBeInTheDocument()
     expect(reports.count()).toBe(1)
@@ -444,7 +477,7 @@ describe('ReportControl — 거절·실패(R-07)', () => {
     expect(within(form).queryByRole('alert')).not.toBeInTheDocument()
     // 보내지 않고 다시 로그아웃하면 지난 401이 아니라 C-02(status)가 보인다.
     act(() => useSession.getState().signOut())
-    expect(within(form).getByRole('status')).toHaveTextContent("신고하려면 위의 '로그인'을 눌러 주세요.")
+    expect(within(form).getByRole('status')).toHaveTextContent("신고하려면 로그인해 주세요.")
     expect(within(form).queryByRole('alert')).not.toBeInTheDocument()
     act(() => useSession.getState().signIn('mock-access-token-1'))
     await user.click(submitButton())
@@ -462,7 +495,7 @@ describe('ReportControl — 거절·실패(R-07)', () => {
     act(() => useSession.getState().signOut())
     expect(submitButton()).toBeEnabled()
     const info = within(form).getByRole('status')
-    expect(info).toHaveTextContent("신고하려면 위의 '로그인'을 눌러 주세요.")
+    expect(info).toHaveTextContent("신고하려면 로그인해 주세요.")
     expect(info.nextElementSibling).toHaveClass('review-form__actions')
 
     await user.click(within(info).getByRole('button', { name: '안내 닫기' }))
@@ -485,6 +518,6 @@ describe('ReportControl — 거절·실패(R-07)', () => {
 
     act(() => useSession.getState().signIn('mock-access-token-1'))
     act(() => useSession.getState().signOut())
-    expect(within(form).getByRole('status')).toHaveTextContent("신고하려면 위의 '로그인'을 눌러 주세요.")
+    expect(within(form).getByRole('status')).toHaveTextContent("신고하려면 로그인해 주세요.")
   })
 })

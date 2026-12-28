@@ -52,7 +52,7 @@ vi.mock('./features/map/KakaoMap', async () => {
 
 const W33 = '로그인 전에 쓰던 제보를 불러왔어요. 근처 장소를 다시 확인해 주세요.'
 const W33_PICK = '로그인 전에 쓰던 제보를 불러왔어요.'
-const C01 = "제보하려면 위의 '로그인'을 눌러 주세요."
+const C01 = "제보하려면 로그인해 주세요."
 const C10 = '로그인이 풀렸어요. 다시 로그인해 주세요.'
 const OTHER_MEMBER: MemberSummary = { id: 2, nickname: '다른 회원', role: 'USER' }
 
@@ -179,7 +179,8 @@ async function loseSessionElsewhere() {
 
 /** 머리 '로그인' → [카카오로 로그인]. 대역 navigate가 기록한 떠남을 돌려준다. */
 async function leaveForLogin(user: User) {
-  await user.click(screen.getByRole('button', { name: '로그인' }))
+  // 띠 [로그인]과 함께 보일 수 있어 머리(AccountMenu) 안으로 좁힌다(문구 PR 1.5 (나), 선택자만)
+  await user.click(within(document.querySelector('.account') as HTMLElement).getByRole('button', { name: '로그인' }))
   await user.click(screen.getByRole('button', { name: '카카오로 로그인' }))
   return lastDeparture()
 }
@@ -1021,7 +1022,8 @@ describe('fe-associate: 제보 복원 — 저장하지 못하는 경우 (AC-F-S-
     await toForm(user)
     await fillAll(user)
     await user.click(screen.getByRole('button', { name: '로그아웃' }))
-    await screen.findByRole('button', { name: '로그인' })
+    // 띠 [로그인]과 함께 보일 수 있어 머리(AccountMenu) 안으로 좁힌다(문구 PR 1.5 (나), 선택자만)
+    await waitFor(() => within(document.querySelector('.account') as HTMLElement).getByRole('button', { name: '로그인' }))
   }
 
   it('작성 회원을 알 수 없으면 저장하지 않고 로그인은 평소대로 진행되며 오류·안내가 없고, 돌아와도 복원되지 않는다 (AC-F-S-23-17)', async () => {

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode, type Ref } from 'react'
 import type { SessionStatus } from '../../shared/api'
 import type { MapStatus } from '../../shared/lib/mapStatus'
+import { LoginStart } from '../../shared/ui/LoginStart'
 import { NoticeBand } from '../../shared/ui/NoticeBand'
 import { ENTRY_REASON, LIST_ENTRY_LEAD, SIGN_IN_REQUIRED, SUBMISSION_LABEL } from './copy'
 import './submission.css'
@@ -81,18 +82,21 @@ type SignInBandProps = {
   onClose: () => void
 }
 
-/** S-02: 비로그인으로 진입점을 누르면 사이드바 본문 맨 위에 뜨는 정보 띠. 요청은 보내지 않는다 */
+/** S-02: 비로그인으로 진입점을 누르면 사이드바 본문 맨 위에 뜨는 정보 띠 + [로그인]. 요청은 보내지 않는다 */
 export function SubmissionSignInBand({ requests, onClose }: SignInBandProps) {
   const bandRef = useRef<HTMLDivElement>(null)
+  const hintId = useId()
 
   useEffect(() => {
     bandRef.current?.focus()
   }, [requests])
 
   return (
-    <NoticeBand ref={bandRef} tone="info" onClose={onClose} className="notice-band--above">
+    <NoticeBand ref={bandRef} tone="info" onClose={onClose} className="notice-band--above" actions={<LoginStart describedBy={hintId} />}>
       {/* 다시 누를 때 내용 노드를 새로 붙여 스크린리더가 다시 읽게 한다 */}
-      <p key={requests}>{SIGN_IN_REQUIRED}</p>
+      <p key={requests} id={hintId}>
+        {SIGN_IN_REQUIRED}
+      </p>
     </NoticeBand>
   )
 }

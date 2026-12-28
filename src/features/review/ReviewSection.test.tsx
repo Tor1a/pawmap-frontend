@@ -50,7 +50,7 @@ describe('ReviewSection', () => {
     expect(screen.getByText('강아지 1 · 고양이 1')).toBeInTheDocument()
     expect(screen.getByText('또 가고 싶어요 1/2')).toBeInTheDocument()
     expect(await screen.findByText('테라스만 가능해요')).toBeInTheDocument()
-    expect(screen.getByText(/리뷰를 쓰려면 위의 '로그인'을 눌러 주세요/)).toBeInTheDocument()
+    expect(screen.getByText(/리뷰를 쓰려면 로그인해 주세요/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '리뷰 쓰기' })).not.toBeInTheDocument()
   })
 

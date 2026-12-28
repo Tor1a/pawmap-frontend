@@ -273,6 +273,9 @@ export function transition(flow: Flow, action: FlowAction): Transition {
           return { flow: IDLE, exit: { kind: 'submitted', result: action.result, review: flow.sentReview ?? flow.draft.review } }
         case 'closeSubmitBand':
           return { flow: { ...flow, auth: null, submitError: null } }
+        case 'sessionRegained':
+          // 로그인 안내(C-01·C-10)를 띄운 까닭이 없어졌으니 그 띠만 거둔다. 입력·검사 오류·전송 오류 띠는 그대로, 새 문구 없음(nearby 9.1과 같은 원칙).
+          return flow.auth === null ? same : { flow: { ...flow, auth: null } }
         default:
           return same
       }

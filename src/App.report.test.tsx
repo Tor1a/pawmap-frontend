@@ -136,7 +136,7 @@ describe('App 신고 — 진입', () => {
     await openPlace('제보 카페')
 
     await userEvent.click(await screen.findByRole('button', { name: '제보 카페 장소 신고' }))
-    expect(screen.getByText("신고하려면 위의 '로그인'을 눌러 주세요.")).toBeInTheDocument()
+    expect(screen.getByText("신고하려면 로그인해 주세요.")).toBeInTheDocument()
     expect(screen.queryByRole('form')).not.toBeInTheDocument()
     expect(requests.filter((r) => r === 'POST /api/reports')).toHaveLength(0)
   })
@@ -214,7 +214,7 @@ describe('App 신고 — 접수 뒤 재조회(R-05, R-06)', () => {
     expect(scrollIntoView.mock.calls[scrollIntoView.mock.contexts.indexOf(hidden)]).toEqual([{ block: 'nearest' }])
     expect(hidden.closest('section')).toHaveAccessibleName('장소 상세')
     expect(screen.getByRole('button', { name: '상세 닫기' })).toBeInTheDocument()
-    expect(screen.queryByText('장소를 찾을 수 없습니다.')).not.toBeInTheDocument()
+    expect(screen.queryByText('장소를 찾을 수 없어요.')).not.toBeInTheDocument()
     expect(screen.queryByText('신고가 접수됐어요.')).not.toBeInTheDocument()
     await waitFor(() => expect(markers()).not.toContain(String(SUBMITTED_ID)))
     expect(within(await list()).queryByRole('button', { name: /제보 카페/ })).not.toBeInTheDocument()
@@ -306,7 +306,7 @@ describe('App 신고 — 접수 뒤 재조회(R-05, R-06)', () => {
 
     await sendPlaceReport(user)
 
-    expect(await screen.findByText('상세 정보를 불러오지 못했습니다.')).toBeInTheDocument()
+    expect(await screen.findByText('상세 정보를 불러오지 못했어요.')).toBeInTheDocument()
     // 접수 띠는 오류 문단보다 한 커밋 늦게 상세 위로 옮겨 그려진다(ReportControl 언마운트 → mounted 갱신). 기다린 뒤 C-09가 없는지 본다.
     expect(await screen.findByText('신고가 접수됐어요.')).toBeInTheDocument()
     expect(screen.queryByText('신고가 접수되어 이 장소는 이제 지도에 보이지 않아요.')).not.toBeInTheDocument()
@@ -323,7 +323,7 @@ describe('App 신고 — 접수 뒤 재조회(R-05, R-06)', () => {
 
     await sendPlaceReport(user)
 
-    expect(await screen.findByText('장소를 찾을 수 없습니다.')).toBeInTheDocument()
+    expect(await screen.findByText('장소를 찾을 수 없어요.')).toBeInTheDocument()
     const band = await screen.findByText('이미 숨겨졌거나 없어진 장소예요.')
     const bandBox = band.closest('.notice-band') as HTMLElement
     expect(bandBox).toHaveClass('notice-band--above')

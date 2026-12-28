@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { LoginStart } from '../../shared/ui/LoginStart'
 import { NoticeBand } from '../../shared/ui/NoticeBand'
 import { ConfirmBox } from './ConfirmBox'
 import { QUIT, RESTORED_NOTICE, SIGN_IN_REQUIRED, STEP_HEAD, SUBMISSION_LABEL } from './copy'
@@ -23,6 +24,7 @@ export function SubmissionPanel({ submission, pickNotice }: Props) {
   const { flow, session, nearbyView, nearbyPlaces } = submission
   const titleRef = useRef<HTMLHeadingElement>(null)
   const topBandRef = useRef<HTMLDivElement>(null)
+  const topHintId = useId()
   // ✕로 닫은 C-01 띠. 다음 진행 버튼 누름(focusTop 증가) 때 다시 보인다.
   const [topClosedAt, setTopClosedAt] = useState<number | null>(null)
 
@@ -110,9 +112,12 @@ export function SubmissionPanel({ submission, pickNotice }: Props) {
               setTopClosedAt(focusTop)
               focusTitle()
             }}
+            actions={<LoginStart describedBy={topHintId} />}
           >
             {/* 진행 버튼을 다시 누를 때 내용 노드를 새로 붙여 스크린리더가 다시 읽게 한다 */}
-            <p key={focusTop}>{SIGN_IN_REQUIRED}</p>
+            <p key={focusTop} id={topHintId}>
+              {SIGN_IN_REQUIRED}
+            </p>
           </NoticeBand>
         )}
         {flow.step === 'pick' && <PickStep showHint={session !== 'signedOut'} onConfirm={submission.confirmPoint} pickNotice={pickNotice} />}

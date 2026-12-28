@@ -344,6 +344,35 @@ describe('transition — 입력과 전송(S-08~S-10, S-15)', () => {
   it('입력이 없으면 그만두기는 묻지 않고 닫힌다 (AC-F-S-18-2)', () => {
     expect(run(form(), { type: 'requestExit', exit: { kind: 'cancel' } })).toEqual({ flow: IDLE, exit: { kind: 'cancel' } })
   })
+
+  // 추가 리뷰 1: 양식 단계에서 다시 로그인되면 로그인 안내(C-01·C-10)만 거둔다(T-1~T-4).
+  it('T-1 C-01 띠(signInRequired)가 있을 때 다시 로그인되면 auth만 지우고 입력·오류·포커스 번호는 그대로다', () => {
+    const before = run(filled(), { type: 'submit', session: 'signedOut' }).flow
+    expect(before).toMatchObject({ auth: 'signInRequired' })
+    const after = run(before, { type: 'sessionRegained' }).flow
+    expect(after).toEqual({ ...before, auth: null })
+  })
+
+  it('T-2 C-10 띠(lost)가 있을 때 다시 로그인되면 auth만 지운다', () => {
+    const before = run(filled(), submitIn, { type: 'submitFailed', failure: 'lost' }).flow
+    expect(before).toMatchObject({ auth: 'lost' })
+    const after = run(before, { type: 'sessionRegained' }).flow
+    expect(after).toEqual({ ...before, auth: null })
+  })
+
+  it('T-3 로그인 안내가 없으면(전송 오류 띠만) 다시 로그인돼도 같은 상태 그대로다', () => {
+    const before = run(filled(), submitIn, { type: 'submitFailed', failure: 'network' }).flow
+    expect(before).toMatchObject({ auth: null, submitError: 'network' })
+    expect(run(before, { type: 'sessionRegained' }).flow).toBe(before)
+  })
+
+  it('T-4 중단 확인이 떠 있어도 다시 로그인되면 확인은 그대로 두고 auth만 지운다', () => {
+    const asking = run(filled(), { type: 'submit', session: 'signedOut' }, { type: 'requestExit', exit: { kind: 'cancel' } }).flow
+    expect(asking).toMatchObject({ auth: 'signInRequired', confirm: { kind: 'cancel' } })
+    const after = run(asking, { type: 'sessionRegained' }).flow
+    expect(after).toEqual({ ...asking, auth: null })
+    expect(after).toMatchObject({ confirm: { kind: 'cancel' } })
+  })
 })
 
 // ── 로그인 왕복 뒤 복원(F-S-23, 설계안 2.1절) ──

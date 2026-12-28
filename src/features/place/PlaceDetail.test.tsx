@@ -88,7 +88,7 @@ describe('PlaceDetail', () => {
 
   it('없는 장소(404)는 안내 문구를 보여준다', async () => {
     renderWithQuery(<PlaceDetail placeId={999} onClose={vi.fn()} />)
-    expect(await screen.findByText('장소를 찾을 수 없습니다.')).toBeInTheDocument()
+    expect(await screen.findByText('장소를 찾을 수 없어요.')).toBeInTheDocument()
   })
 
   it('동반 근거를 출처·기준일과 함께 받은 순서대로 보여준다', async () => {
@@ -249,14 +249,14 @@ describe('PlaceDetail', () => {
     renderWithQuery(<PlaceDetail placeId={999} onClose={vi.fn()} notFound={<p role="status">대신 보일 안내</p>} />)
 
     expect(await screen.findByText('대신 보일 안내')).toHaveAttribute('role', 'status')
-    expect(screen.queryByText('장소를 찾을 수 없습니다.')).not.toBeInTheDocument()
+    expect(screen.queryByText('장소를 찾을 수 없어요.')).not.toBeInTheDocument()
   })
 
   it('notFound는 404가 아닌 오류에는 쓰지 않는다', async () => {
     server.use(http.get('*/api/places/:id', () => new HttpResponse(null, { status: 500 })))
     renderWithQuery(<PlaceDetail placeId={500} onClose={vi.fn()} notFound={<p>대신 보일 안내</p>} />)
 
-    expect(await screen.findByText('상세 정보를 불러오지 못했습니다.', {}, { timeout: 5000 })).toBeInTheDocument()
+    expect(await screen.findByText('상세 정보를 불러오지 못했어요.', {}, { timeout: 5000 })).toBeInTheDocument()
     expect(screen.queryByText('대신 보일 안내')).not.toBeInTheDocument()
   })
 

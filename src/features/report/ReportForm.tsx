@@ -2,6 +2,7 @@ import { useEffect, useId, useImperativeHandle, useRef, useState, type FormEvent
 import { ApiError, useSession, type ReportRequestReason } from '../../shared/api'
 import { normalizeSpaces } from '../../shared/lib/text'
 import { FieldError } from '../../shared/ui/FieldError'
+import { LoginStart } from '../../shared/ui/LoginStart'
 import { NoticeBand } from '../../shared/ui/NoticeBand'
 import {
   CLOSE_BUTTON,
@@ -78,6 +79,7 @@ export function ReportForm({
   const id = useId()
   const reasonErrorId = `${id}-reason-error`
   const memoErrorId = `${id}-memo-error`
+  const bandTextId = `${id}-band`
 
   // 세션이 바뀌면 닫아 둔 띠를 다시 보인다. 다시 로그인하면(signedIn이 되는 순간) 지난 401 안내와 비로그인 누름 표시도 지운다.
   useEffect(
@@ -131,12 +133,13 @@ export function ReportForm({
   // 404는 입력을 닫고 띠를 옮기므로(onGone) 여기서는 보이지 않는다.
   const lastError = showError && report.error && !(report.error instanceof ApiError && report.error.status === 404) ? report.error : null
   const lastStatus = lastError instanceof ApiError ? lastError.status : null
-  const band: { tone: 'info' | 'error'; text: string } | null = bandDismissed
+  // login이면 띠 안에 [로그인]을 둔다(C-02, 401의 C-10). 403·409·네트워크 오류 띠에는 두지 않는다.
+  const band: { tone: 'info' | 'error'; text: string; login: boolean } | null = bandDismissed
     ? null
     : pressedWhileSignedOut || (signedOut && lastStatus !== 401)
-      ? { tone: 'info', text: SIGN_IN_TO_REPORT }
+      ? { tone: 'info', text: SIGN_IN_TO_REPORT, login: true }
       : lastError !== null
-        ? { tone: 'error', text: reportErrorMessage(lastError, target.type) }
+        ? { tone: 'error', text: reportErrorMessage(lastError, target.type), login: lastStatus === 401 }
         : null
 
   const showBandAgain = () => {
@@ -233,8 +236,9 @@ export function ReportForm({
             setBandDismissed(true)
             focusReportButton()
           }}
+          actions={band.login ? <LoginStart describedBy={bandTextId} /> : undefined}
         >
-          <p>{band.text}</p>
+          <p id={bandTextId}>{band.text}</p>
         </NoticeBand>
       )}
       <div className="review-form__actions">
