@@ -1,0 +1,162 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useMapStore } from './features/map/useMapStore'
+import type { Place } from './shared/api'
+import { seedMockSubmittedPlace } from './shared/api/mocks/handlers'
+import { PLACE_DEFAULTS } from './test/fixtures/places'
+import { OTHER_MEMBER_ID, TEST_SUBMITTED_PLACES } from './test/fixtures/submissions'
+import { departures, resetDepartures } from './test/loginRoundTrip'
+import { setMobileViewport } from './test/media'
+import { failOnce } from './test/mockFailures'
+import { server } from './test/server'
+import { C01, C10, expireAndSubmit, fillForm, loseSessionElsewhere, openSignedIn, providersOf, toForm, type User } from './test/signinScenes'
+
+// 문구 PR S-2 G-3(와 M-1 경계 "펼침 중 다른 띠 생김")(AC-F-R-10-8 경계): 403·409·네트워크(·400) 오류 띠에는 [로그인]이 없다. 401 띠에만 있다(AccountMenu 머리 [로그인]은 별개).
+// 기존 ReportControl.test.tsx '거절·실패(R-07)'는 띠 글자만 보고 [로그인] 없음을 보지 않아 여기서 더한다.
+
+vi.mock('./features/auth/loginUrl', async (importOriginal) =>
+  (await import('./test/loginRoundTrip')).withRecordedNavigation(await importOriginal<typeof import('./features/auth/loginUrl')>()),
+)
+
+vi.mock('./features/map/KakaoMap', async () => {
+  const { useEffect } = await import('react')
+  const { useMapStore: store } = await import('./features/map/useMapStore')
+  return {
+    KakaoMap: () => {
+      useEffect(() => store.getState().setMapStatus('ready'), [])
+      return <div data-testid="map" />
+    },
+  }
+})
+
+const PLACE: Place = {
+  id: 900_301, name: '오류 띠 확인 카페', category: 'CAFE', lat: 37.5662, lng: 126.9781,
+  allowedPets: ['DOG'], petDedicated: false, petPolicies: [], ...PLACE_DEFAULTS,
+}
+
+const placeForm = () => screen.getByRole('form', { name: '장소 신고 입력' })
+
+async function openPlaceReport(user: User) {
+  const list = await screen.findByRole('list', { name: '장소 목록' })
+  await user.click(await within(list).findByRole('button', { name: new RegExp(PLACE.name) }))
+  await screen.findByRole('heading', { level: 2, name: PLACE.name })
+  await user.click(await screen.findByRole('button', { name: `${PLACE.name} 장소 신고` }))
+  await user.click(within(placeForm()).getByRole('radio', { name: '동반 불가' }))
+}
+
+beforeEach(() => {
+  resetDepartures()
+  useMapStore.setState(useMapStore.getInitialState(), true)
+  seedMockSubmittedPlace(PLACE, 99)
+  for (const place of TEST_SUBMITTED_PLACES) seedMockSubmittedPlace(place, OTHER_MEMBER_ID)
+})
+
+afterEach(() => {
+  server.events.removeAllListeners()
+  window.history.replaceState(null, '', '/')
+})
+
+describe.each([
+  ['데스크톱', () => {}],
+  ['모바일(C1)', () => setMobileViewport()],
+])('G-3 401이 아닌 오류 띠에는 [로그인]이 없다 — %s', (_label, setViewport) => {
+  beforeEach(() => {
+    setViewport()
+  })
+
+  it.each([
+    [403, '내가 제보한 장소는 신고할 수 없어요.'],
+    [409, '이미 신고한 장소예요.'],
+    [400, '신고하지 못했어요. 잠시 후 다시 시도해 주세요.'],
+    ['network', '신고하지 못했어요. 잠시 후 다시 시도해 주세요.'],
+  ] as const)('신고 보내기 %s 오류 띠: [로그인]이 없고 로그인 페이지로도 가지 않는다 (E8 대비)', async (failure, message) => {
+    const { user } = await openSignedIn()
+    await openPlaceReport(user)
+    failOnce('post', '/api/reports', failure)
+    await user.click(within(placeForm()).getByRole('button', { name: '신고 보내기' }))
+
+    const band = (await within(placeForm()).findByText(message)).closest('.notice-band') as HTMLElement
+    expect(band).toHaveClass('notice-band--error')
+    expect(within(band).queryByRole('button', { name: '로그인' })).not.toBeInTheDocument()
+    expect(within(placeForm()).queryByRole('button', { name: '로그인' })).not.toBeInTheDocument()
+    expect(departures).toHaveLength(0)
+  })
+
+  it.each([400, 403, 409, 'network'] as const)('제보 등록 %s 오류 띠: [로그인]이 없다 (E4 대비)', async (failure) => {
+    const { user } = await openSignedIn()
+    await toForm(user)
+    await fillForm(user)
+    failOnce('post', '/api/place-submissions', failure)
+    await user.click(screen.getByRole('button', { name: '제보 등록' }))
+
+    // 오류 띠는 [제보 등록] 줄 바로 앞에 놓인다.
+    const submit = screen.getByRole('button', { name: '제보 등록' })
+    const actions = submit.closest('.review-form__actions') as HTMLElement
+    const band = await waitForBandBefore(actions)
+    expect(band).toHaveClass('notice-band--error')
+    expect(within(band).queryByRole('button', { name: '로그인' })).not.toBeInTheDocument()
+    expect(departures).toHaveLength(0)
+  })
+})
+
+async function waitForBandBefore(actions: HTMLElement) {
+  return waitFor(() => {
+    const band = actions.previousElementSibling as HTMLElement | null
+    if (!band?.classList.contains('notice-band')) throw new Error('오류 띠가 아직 없습니다.')
+    return band
+  })
+}
+
+// M-1: 설계 v2 3.3절 S-2 경계 "펼침 중 다른 띠 생김". 띠 안 [로그인]을 펼친 채 다른 띠가 생기면 새 띠가 포커스를 받고,
+// 새 띠의 [로그인]은 접힌 채이며, 로그인 페이지로는 가지 않는다(띠가 key로 다시 마운트됨).
+describe('M-1 펼친 채 다른 띠가 생김 — 데스크톱', () => {
+  it('E4 C-10 띠를 펼친 채 [제보 등록]을 다시 누르면 C-10 띠가 E3 C-01 띠로 바뀌고 포커스는 띠, [로그인]은 접힘, 떠나기 0건', async () => {
+    const { user } = await openSignedIn()
+    await toForm(user)
+    await fillForm(user)
+    await expireAndSubmit(user)
+    const lostBand = (await screen.findByText(C10)).closest('.notice-band') as HTMLElement
+    const lostLogin = within(lostBand).getByRole('button', { name: '로그인' })
+    await user.click(lostLogin)
+    expect(lostLogin).toHaveAttribute('aria-expanded', 'true')
+    expect(providersOf(lostLogin)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '제보 등록' }))
+
+    // 세션이 풀렸으므로 단계 맨 위(E2)에도 같은 C-01 띠가 있다. [제보 등록] 앞의 띠(E3)가 새로 생긴 띠다.
+    const next = (await screen.findAllByText(C01))
+      .map((p) => p.closest('.notice-band') as HTMLElement)
+      .find((b) => b.nextElementSibling?.classList.contains('review-form__actions')) as HTMLElement
+    expect(next).toBeTruthy()
+    expect(screen.queryByText(C10)).not.toBeInTheDocument()
+    expect(next).toHaveFocus()
+    const nextLogin = within(next).getByRole('button', { name: '로그인' })
+    expect(nextLogin).toHaveAttribute('aria-expanded', 'false')
+    expect(nextLogin).not.toHaveAttribute('aria-controls')
+    expect(departures).toHaveLength(0)
+  })
+
+  it('E2 C-01 띠를 펼친 채 [제보 등록]을 누르면 E3 C-01 띠가 생기고 포커스는 그 띠, 그 [로그인]은 접힘, 떠나기 0건', async () => {
+    const { user } = await openSignedIn()
+    await toForm(user)
+    await fillForm(user)
+    await loseSessionElsewhere()
+    const top = (await screen.findByText(C01)).closest('.notice-band') as HTMLElement
+    const topLogin = within(top).getByRole('button', { name: '로그인' })
+    await user.click(topLogin)
+    expect(topLogin).toHaveAttribute('aria-expanded', 'true')
+
+    await user.click(screen.getByRole('button', { name: '제보 등록' }))
+
+    const bands = (await screen.findAllByText(C01)).map((p) => p.closest('.notice-band') as HTMLElement)
+    expect(bands).toHaveLength(2)
+    const e3 = bands.find((b) => b.nextElementSibling?.classList.contains('review-form__actions')) as HTMLElement
+    expect(e3).toBeTruthy()
+    expect(e3).toHaveFocus()
+    expect(within(e3).getByRole('button', { name: '로그인' })).toHaveAttribute('aria-expanded', 'false')
+    // 이미 펼쳐 둔 E2 띠는 그대로 남고 펼침도 유지된다(띠가 사라지지 않음, B-3).
+    expect(top).toBeInTheDocument()
+    expect(topLogin).toHaveAttribute('aria-expanded', 'true')
+    expect(departures).toHaveLength(0)
+  })
+})
