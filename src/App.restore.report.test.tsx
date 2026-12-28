@@ -354,7 +354,7 @@ describe('fe-senior: 복원 띠(W-34)와 한 번만', () => {
 })
 
 describe('fe-senior: 복원 불가(R-10)', () => {
-  it('장소 404(다녀오는 사이 없어짐) → 입력 없음, "장소를 찾을 수 없습니다.", W-35가 상세 상자 바로 위, 띠에 포커스, ✕ → [상세 닫기]. 지도 이동 없음, POST 0건, 저장본 없음 (AC-F-R-13-7)', async () => {
+  it('장소 404(다녀오는 사이 없어짐) → 입력 없음, "장소를 찾을 수 없어요.", W-35가 상세 상자 바로 위, 띠에 포커스, ✕ → [상세 닫기]. 지도 이동 없음, POST 0건, 저장본 없음 (AC-F-R-13-7)', async () => {
     const user = await openPlaceSignedIn()
     await leaveFromPlaceReport401(user)
     resetMockCommunity()
@@ -364,7 +364,7 @@ describe('fe-senior: 복원 불가(R-10)', () => {
     const band = (await screen.findByText(W35)).closest('.notice-band') as HTMLElement
     expect(band).toHaveClass('notice-band--info', 'notice-band--above')
     expect(band.nextElementSibling).toBe(detailBox())
-    expect(within(detailBox()).getByRole('alert')).toHaveTextContent('장소를 찾을 수 없습니다.')
+    expect(within(detailBox()).getByRole('alert')).toHaveTextContent('장소를 찾을 수 없어요.')
     await waitFor(() => expect(band).toHaveFocus())
     expect(screen.queryByRole('form', { name: '장소 신고 입력' })).not.toBeInTheDocument()
     expectNoForbidden()
@@ -419,14 +419,14 @@ describe('fe-senior: 복원 불가(R-10)', () => {
     expectNoForbidden()
   })
 
-  it('상세 조회 실패(네트워크) → W-35 + 기존 "상세 정보를 불러오지 못했습니다.", 저장본은 이미 없다 (AC-F-R-13-10 대표 1건)', async () => {
+  it('상세 조회 실패(네트워크) → W-35 + 기존 "상세 정보를 불러오지 못했어요.", 저장본은 이미 없다 (AC-F-R-13-10 대표 1건)', async () => {
     const user = await openPlaceSignedIn()
     await leaveFromPlaceReport401(user)
     failOnce('get', `/api/places/${PLACE_ID}`, 'network')
     await comeBack()
 
     await screen.findByText(W35)
-    expect(within(detailBox()).getByRole('alert')).toHaveTextContent('상세 정보를 불러오지 못했습니다.')
+    expect(within(detailBox()).getByRole('alert')).toHaveTextContent('상세 정보를 불러오지 못했어요.')
     expect(screen.queryByRole('form', { name: '장소 신고 입력' })).not.toBeInTheDocument()
     expect(sessionStorage.getItem(LOGIN_DRAFT_KEY)).toBeNull()
     expectNoForbidden()
@@ -943,7 +943,7 @@ describe('fe-associate: 조회 실패 (AC-F-R-13-10)', () => {
     await comeBack()
 
     await screen.findByText(W35)
-    expect(within(detailBox()).getByRole('alert')).toHaveTextContent('상세 정보를 불러오지 못했습니다.')
+    expect(within(detailBox()).getByRole('alert')).toHaveTextContent('상세 정보를 불러오지 못했어요.')
     expect(screen.queryByRole('form', { name: '장소 신고 입력' })).not.toBeInTheDocument()
     expect(reviewPageRequests(seen, 0)).toHaveLength(0)
     expect(reportPosts(seen)).toHaveLength(0)
@@ -1110,7 +1110,7 @@ describe('fe-senior: 모바일 R-10 띠 ✕ 뒤 포커스(C1-R 지적 1)', () =>
     await comeBack()
 
     const band = (await screen.findByText(W35)).closest('.notice-band') as HTMLElement
-    expect(within(detailBox()).getByRole('alert')).toHaveTextContent('장소를 찾을 수 없습니다.')
+    expect(within(detailBox()).getByRole('alert')).toHaveTextContent('장소를 찾을 수 없어요.')
     expect(document.querySelector('.place-detail__close')).not.toBeInTheDocument()
 
     await user.click(within(band).getByRole('button', { name: '안내 닫기' }))

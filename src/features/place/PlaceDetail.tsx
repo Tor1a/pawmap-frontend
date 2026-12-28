@@ -17,7 +17,7 @@ type Props = {
   children?: ReactNode
   /** 외부 지도 링크 줄 바로 아래에 붙일 줄(장소 신고 등). 불러온 장소를 받아 그린다 */
   afterLinks?: (place: Place) => ReactNode
-  /** 장소가 없을 때(404) 기본 "장소를 찾을 수 없습니다." 대신 보일 것 */
+  /** 장소가 없을 때(404) 기본 "장소를 찾을 수 없어요." 대신 보일 것 */
   notFound?: ReactNode
   /** 위에 놓인 띠를 닫을 때 포커스를 상세 머리로 돌려주는 데 쓴다 */
   ref?: Ref<PlaceDetailHandle>
@@ -59,8 +59,8 @@ export function PlaceDetail({ placeId, onClose, children, afterLinks, notFound, 
       ) : error ? (
         <p role="alert">
           {error instanceof ApiError && error.status === 404
-            ? '장소를 찾을 수 없습니다.'
-            : '상세 정보를 불러오지 못했습니다.'}
+            ? '장소를 찾을 수 없어요.'
+            : '상세 정보를 불러오지 못했어요.'}
         </p>
       ) : place ? (
         <>
@@ -98,7 +98,7 @@ export function PlaceDetail({ placeId, onClose, children, afterLinks, notFound, 
           {children}
         </>
       ) : (
-        <p role="alert">장소를 찾을 수 없습니다.</p>
+        <p role="alert">장소를 찾을 수 없어요.</p>
       )}
     </section>
   )

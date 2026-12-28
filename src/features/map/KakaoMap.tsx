@@ -95,7 +95,7 @@ function LoadedKakaoMap({ appKey, ...props }: Props & { appKey: string }) {
     setMapStatus(error ? 'error' : loading ? 'loading' : 'ready')
   }, [loading, error, setMapStatus])
 
-  if (error) return <div className="map-message" role="alert">카카오맵을 불러오지 못했습니다.</div>
+  if (error) return <div className="map-message" role="alert">지도를 불러오지 못했어요.</div>
   if (loading) return <div className="map-message" role="status">지도를 불러오는 중…</div>
   // 지도는 SDK를 다 불러온 뒤에만 그린다. 그래야 첫 중심이 로딩 중에 들어온 요청(현재 위치 등)을 담는다.
   return <MapCanvas {...props} />
