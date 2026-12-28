@@ -122,3 +122,13 @@
   display: block;
   margin: 0 auto;
 }
+
+/* "로그인 시작" 부품(shared/ui/LoginStart)의 제공자 줄. 띠 안에서는 동작 버튼 줄 아래로 내려간다(디자인 B-3) */
+.login-start__providers {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: 6px;
+  /* 펼칠 때 화면 아래 안전 영역에 깔리지 않게 한다(L-5a) */
+  scroll-margin-bottom: env(safe-area-inset-bottom, 0px);
+}

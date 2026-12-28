@@ -1,9 +1,9 @@
-import { useState } from 'react'
 import { useSession } from '../../shared/api'
-import { canLogin, loginConfigFromEnv, PROVIDERS, type LoginConfig, type Provider } from './loginUrl'
+import { LoginStartContext } from '../../shared/lib/loginStart'
+import { LoginStart } from '../../shared/ui/LoginStart'
+import { loginStartOptions } from './loginOptions'
+import { loginConfigFromEnv, type LoginConfig, type Provider } from './loginUrl'
 import { useCurrentMember, useLogout } from './useAuthActions'
-
-const PROVIDER_LABELS: Record<Provider, string> = { kakao: '카카오로 로그인', naver: '네이버로 로그인' }
 
 interface Props {
   onLogin: (provider: Provider) => void
@@ -15,7 +15,6 @@ export function AccountMenu({ onLogin, config = loginConfigFromEnv() }: Props) {
   const status = useSession((s) => s.status)
   const member = useCurrentMember()
   const logout = useLogout()
-  const [choosing, setChoosing] = useState(false)
 
   // 로그인 상태를 복구하는 동안에는 버튼을 바꿔 보이지 않도록 아무것도 그리지 않는다.
   if (status === 'unknown') return null
@@ -31,30 +30,12 @@ export function AccountMenu({ onLogin, config = loginConfigFromEnv() }: Props) {
     )
   }
 
+  // 다른 입구와 같은 "로그인 시작" 부품을 쓴다. 클래스는 account__ 그대로다(설계안 1.2절)
   return (
     <div className="account">
-      <button type="button" className="account__button" aria-expanded={choosing} onClick={() => setChoosing((v) => !v)}>
-        로그인
-      </button>
-      {choosing && (
-        <div className="account__providers">
-          {PROVIDERS.map((provider) => {
-            const enabled = canLogin(provider, config)
-            return (
-              <button
-                key={provider}
-                type="button"
-                className={`account__provider account__provider--${provider}`}
-                disabled={!enabled}
-                title={enabled ? undefined : '로그인 설정(클라이언트 ID)이 없어요'}
-                onClick={() => onLogin(provider)}
-              >
-                {PROVIDER_LABELS[provider]}
-              </button>
-            )
-          })}
-        </div>
-      )}
+      <LoginStartContext.Provider value={loginStartOptions(onLogin, config)}>
+        <LoginStart look="header" />
+      </LoginStartContext.Provider>
     </div>
   )
 }
