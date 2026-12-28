@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import type { QueryClient } from '@tanstack/react-query'
 import { expect } from 'vitest'
 import { useMapStore } from '../features/map/useMapStore'
-import { getGetApiMembersMeQueryKey, postApiAuthProviderLogin, useSession } from '../shared/api'
+import { getGetApiMembersMeQueryKey, postApiAuthProviderLogin, refreshSession, useSession } from '../shared/api'
 import { getApiPlaceSubmissionsNearby } from '../shared/api/generated/pawmap'
 import { expireMockSession } from '../shared/api/mocks/handlers'
 import { SUBMISSION_CENTER } from './fixtures/submissions'
@@ -80,6 +80,15 @@ export async function loseSessionElsewhere() {
     await getApiPlaceSubmissionsNearby({ lat: 37.5, lng: 127 }).catch(() => undefined)
   })
   expect(useSession.getState().status).toBe('signedOut')
+}
+
+/** 이 탭에서 세션이 돌아온다(추가 리뷰 1, T-7). 새 로그인 뒤 리프레시가 성공해 signedIn이 되는 실제 경로다. */
+export async function regainSession() {
+  await rememberSignIn()
+  await act(async () => {
+    await refreshSession()
+  })
+  expect(useSession.getState().status).toBe('signedIn')
 }
 
 /** 회원 캐시를 비워 "작성 회원 모름" 상태로 만든다. */

@@ -10,7 +10,7 @@ import { departures, resetDepartures } from './test/loginRoundTrip'
 import { setMobileViewport } from './test/media'
 import { failOnce } from './test/mockFailures'
 import { server } from './test/server'
-import { C01, C10, expireAndSubmit, fillForm, loseSessionElsewhere, openSignedIn, providersOf, toForm, toPick, type User } from './test/signinScenes'
+import { C01, C10, expireAndSubmit, fillForm, loseSessionElsewhere, nameInput, openSignedIn, providersOf, regainSession, toForm, toPick, type User } from './test/signinScenes'
 
 // 문구 PR S-2 G-3(와 M-1 경계 "펼침 중 다른 띠 생김")(AC-F-R-10-8 경계): 403·409·네트워크(·400) 오류 띠에는 [로그인]이 없다. 401 띠에만 있다(AccountMenu 머리 [로그인]은 별개).
 // 기존 ReportControl.test.tsx '거절·실패(R-07)'는 띠 글자만 보고 [로그인] 없음을 보지 않아 여기서 더한다.
@@ -187,6 +187,59 @@ describe('M-1 펼친 채 다른 띠가 생김 — 데스크톱', () => {
     // 이미 펼쳐 둔 E2 띠는 그대로 남고 펼침도 유지된다(띠가 사라지지 않음, B-3).
     expect(top).toBeInTheDocument()
     expect(topLogin).toHaveAttribute('aria-expanded', 'true')
+    expect(departures).toHaveLength(0)
+  })
+})
+
+// 추가 리뷰 1(S-X1): 양식 단계에서 이 탭의 세션이 돌아오면 로그인 안내 띠(E3 C-01·E4 C-10)를 거둔다.
+// 포커스 위치는 B-F1에서 정하므로 단언하지 않는다(X-6).
+describe.each([
+  ['데스크톱', () => {}],
+  ['모바일(C1)', () => setMobileViewport()],
+])('S-X1 양식 단계에서 세션이 돌아오면 로그인 안내 띠를 거둔다 — %s', (_label, setViewport) => {
+  beforeEach(() => {
+    setViewport()
+  })
+
+  it('T-5 E4 C-10 띠의 제공자 줄을 펼친 채 세션이 돌아오면 띠·제공자 줄이 사라지고 입력은 그대로, 떠나기 0건, 다시 등록하면 보내진다', async () => {
+    const { user } = await openSignedIn()
+    await toForm(user)
+    await fillForm(user)
+    await expireAndSubmit(user)
+    const band = (await screen.findByText(C10)).closest('.notice-band') as HTMLElement
+    const login = within(band).getByRole('button', { name: '로그인' })
+    await user.click(login)
+    const providers = providersOf(login)
+
+    await regainSession()
+
+    await waitFor(() => expect(screen.queryByText(C10)).not.toBeInTheDocument())
+    expect(providers).not.toBeInTheDocument()
+    const form = document.querySelector('.submission-form') as HTMLElement
+    expect(within(form).queryByRole('button', { name: '로그인' })).not.toBeInTheDocument()
+    expect(within(form).queryByRole('group', { name: '로그인 방법' })).not.toBeInTheDocument()
+    expect(nameInput()).toHaveValue('입구 확인 카페')
+    expect(departures).toHaveLength(0)
+
+    await user.click(screen.getByRole('button', { name: '제보 등록' }))
+    expect(await screen.findByRole('heading', { level: 2, name: '입구 확인 카페' })).toBeInTheDocument()
+    expect(departures).toHaveLength(0)
+  })
+
+  it('T-6 E3: 세션이 풀린 뒤 [제보 등록]으로 C-01 띠가 두 개(E2·E3) 뜬 다음 세션이 돌아오면 C-01이 0개, 제보 영역 안 [로그인] 0개, 떠나기 0건', async () => {
+    const { user } = await openSignedIn()
+    await toForm(user)
+    await fillForm(user)
+    await loseSessionElsewhere()
+    await user.click(screen.getByRole('button', { name: '제보 등록' }))
+    expect(await screen.findAllByText(C01)).toHaveLength(2)
+
+    await regainSession()
+
+    await waitFor(() => expect(screen.queryAllByText(C01)).toHaveLength(0))
+    const panel = document.querySelector('.submission-step') as HTMLElement
+    expect(within(panel).queryByRole('button', { name: '로그인' })).not.toBeInTheDocument()
+    expect(nameInput()).toHaveValue('입구 확인 카페')
     expect(departures).toHaveLength(0)
   })
 })
