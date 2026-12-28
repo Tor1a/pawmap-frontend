@@ -347,3 +347,25 @@ describe.each([
     expect(sessionStorage.getItem(LOGIN_DRAFT_KEY)).toBeNull()
   })
 })
+
+// C1b (ㄷ) 서랍 [로그인](MA-2): 서랍은 document.body에 포털하지만 공급자 안이라 같은 loginDraft.onLogin을 탄다.
+// 입구로 떠난 뒤 같은 상태에서 서랍을 열어 다시 떠나면 같은 기록이 남는다. 서랍을 열어도 입구 띠는 그대로다(Q-5).
+describe('C1b 서랍 [로그인] — 모바일', () => {
+  beforeEach(() => setMobileViewport())
+
+  it('E2 제보 도중 C-01 띠로 떠난 기록과 서랍 [로그인]으로 떠난 기록이 같다', async () => {
+    const user = await openMap({ signedIn: true })
+    await toPick(user)
+    await loseSessionElsewhere()
+    const band = bandOf(await screen.findByText(C01).then((p) => p.textContent ?? ''))
+    const fromEntry = await leaveThrough(user, within(band).getByRole('button', { name: '로그인' }))
+    expect(kindOf(fromEntry)).toBe('submission')
+
+    await user.click(screen.getByRole('button', { name: '메뉴' }))
+    const drawer = screen.getByRole('dialog', { name: '메뉴' })
+    const fromDrawer = await leaveThrough(user, within(drawer).getByRole('button', { name: '로그인' }))
+    expect(summary(fromDrawer)).toEqual(summary(fromEntry))
+    expect(band).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: '제보할 위치 정하기' })).toBeInTheDocument()
+  })
+})

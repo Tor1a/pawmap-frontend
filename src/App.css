@@ -976,12 +976,16 @@
     right: 0;
     left: 0;
     z-index: 3;
+    display: flex;
+    gap: var(--space-2);
     padding: calc(env(safe-area-inset-top, 0px) + var(--map-overlay-pad)) var(--map-overlay-pad) var(--map-overlay-pad);
     pointer-events: none;
   }
 
   .map-top-bar__search {
     position: relative;
+    flex: 1;
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: var(--space-2);
@@ -1026,6 +1030,39 @@
 
   .map-top-bar .location-search__input:focus-visible {
     outline: none;
+  }
+
+  /* [메뉴](C1b, 명세 8.1): 검색 줄과 같은 높이·모양의 정사각 버튼. 제보 중에도 보인다(B-9) */
+  .map-top-bar__menu {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: var(--search-h);
+    height: var(--search-h);
+    padding: 0;
+    border: 1px solid var(--color-control-border);
+    border-radius: var(--radius-md);
+    background: var(--color-bg);
+    box-shadow: var(--shadow-2);
+    color: var(--color-ink);
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  .map-top-bar__menu:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
+  }
+
+  .map-top-bar__menu svg {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
   }
 
   /* ── 시트 머리(SheetHead): 임시 줄 + 필터 2줄 + 결과 줄 + R-01 + S-5b(명세 2.1, 7절) ── */
@@ -1656,4 +1693,122 @@
   }
 
   /* 근처 확인부터(S-04~): 시트는 올림 고정이고 머리는 임시 줄(로그인)만 남는다(SheetHead). 검색은 떠 있는 줄에서 막힌다. */
+}
+
+/* ── 모바일 메뉴 서랍 내용(MobileMenu, 명세 8.1, 목업 ui-overhaul-menu-*-360). 서랍 틀은 shared/ui/drawer.css ──
+   모바일에서만 그린다(document.body에 포털). 토큰만 쓴다(M-8). */
+.mobile-menu__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.mobile-menu__mark {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  fill: var(--forest);
+}
+
+.mobile-menu__wordmark {
+  font-family: var(--font-display);
+  font-size: var(--fs-title);
+  font-weight: var(--fw-display);
+  color: var(--color-ink);
+  white-space: nowrap;
+}
+
+.mobile-menu__wordmark b {
+  font-weight: inherit;
+  color: var(--color-primary-strong);
+}
+
+.mobile-menu__account {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.mobile-menu__lead {
+  margin: 0;
+  font-size: var(--fs-meta);
+  color: var(--color-ink-muted);
+}
+
+.mobile-menu__who {
+  margin: 0;
+  font-size: var(--fs-name);
+  font-weight: var(--fw-semibold);
+  color: var(--color-ink);
+}
+
+/* 계정 구역의 [로그인]·[로그아웃]은 서랍 폭을 채운다. 펼친 제공자 줄은 버튼 아래 줄이다 */
+.mobile-menu__account > .review-button {
+  align-self: stretch;
+}
+
+.mobile-menu__account .login-start__providers > .review-button {
+  flex: 1;
+}
+
+.mobile-menu__list {
+  margin: 0;
+  padding: var(--space-2) 0;
+  list-style: none;
+}
+
+.mobile-menu__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--fs-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mobile-menu__item:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-offset));
+}
+
+.mobile-menu__item:disabled {
+  color: var(--color-ink-muted);
+  cursor: not-allowed;
+}
+
+.mobile-menu__icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: var(--color-primary-strong);
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+
+.mobile-menu__item:disabled .mobile-menu__icon {
+  stroke: var(--color-ink-muted);
+}
+
+/* 이유 줄(디자인팀장 D-a): 같은 항목 안, 항목 글자(아이콘 다음)에 맞춤. 글자 모양·색은 submission-entry__reason과 같다 */
+.mobile-menu__reason {
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-2) calc(var(--space-4) + 24px + var(--space-3));
+  font-size: 0.85rem;
+  color: var(--moss);
+}
+
+.mobile-menu__foot {
+  margin: 0;
 }

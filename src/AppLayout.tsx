@@ -1,4 +1,4 @@
-import { type MouseEvent, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type MouseEvent, type PointerEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { loginStartOptions } from './features/auth/loginOptions'
 import { useRefreshMemberOnSignIn, useRestoreSession } from './features/auth/useAuthActions'
 import { KakaoMap } from './features/map/KakaoMap'
@@ -22,6 +22,7 @@ import { useIsBodyScrollDesktop, useIsMobile, useIsShortDesktop } from './shared
 import { isTextEntry } from './shared/lib/useSheetDrag'
 import { BottomSheet } from './shared/ui/BottomSheet'
 import { MapTopBar } from './MapTopBar'
+import { MobileMenu } from './MobileMenu'
 import { SheetHead } from './SheetHead'
 import { SidebarDetail, type SidebarDetailHandle } from './SidebarDetail'
 import { SidebarHeader } from './SidebarHeader'
@@ -398,6 +399,43 @@ export function AppLayout() {
       })
   const locateNotice = locateFailure.count > 0 ? <LocateNotice attempt={locateFailure.count} /> : undefined
 
+  // ── 모바일 메뉴 서랍(C1b 설계 v2 2.4·2.5절) ──
+  // 열림은 여기 useState 하나이고 저장·복원하지 않는다(새로고침·로그인 복귀·복원 뒤 늘 닫힘, 디자인팀장 D-c 조건 3).
+  // 뒤 화면 inert는 이 값으로 같은 렌더에서 건다. 그래서 닫힌 뒤 도는 effect는 모두 inert가 풀린 DOM을 본다(C-4).
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const menuId = useId()
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
+  const focusMenuAfterClose = useRef(false)
+  // 열린 채 데스크톱 폭이 되면 닫는다. 메뉴 버튼이 없어지므로 포커스는 옮기지 않는다
+  if (!isMobile && drawerOpen) setDrawerOpen(false)
+  // [✕]·Esc·가림막: 닫고 다음 커밋 뒤 메뉴 버튼으로 돌려준다
+  const closeDrawer = () => {
+    focusMenuAfterClose.current = true
+    setDrawerOpen(false)
+  }
+  useEffect(() => {
+    if (drawerOpen || !focusMenuAfterClose.current) return
+    focusMenuAfterClose.current = false
+    menuButtonRef.current?.focus()
+  }, [drawerOpen])
+  // 제공자 화면에서 뒤로 가기로 bfcache에서 돌아오면(persisted) 앱이 다시 마운트되지 않는다.
+  // 열려 있던 서랍은 [✕]와 같은 경로로 닫는다(D-c 조건 3, 디자인팀장 c1bx 2번). 닫힘 움직임·낭독은 없다
+  useEffect(() => {
+    if (!drawerOpen) return
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return
+      focusMenuAfterClose.current = true
+      setDrawerOpen(false)
+    }
+    window.addEventListener('pageshow', onPageShow)
+    return () => window.removeEventListener('pageshow', onPageShow)
+  }, [drawerOpen])
+  // "장소 제보": 같은 처리기에서 닫고 제보를 시작한다(한 렌더). 포커스는 S-02 띠·단계 이름이 가져간다
+  const startFromMenu = () => {
+    setDrawerOpen(false)
+    submission.header.entry.onStart()
+  }
+
   // 내림에서 임시 줄 [로그인]을 누르면 제공자 목록이 화면 밖에 펼쳐지므로 중간으로 올린다(C1-0 v3 R-8).
   // 로그인 쪽 버튼에만 aria-expanded가 있다(로그아웃은 잡지 않음). AccountMenu는 LoginStart look="header"로 같은 클래스를 유지한다
   const raiseForLogin = (e: MouseEvent) => {
@@ -413,6 +451,7 @@ export function AppLayout() {
         className={submission.layoutClass ? `layout ${submission.layoutClass}` : 'layout'}
         style={sheet.layoutStyle}
         data-sheet-dragging={isMobile && sheet.dragging ? '' : undefined}
+        inert={drawerOpen}
       >
         {isMobile && (
           <MapTopBar
@@ -420,6 +459,10 @@ export function AppLayout() {
             onSelectLocation={selectLocation}
             searchDisabled={submission.header.searchDisabled}
             disabledPlaceholder={SEARCH_DISABLED}
+            menuOpen={drawerOpen}
+            menuId={menuId}
+            onOpenMenu={() => setDrawerOpen(true)}
+            menuButtonRef={menuButtonRef}
           />
         )}
         {/* 이름은 모바일 시트 영역에만 붙인다. 데스크톱 DOM은 바꾸지 않는다(명세 8절, fe-part-lead 결정 12-22, E-8) */}
@@ -565,6 +608,10 @@ export function AppLayout() {
         {/* 조회 높이 탐침(height: 100lvh). 키보드·주소창에 흔들리지 않는 높이를 잰다(설계 v3 4.2). 모바일에만 둔다 */}
         {isMobile && <div ref={probeRef} className="sheet-probe" aria-hidden="true" />}
       </div>
+      {/* 서랍은 document.body로 포털한다(.layout 밖이라 inert에 막히지 않음). 서랍 [로그인]이 같은 제공자 목록을 받도록 공급자 안에 둔다(D-4, MA-2) */}
+      {isMobile && (
+        <MobileMenu open={drawerOpen} id={menuId} onClose={closeDrawer} onStart={startFromMenu} entry={submission.header.entry} />
+      )}
     </LoginStartContext.Provider>
   )
 }

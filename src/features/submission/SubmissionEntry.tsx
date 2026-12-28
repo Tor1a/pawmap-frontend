@@ -18,8 +18,12 @@ type EntryProps = {
   ref?: Ref<HTMLButtonElement>
 }
 
-/** 진입점을 누를 수 없는 이유. 지도 오류 > 로그인 확인 중 > 지도 불러오는 중 순으로 하나만 보인다 */
-function blockReason(session: SessionStatus, mapStatus: MapStatus): keyof typeof ENTRY_REASON | null {
+/**
+ * 진입점을 누를 수 없는 이유. 지도 오류 > 로그인 확인 중 > 지도 불러오는 중 순으로 하나만 보인다.
+ * 모바일 메뉴 "장소 제보"도 같은 이유·순서를 쓴다(C1b 설계 v2 2.7절)
+ */
+// eslint-disable-next-line react/only-export-components
+export function blockReason(session: SessionStatus, mapStatus: MapStatus): keyof typeof ENTRY_REASON | null {
   if (mapStatus === 'error') return 'mapError'
   if (session === 'unknown') return 'session'
   if (mapStatus === 'loading') return 'mapLoading'
