@@ -443,8 +443,8 @@ describe('제보 중 로그인이 풀림(v2 2.2)', () => {
 
     act(() => useSession.getState().signOut())
     expect(screen.getByText(C01)).toBeInTheDocument()
-    // 좁은 화면에서 '로그인'이 보이도록 위치 고르기 배치를 뗀다.
-    expect(document.querySelector('.layout')).not.toHaveClass('layout--picking')
+    // 비로그인이어도 위치 고르기 배치를 그대로 둔다. [로그인]은 아래 막대 안 C-01 띠에 있다(C1b, 명세 8.2-1 "문구 PR 병합 뒤")
+    expect(document.querySelector('.layout')).toHaveClass('layout--picking')
 
     // ✕로 닫아도 다음 누름에서 다시 보인다.
     await user.click(screen.getByRole('button', { name: '안내 닫기' }))
@@ -1934,19 +1934,24 @@ describe('모바일 제보 중 시트(PR-C C1-0 v3 5절 제보 중 시트 표)',
     expect(announcement()).toBe(before)
   })
 
-  it('위치 고르기 중 로그아웃되면 중간 고정이고 C-01 띠 안에 [로그인]이 있다. 다시 로그인하면 내림으로 돌아간다', async () => {
+  it('위치 고르기 중 로그아웃돼도 내림 고정·손잡이 없음이고, C-01 띠([로그인])는 아래 막대 안에 있다. 다시 로그인해도 내림 그대로다', async () => {
     const user = await renderSignedIn()
     await startPick(user)
     expect(stopNow()).toBe('peek')
 
     act(() => useSession.getState().signOut())
-    expect(stopNow()).toBe('mid')
+    expect(stopNow()).toBe('peek')
     expect(handle()).not.toBeInTheDocument()
-    expect(within(bandOf(C01)).getByRole('button', { name: '로그인' })).toBeInTheDocument()
+    expect(document.querySelector('.layout')).toHaveClass('layout--picking')
+    const band = bandOf(C01)
+    expect(band).toHaveClass('submission-panel__signin-band')
+    expect(document.querySelector('.submission-step--pick')).toContainElement(band)
+    expect(within(band).getByRole('button', { name: '로그인' })).toBeInTheDocument()
     expect(announcement()).toBe('')
 
     await signIn()
-    await waitFor(() => expect(stopNow()).toBe('peek'))
+    await waitFor(() => expect(screen.queryByText(C01)).not.toBeInTheDocument())
+    expect(stopNow()).toBe('peek')
   })
 
   it('새 장소 등록 결과(S-11)는 상세를 올림으로 열고, 닫으면 제보 시작 전 단계로 돌아간다', async () => {

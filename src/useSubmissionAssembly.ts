@@ -55,15 +55,9 @@ export function useSubmissionAssembly({ places, selectedPlaceId, openPlace, clea
   const selectedPosition: LatLng | undefined =
     !inList && detail.data && detail.data.id === selectedPlaceId ? { lat: detail.data.lat, lng: detail.data.lng } : undefined
 
-  // 좁은 화면 배치: 위치 고르기는 지도를 크게(비로그인이면 '로그인'이 보이게 일반 배치), 그 뒤 단계는 머리를 접는다.
-  const layoutClass =
-    flow.step === 'pick'
-      ? session === 'signedOut'
-        ? ''
-        : 'layout--picking'
-      : flow.step === 'nearby' || flow.step === 'form'
-        ? 'layout--submitting'
-        : ''
+  // 좁은 화면 배치: 위치 고르기는 지도를 크게(비로그인도 같다. [로그인]은 아래 막대 안 C-01 띠에 있다, C1b), 그 뒤 단계는 머리를 접는다.
+  // .layout--picking 규칙은 모두 모바일 폭 안에 있어 데스크톱 화면은 그대로다.
+  const layoutClass = flow.step === 'pick' ? 'layout--picking' : flow.step === 'nearby' || flow.step === 'form' ? 'layout--submitting' : ''
 
   return {
     submission,

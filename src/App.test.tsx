@@ -1853,3 +1853,53 @@ describe('App 제보 진입점 자리(C1b)', () => {
     expect(document.querySelectorAll('.submission-entry__reason')).toHaveLength(1)
   })
 })
+
+// C1b 보충 P-1: 모바일 위치 고르기(내림 고정) 동안 시트 본문 scrollTop은 늘 0이다(MA-4). 윗선이 막대를 따라가는지는 QM-7a가 잰다.
+describe('App 위치 고르기 본문 스크롤 0 유지(C1b P-1)', () => {
+  beforeEach(() => useMapStore.setState({ ...useMapStore.getInitialState(), mapStatus: 'ready' }, true))
+
+  const sheetBody = () => screen.getByTestId('panel-scroll')
+
+  async function toSignedOutPick() {
+    const { postApiAuthProviderLogin, useSession } = await import('./shared/api')
+    const res = await postApiAuthProviderLogin('kakao', { code: 'test-code', redirectUri: 'http://localhost/auth/callback' })
+    if (res.status !== 200) throw new Error('목업 로그인 실패')
+    useSession.getState().signIn(res.data.accessToken)
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    await user.click(screen.getAllByRole('button', { name: '장소 제보' })[0])
+    await screen.findByRole('heading', { level: 2, name: '제보할 위치 정하기' })
+    act(() => useSession.getState().signOut())
+    await screen.findByText('제보하려면 로그인해 주세요.')
+    return user
+  }
+
+  it('모바일 비로그인 S-03: 본문이 스크롤되면 곧바로 0으로 되돌린다. 목록으로 돌아간 뒤에는 되돌리지 않는다', async () => {
+    setMobileViewport()
+    const user = await toSignedOutPick()
+    act(() => {
+      sheetBody().scrollTop = 40
+      fireEvent.scroll(sheetBody())
+    })
+    expect(sheetBody().scrollTop).toBe(0)
+
+    await user.click(screen.getByRole('button', { name: '그만두기' }))
+    await findList()
+    act(() => {
+      sheetBody().scrollTop = 40
+      fireEvent.scroll(sheetBody())
+    })
+    expect(sheetBody().scrollTop).toBe(40)
+  })
+
+  it('데스크톱 폭의 위치 고르기에서는 되돌리지 않는다(본문이 정상 스크롤 상자)', async () => {
+    setViewportMatches(() => false)
+    await toSignedOutPick()
+    act(() => {
+      sheetBody().scrollTop = 40
+      fireEvent.scroll(sheetBody())
+    })
+    expect(sheetBody().scrollTop).toBe(40)
+  })
+})

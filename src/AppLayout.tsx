@@ -202,18 +202,26 @@ export function AppLayout() {
   const headCollapsed = detailOpen && (isMobile || isShortDesktop)
 
   // 모바일 시트(설계 v3 3.2, 5절 제보 중 시트 표). 데스크톱은 시트를 끄고(감싸개 display: contents) 지금 배치 그대로다.
-  const { flow, session } = submission.submission
-  const sheetMode: SheetMode = submission.active
-    ? flow.step === 'pick'
-      ? session === 'signedOut'
-        ? 'pickSignedOut'
-        : 'pick'
-      : 'form'
-    : detailOpen
-      ? 'detail'
-      : 'list'
+  const { flow } = submission.submission
+  // 위치 고르기는 비로그인이어도 내림 고정이다(C1b, 명세 8.2-1 "문구 PR 병합 뒤")
+  const sheetMode: SheetMode = submission.active ? (flow.step === 'pick' ? 'pick' : 'form') : detailOpen ? 'detail' : 'list'
   const { layoutRef, probeRef, topBarRef, headBoxRef, sheetHandleRef, ...sheet } = useSheetLayout({ enabled: isMobile, mode: sheetMode })
-  const picking = sheetMode === 'pick' || sheetMode === 'pickSignedOut'
+  const picking = sheetMode === 'pick'
+
+  // P-1(C1b 보충 3.3절): 모바일 위치 고르기(내림 고정) 동안 시트 본문 scrollTop은 늘 0이다.
+  // 잠긴 본문이 코드로 올라가면(펼친 제공자 줄 보정 L-5a, 포커스 스크롤) 막대 윗부분이 잘린 채 되돌릴 수 없고,
+  // 막대 측정(useSheetLayout)이 스크롤만큼 작게 잰다. scroll은 위로 올라오지 않으므로 본문 상자에 직접 단다(MA-4)
+  const lockBodyTop = isMobile && sheetMode === 'pick'
+  useEffect(() => {
+    const body = bodyRef.current
+    if (!lockBodyTop || !body) return
+    body.scrollTop = 0
+    const onScroll = () => {
+      if (body.scrollTop !== 0) body.scrollTop = 0
+    }
+    body.addEventListener('scroll', onScroll, { passive: true })
+    return () => body.removeEventListener('scroll', onScroll)
+  }, [lockBodyTop, bodyRef])
 
   // ── [내 위치](모바일, PR-C 설계 v3 5절). 실패해도 지도는 그대로이고 S-5b 한 줄을 띄운다 ──
   const relocator = useRelocate()

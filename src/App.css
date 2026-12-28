@@ -1644,6 +1644,13 @@
     order: 0;
   }
 
+  /* 비로그인 C-01 띠([로그인] 포함)는 막대 맨 위, S-16 위다(명세 8.2-1 r4b 2번, C1b 설계 v2 2.6절).
+     DOM은 S-16 → C-01 그대로이고(데스크톱 순서) 모바일 막대에서만 order로 올린다. */
+  .layout--picking .submission-step--pick .submission-panel__signin-band {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+
   /* 복원 띠(S-16)는 막대 맨 위, W-08 바로 위다. 확인 상자가 나오면 띠는 사라지므로 둘이 함께 있지 않다. */
   .layout--picking .submission-step--pick .submission-step__restored {
     grid-column: 1 / -1;
@@ -1670,7 +1677,7 @@
     order: 4;
   }
 
-  /* 근처 확인부터(S-04~): 시트는 올림 고정이고 머리는 임시 줄(로그인)만 남는다(SheetHead). 검색은 떠 있는 줄에서 막힌다. */
+  /* 근처 확인부터(S-04~): 시트는 올림 고정이고 머리는 비운다(SheetHead, 디자인팀장 D-e). 검색은 떠 있는 줄에서 막힌다. */
 }
 
 /* ── 모바일 메뉴 서랍 내용(MobileMenu, 명세 8.1, 목업 ui-overhaul-menu-*-360). 서랍 틀은 shared/ui/drawer.css ──

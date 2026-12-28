@@ -108,6 +108,7 @@ export function SubmissionPanel({ submission, pickNotice }: Props) {
           <NoticeBand
             ref={topBandRef}
             tone="info"
+            className="submission-panel__signin-band"
             onClose={() => {
               setTopClosedAt(focusTop)
               focusTitle()
