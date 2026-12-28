@@ -399,7 +399,7 @@ export function AppLayout() {
   const locateNotice = locateFailure.count > 0 ? <LocateNotice attempt={locateFailure.count} /> : undefined
 
   // 내림에서 임시 줄 [로그인]을 누르면 제공자 목록이 화면 밖에 펼쳐지므로 중간으로 올린다(C1-0 v3 R-8).
-  // 로그인 쪽 버튼에만 aria-expanded가 있다(로그아웃은 잡지 않음). AccountMenu는 고치지 않는다
+  // 로그인 쪽 버튼에만 aria-expanded가 있다(로그아웃은 잡지 않음). AccountMenu는 LoginStart look="header"로 같은 클래스를 유지한다
   const raiseForLogin = (e: MouseEvent) => {
     if (sheet.stop === 'peek' && e.target instanceof Element && e.target.closest('.account__button[aria-expanded]')) {
       sheet.requestStop('mid')

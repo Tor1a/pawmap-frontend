@@ -1,15 +1,16 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useMapStore } from './features/map/useMapStore'
+import { NEARBY_FAILED } from './features/submission/copy'
 import type { Place } from './shared/api'
-import { seedMockSubmittedPlace } from './shared/api/mocks/handlers'
+import { expireMockSession, seedMockSubmittedPlace } from './shared/api/mocks/handlers'
 import { PLACE_DEFAULTS } from './test/fixtures/places'
 import { OTHER_MEMBER_ID, TEST_SUBMITTED_PLACES } from './test/fixtures/submissions'
 import { departures, resetDepartures } from './test/loginRoundTrip'
 import { setMobileViewport } from './test/media'
 import { failOnce } from './test/mockFailures'
 import { server } from './test/server'
-import { C01, C10, expireAndSubmit, fillForm, loseSessionElsewhere, openSignedIn, providersOf, toForm, type User } from './test/signinScenes'
+import { C01, C10, expireAndSubmit, fillForm, loseSessionElsewhere, openSignedIn, providersOf, toForm, toPick, type User } from './test/signinScenes'
 
 // 문구 PR S-2 G-3(와 M-1 경계 "펼침 중 다른 띠 생김")(AC-F-R-10-8 경계): 403·409·네트워크(·400) 오류 띠에는 [로그인]이 없다. 401 띠에만 있다(AccountMenu 머리 [로그인]은 별개).
 // 기존 ReportControl.test.tsx '거절·실패(R-07)'는 띠 글자만 보고 [로그인] 없음을 보지 않아 여기서 더한다.
@@ -95,6 +96,35 @@ describe.each([
     const band = await waitForBandBefore(actions)
     expect(band).toHaveClass('notice-band--error')
     expect(within(band).queryByRole('button', { name: '로그인' })).not.toBeInTheDocument()
+    expect(departures).toHaveLength(0)
+  })
+
+  // 추가 리뷰 4: 근처 조회(E5 NearbyStep)는 별도 분기다. 400·403·네트워크는 [다시 시도] 띠이고 [로그인]이 없다.
+  it.each([400, 403, 'network'] as const)('근처 조회 %s 오류 띠: [다시 시도]만 있고 [로그인]이 없다 (E5 대비)', async (failure) => {
+    const { user } = await openSignedIn()
+    await toPick(user)
+    failOnce('get', '/api/place-submissions/nearby', failure)
+    await user.click(screen.getByRole('button', { name: '이 위치로 정하기' }))
+
+    const band = (await screen.findByText(NEARBY_FAILED)).closest('.notice-band') as HTMLElement
+    expect(band).toHaveClass('notice-band--error')
+    expect(within(band).getByRole('button', { name: '다시 시도' })).toBeInTheDocument()
+    expect(within(band).queryByRole('button', { name: '로그인' })).not.toBeInTheDocument()
+    expect(screen.queryByText(C10)).not.toBeInTheDocument()
+    expect(departures).toHaveLength(0)
+  })
+
+  it('근처 조회 401 띠(대조): C-10 띠에는 [로그인]이 있고 [다시 시도]가 없다 (E5)', async () => {
+    const { user } = await openSignedIn()
+    await toPick(user)
+    expireMockSession()
+    await user.click(screen.getByRole('button', { name: '이 위치로 정하기' }))
+
+    const band = (await screen.findByText(C10)).closest('.notice-band') as HTMLElement
+    expect(band).toHaveClass('notice-band--error')
+    expect(within(band).getByRole('button', { name: '로그인' })).toBeInTheDocument()
+    expect(within(band).queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument()
+    expect(screen.queryByText(NEARBY_FAILED)).not.toBeInTheDocument()
     expect(departures).toHaveLength(0)
   })
 })

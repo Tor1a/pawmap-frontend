@@ -76,9 +76,15 @@ export function ReportControl({ target }: { target: ReportTarget }) {
   const reported = isReported(key)
   const isOpen = scope.open === key && !reported
   const notice = scope.notice?.key === key ? scope.notice : null
-  const { register } = scope
+  const { register, setNotice } = scope
+  const signInNoticeShown = notice?.kind === 'signIn'
 
   useEffect(() => register(key), [register, key])
+
+  // 비로그인 안내를 띄운 뒤 같은 상세에서 세션이 돌아오면 그 안내([로그인] 포함)만 거둔다(추가 리뷰 2).
+  useEffect(() => {
+    if (status === 'signedIn' && signInNoticeShown) setNotice(null)
+  }, [status, signInNoticeShown, setNotice])
 
   const focusButton = () => buttonRef.current?.focus()
 

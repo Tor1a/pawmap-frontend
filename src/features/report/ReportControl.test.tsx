@@ -118,6 +118,35 @@ describe('ReportControl — 진입(R-00, R-01)', () => {
     expect(reports.count()).toBe(0)
   })
 
+  it('비로그인 안내(제공자 줄 펼침)를 띄운 뒤 같은 상세에서 세션이 돌아오면 안내와 [로그인]·제공자 줄을 거둔다 (추가 리뷰 2)', async () => {
+    useSession.getState().signOut()
+    const user = userEvent.setup()
+    const reports = recordReports()
+    renderControls(PLACE_TARGET, reviewTarget(7, '보리아빠'))
+
+    await user.click(placeButton())
+    const row = placeButton().parentElement as HTMLElement
+    await user.click(within(row).getByRole('button', { name: '로그인' }))
+    expect(within(row).getByRole('group', { name: '로그인 방법' })).toBeInTheDocument()
+
+    act(() => useSession.getState().signIn('mock-access-token-1'))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '로그인' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '로그인 방법' })).not.toBeInTheDocument()
+
+    // 리뷰 신고 안내도 같다. 다시 누르면 안내 없이 입력이 열린다.
+    act(() => useSession.getState().signOut())
+    const reviewBox = screen.getByRole('article', { name: '보리아빠님의 리뷰' })
+    await user.click(within(reviewBox).getByRole('button', { name: '보리아빠님의 리뷰 신고' }))
+    expect(within(reviewBox).getByRole('button', { name: '로그인' })).toBeInTheDocument()
+    act(() => useSession.getState().signIn('mock-access-token-1'))
+    expect(within(reviewBox).queryByRole('status')).not.toBeInTheDocument()
+    expect(within(reviewBox).queryByRole('button', { name: '로그인' })).not.toBeInTheDocument()
+    await user.click(within(reviewBox).getByRole('button', { name: '보리아빠님의 리뷰 신고' }))
+    expect(within(reviewBox).getByRole('form', { name: '리뷰 신고 입력' })).toBeInTheDocument()
+    expect(reports.count()).toBe(0)
+  })
+
   it('세션 확인 중에는 신고 버튼이 비활성이고 aria-busy다', () => {
     useSession.setState({ accessToken: null, status: 'unknown' })
     renderControls(PLACE_TARGET)
