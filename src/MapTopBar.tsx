@@ -28,6 +28,8 @@ type Props = {
 export function MapTopBar({ onSelectLocation, searchDisabled, disabledPlaceholder, ref, menuOpen, menuId, onOpenMenu, menuButtonRef }: Props) {
   return (
     <div ref={ref} className="map-top-bar">
+      {/* 모바일 문서 제목. 시트 머리 임시 줄이 없어져 여기로 옮겼다(C1b 설계 v2 2.2절) */}
+      <h1 className="visually-hidden">멍냥지도</h1>
       <div className="map-top-bar__search" role="search">
         <svg className="map-top-bar__mark" viewBox="0 0 24 24" aria-hidden="true">
           <ellipse cx="12" cy="15.5" rx="5" ry="4.2" />

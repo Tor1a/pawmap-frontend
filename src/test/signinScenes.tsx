@@ -10,8 +10,9 @@ import { SUBMISSION_CENTER } from './fixtures/submissions'
 import { departures, lastDeparture, reopen } from './loginRoundTrip'
 import { server } from './server'
 
-// 문구 PR S-2 경계 테스트(App.signin.*.test.tsx)가 같이 쓰는 장면 도우미.
+// 로그인 입구 테스트(App.signin*.test.tsx)가 같이 쓰는 장면 도우미(C1b 보충 L-3으로 한 곳에 모음).
 // vi.mock(loginUrl, KakaoMap)은 각 테스트 파일이 직접 건다(vi.mock은 파일 단위).
+// 계정 입구: 데스크톱은 머리 AccountMenu(.account), 모바일(C1b)은 [메뉴] 서랍이다. account* 도우미가 폭에 따라 가린다.
 
 export type User = ReturnType<typeof userEvent.setup>
 
@@ -33,18 +34,66 @@ export async function rememberSignIn() {
 }
 
 export const headAccount = () => document.querySelector('.account') as HTMLElement
+/** 첫 [장소 제보]. 데스크톱은 머리, 모바일은 목록 끝이다. 서랍이 열린 뒤에는 배경 버튼을 잡으므로 서랍을 열기 전에만 부른다(jsdom은 inert를 무시) */
 export const entry = () => screen.getAllByRole('button', { name: '장소 제보' })[0]
 export const bandOf = (text: string) => screen.getByText(text).closest('.notice-band') as HTMLElement
 export const nameInput = () => screen.getByRole('textbox', { name: '장소 이름' })
 
-/** 로그인한 채 지도를 열고 제보 장소 근처로 옮긴다. QueryClient도 돌려준다(회원 캐시를 만지는 장면용). */
-export async function openSignedIn() {
-  await rememberSignIn()
+/** 모바일 폭(720px 이하)인지. 계정 입구가 서랍인지 가른다 */
+export const isMobileWidth = () => window.matchMedia('(max-width: 720px)').matches
+
+/** 화면 폭과 상관없이 세션 상태를 기다린다. 데스크톱의 화면 단언을 대신하지 않는다(MA-6) */
+export async function waitSession(status: 'signedIn' | 'signedOut') {
+  await waitFor(() => expect(useSession.getState().status).toBe(status))
+}
+
+/** 지도를 열고 제보 장소 근처로 옮긴다. QueryClient도 돌려준다(회원 캐시를 만지는 장면용). */
+export async function openMap({ signedIn }: { signedIn: boolean }) {
+  if (signedIn) await rememberSignIn()
   const { client } = await reopen('/')
-  await waitFor(() => within(headAccount()).getByRole('button', { name: '로그아웃' }))
+  await waitSession(signedIn ? 'signedIn' : 'signedOut')
+  // 데스크톱은 머리 계정 버튼을 화면으로 본다. 모바일은 머리 계정이 없다(임시 줄이 되돌아오지 않았다는 가드는 App.signin.test가 맡는다)
+  if (!isMobileWidth()) await waitFor(() => within(headAccount()).getByRole('button', { name: signedIn ? '로그아웃' : '로그인' }))
   act(() => useMapStore.setState({ center: { ...SUBMISSION_CENTER }, focusCenter: { ...SUBMISSION_CENTER }, explored: true }))
   await waitFor(() => expect(entry()).toBeEnabled())
   return { user: userEvent.setup(), client }
+}
+
+/** 로그인한 채 지도를 연다 */
+export async function openSignedIn() {
+  return openMap({ signedIn: true })
+}
+
+/** 모바일이면 [메뉴] 서랍을 열어(이미 열렸으면 그대로) 돌려준다 */
+async function openDrawer(user: User) {
+  const open = screen.queryByRole('dialog', { name: '메뉴' })
+  if (open) return open
+  await user.click(await screen.findByRole('button', { name: '메뉴' }))
+  return screen.getByRole('dialog', { name: '메뉴' })
+}
+
+/** 계정 입구의 [로그인]. 데스크톱은 머리 .account, 모바일은 서랍 계정 구역((ㄷ)) */
+export async function accountLogin(user: User) {
+  if (!isMobileWidth()) return within(headAccount()).getByRole('button', { name: '로그인' })
+  return within(await openDrawer(user)).findByRole('button', { name: '로그인' })
+}
+
+/** 계정 입구의 [로그아웃]을 누른다 */
+export async function accountLogout(user: User) {
+  const box = isMobileWidth() ? await openDrawer(user) : headAccount()
+  await user.click(within(box).getByRole('button', { name: '로그아웃' }))
+}
+
+/** 계정 입구에 그 회원이 보이는지 본다. 데스크톱은 머리 [로그아웃]·닉네임, 모바일은 서랍의 [로그아웃]·"{닉네임} 님" */
+export async function expectMember(user: User, nickname: string) {
+  if (!isMobileWidth()) {
+    await waitFor(() => within(headAccount()).getByRole('button', { name: '로그아웃' }))
+    await waitFor(() => within(headAccount()).getByText(nickname))
+    return
+  }
+  const drawer = await openDrawer(user)
+  await within(drawer).findByRole('button', { name: '로그아웃' })
+  await within(drawer).findByText(`${nickname} 님`)
 }
 
 export async function toPick(user: User) {
@@ -113,7 +162,6 @@ export async function leaveThrough(user: User, login: HTMLElement) {
   return lastDeparture()
 }
 
-export const headLogin = () => within(headAccount()).getByRole('button', { name: '로그인' })
 export const bandLogin = (band: HTMLElement) => within(band).getByRole('button', { name: '로그인' })
 
 /** 세션을 만료시키고 [제보 등록]을 눌러 401로 끝나게 한다. */

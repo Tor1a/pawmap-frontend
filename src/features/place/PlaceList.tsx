@@ -18,6 +18,8 @@ type Props = {
   clampedKm?: number
   /** 빈 목록 안내 아래에 놓을 것(예: 장소 제보 보조 진입점). 필터 유무와 관계없이 빈 목록의 마지막 줄에 그린다 */
   emptyAction?: ReactNode
+  /** 장소가 있을 때 목록 바로 뒤(<ul> 밖)에 놓을 것(예: 목록 끝 장소 제보 진입점, C1b). 카드 선택자에 섞이지 않게 목록 밖에 둔다 */
+  listEnd?: ReactNode
 }
 
 export function PlaceList({
@@ -31,6 +33,7 @@ export function PlaceList({
   onResetFilters,
   clampedKm,
   emptyAction,
+  listEnd,
 }: Props) {
   // 부모가 렌더마다 새 onSelect를 넘겨도 카드(memo)가 다시 그려지지 않게 참조를 고정한다(A3).
   // 누를 때는 ref로 최신 onSelect를 부른다.
@@ -81,7 +84,7 @@ export function PlaceList({
     )
   }
 
-  return (
+  const list = (
     <ul className="place-list" aria-label="장소 목록">
       {places.map((place) => (
         <li key={place.id}>
@@ -89,5 +92,12 @@ export function PlaceList({
         </li>
       ))}
     </ul>
+  )
+  if (!listEnd) return list
+  return (
+    <>
+      {list}
+      {listEnd}
+    </>
   )
 }

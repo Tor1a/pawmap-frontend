@@ -187,8 +187,8 @@ export function AppLayout() {
   // 모바일 상세 머리 줄의 [✕]. 이름이 없는 상세에서 포커스가 갈 곳이다(C1-0 v3 F-1)
   const detailCloseRef = useRef<HTMLButtonElement>(null)
 
-  // S-02 띠를 ✕로 닫으면 상세가 열려 있으면 상세 머리(디자인 2.3), 없으면 띠 바로 앞 요소인 머리 진입점으로
-  // 포커스를 돌려준다(components.md 5.1 접근성 "띠가 있던 자리 바로 앞 요소").
+  // S-02 띠를 ✕로 닫으면 상세가 열려 있으면 상세 머리(디자인 2.3), 없으면 진입점으로 포커스를 돌려준다
+  // (components.md 5.1 접근성). 데스크톱은 머리 진입점, 모바일은 머리 진입점이 없어 목록 끝 진입점이다(C1b).
   const entryRef = useRef<HTMLButtonElement>(null)
   const closeSignInNotice = () => {
     submission.clearSignInNotice()
@@ -436,14 +436,6 @@ export function AppLayout() {
     submission.header.entry.onStart()
   }
 
-  // 내림에서 임시 줄 [로그인]을 누르면 제공자 목록이 화면 밖에 펼쳐지므로 중간으로 올린다(C1-0 v3 R-8).
-  // 로그인 쪽 버튼에만 aria-expanded가 있다(로그아웃은 잡지 않음). AccountMenu는 LoginStart look="header"로 같은 클래스를 유지한다
-  const raiseForLogin = (e: MouseEvent) => {
-    if (sheet.stop === 'peek' && e.target instanceof Element && e.target.closest('.account__button[aria-expanded]')) {
-      sheet.requestStop('mid')
-    }
-  }
-
   return (
     <LoginStartContext.Provider value={loginOptions}>
       <div
@@ -498,10 +490,7 @@ export function AppLayout() {
                     onReset: resetFilters,
                     firstCategoryRef,
                   }}
-                  entry={submission.header.entry}
-                  entryRef={entryRef}
-                  onLogin={loginDraft.onLogin}
-                  onTempLineClickCapture={raiseForLogin}
+                  filterDisabled={submission.header.filterDisabled}
                   locateNotice={noticeScope === 'list' ? locateNotice : undefined}
                   onCloseDetail={closeDetail}
                   detailCloseRef={detailCloseRef}
@@ -570,7 +559,8 @@ export function AppLayout() {
                   filtersActive={activeCount > 0}
                   onResetFilters={resetFilters}
                   clampedKm={radiusClamped ? MAX_RADIUS_M / 1000 : undefined}
-                  emptyAction={<SubmissionListEntry {...submission.header.entry} />}
+                  emptyAction={<SubmissionListEntry {...submission.header.entry} showReason={isMobile} />}
+                  listEnd={<SubmissionListEntry {...submission.header.entry} showReason={isMobile} ref={isMobile ? entryRef : undefined} />}
                 />
               </div>
             </div>

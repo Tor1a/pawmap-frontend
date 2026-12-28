@@ -10,7 +10,7 @@ import { resetDepartures, returnFromLogin } from './test/loginRoundTrip'
 import { setMobileViewport } from './test/media'
 import { server } from './test/server'
 import {
-  bandLogin, bandOf, C01, C10, expireAndSubmit, fillForm, leaveThrough, loseSessionElsewhere, openSignedIn, recordRequests, toForm,
+  bandLogin, bandOf, C01, C10, expectMember, expireAndSubmit, fillForm, leaveThrough, loseSessionElsewhere, openSignedIn, recordRequests, toForm,
 } from './test/signinScenes'
 
 // 문구 PR S-2 G-2(X-4): 띠 안 [로그인]으로 나갔다 다른 회원으로 돌아오면 초안이 그려지지 않고 전송이 0건이다(AC-F-S-23-8·19와 같은 결과).
@@ -103,7 +103,7 @@ describe.each([
     const seen = recordRequests()
     const screenLog = watchScreen()
     await returnFromLogin()
-    await screen.findByText('다른 회원')
+    await expectMember(user, '다른 회원')
     await waitFor(() => expect(sessionStorage.getItem(LOGIN_DRAFT_KEY)).toBeNull())
     // 판단이 끝난 뒤 이펙트가 돌 시간을 둔다.
     await act(async () => {

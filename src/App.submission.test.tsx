@@ -1934,7 +1934,7 @@ describe('모바일 제보 중 시트(PR-C C1-0 v3 5절 제보 중 시트 표)',
     expect(announcement()).toBe(before)
   })
 
-  it('위치 고르기 중 로그아웃되면 중간 고정이고 임시 줄([로그인])이 보인다. 다시 로그인하면 내림으로 돌아간다', async () => {
+  it('위치 고르기 중 로그아웃되면 중간 고정이고 C-01 띠 안에 [로그인]이 있다. 다시 로그인하면 내림으로 돌아간다', async () => {
     const user = await renderSignedIn()
     await startPick(user)
     expect(stopNow()).toBe('peek')
@@ -1942,7 +1942,7 @@ describe('모바일 제보 중 시트(PR-C C1-0 v3 5절 제보 중 시트 표)',
     act(() => useSession.getState().signOut())
     expect(stopNow()).toBe('mid')
     expect(handle()).not.toBeInTheDocument()
-    expect(within(document.querySelector('.sheet__head') as HTMLElement).getByRole('button', { name: '로그인' })).toBeInTheDocument()
+    expect(within(bandOf(C01)).getByRole('button', { name: '로그인' })).toBeInTheDocument()
     expect(announcement()).toBe('')
 
     await signIn()
@@ -2107,7 +2107,7 @@ describe('모바일 보강(C1-R 지적 1·2)', () => {
     expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument()
 
     act(() => setViewportMatches(MOBILE))
-    expect(screen.queryByRole('button', { name: '장소 제보' })).not.toBeInTheDocument()
+    expect(within(document.querySelector('.sheet__head') as HTMLElement).queryByRole('button', { name: '장소 제보' })).not.toBeInTheDocument()
     await user.click(within(bandOf(C01)).getByRole('button', { name: '안내 닫기' }))
     expect(screen.queryByText(C01)).not.toBeInTheDocument()
     expect(headClose()).toHaveFocus()
@@ -2128,15 +2128,16 @@ describe('모바일 보강(C1-R 지적 1·2)', () => {
     expect(document.querySelector('.place-detail')).toBe(detail)
   })
 
-  it('R-8: 로그인 뒤 임시 줄 [로그아웃]을 눌러도 단계는 그대로다', async () => {
+  it('R-8: 로그인 뒤 서랍 [로그아웃]을 눌러도 단계는 그대로다', async () => {
     setViewportMatches(MOBILE)
     const user = await renderSignedIn()
     screen.getByRole('button', { name: /높이 조절/ }).focus()
     await user.keyboard('{ArrowDown}')
     expect(stopNow()).toBe('peek')
 
-    await user.click(await screen.findByRole('button', { name: '로그아웃' }))
-    await screen.findByRole('button', { name: '로그인' })
+    await user.click(screen.getByRole('button', { name: '메뉴' }))
+    await user.click(await within(screen.getByRole('dialog', { name: '메뉴' })).findByRole('button', { name: '로그아웃' }))
+    await within(screen.getByRole('dialog', { name: '메뉴' })).findByRole('button', { name: '로그인' })
     expect(stopNow()).toBe('peek')
   })
 
@@ -2228,9 +2229,12 @@ describe('모바일 교차 리뷰 반영(C1-X 1·2·8)', () => {
     it.each([
       ['터치', async (user: ReturnType<typeof userEvent.setup>) => user.click(entry())],
       [
-        'Enter',
+        // 내림에서 목록 끝 진입점은 화면 밖이다(키보드로 가면 1.2 규칙으로 먼저 올라간다). 키보드로 내림에서 여는 길은 메뉴다(C1b)
+        'Enter(메뉴)',
         async (user: ReturnType<typeof userEvent.setup>) => {
-          entry().focus()
+          screen.getByRole('button', { name: '메뉴' }).focus()
+          await user.keyboard('{Enter}')
+          within(screen.getByRole('dialog', { name: '메뉴' })).getByRole('button', { name: '장소 제보' }).focus()
           await user.keyboard('{Enter}')
         },
       ],

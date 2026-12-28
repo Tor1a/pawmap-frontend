@@ -62,20 +62,38 @@ export function SubmissionEntry({ session, mapStatus, active, onStart, children,
   )
 }
 
-type ListEntryProps = Omit<EntryProps, 'children' | 'ref'>
+type ListEntryProps = Omit<EntryProps, 'children'> & {
+  /** 누를 수 없는 이유 줄을 이 줄 바로 아래에 보인다. 모바일(머리 진입점이 없음)에서만 켠다(디자인팀장 D-a) */
+  showReason?: boolean
+}
 
 /**
- * 빈 목록 안의 보조 진입점(S-00 빈 데이터): "찾는 곳이 없나요?" + [장소 제보].
- * 동작은 머리 진입점과 같다. 누를 수 없는 이유 줄은 머리에만 둔다.
+ * 목록 끝·빈 목록 안의 진입점(S-00): "찾는 곳이 없나요?" + [장소 제보].
+ * 동작은 머리 진입점과 같다. 이유 줄은 데스크톱에서는 머리에만, 모바일에서는 이 줄 바로 아래에 둔다(C1b 설계 v2 2.7절).
  */
-export function SubmissionListEntry({ session, mapStatus, active, onStart }: ListEntryProps) {
-  const blocked = active || blockReason(session, mapStatus) !== null
+export function SubmissionListEntry({ session, mapStatus, active, onStart, ref, showReason = false }: ListEntryProps) {
+  const reasonId = useId()
+  const reason = active ? null : blockReason(session, mapStatus)
+  const shownReason = showReason ? reason : null
   return (
     <div className="list-entry">
       <span>{LIST_ENTRY_LEAD}</span>
-      <button type="button" className="review-button review-button--touch" disabled={blocked} onClick={onStart}>
+      <button
+        ref={ref}
+        type="button"
+        className="review-button review-button--touch"
+        disabled={active || reason !== null}
+        aria-busy={shownReason === 'session' ? true : undefined}
+        aria-describedby={shownReason ? reasonId : undefined}
+        onClick={onStart}
+      >
         {SUBMISSION_LABEL}
       </button>
+      {shownReason && (
+        <p id={reasonId} className="submission-entry__reason" role={shownReason === 'session' ? 'status' : undefined}>
+          {ENTRY_REASON[shownReason]}
+        </p>
+      )}
     </div>
   )
 }
