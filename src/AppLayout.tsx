@@ -138,9 +138,9 @@ export function AppLayout() {
   const submission = useSubmissionAssembly({
     places: places.data,
     selectedPlaceId,
-    // 제보 중 마커·근처 항목으로 닫고 연 상세도 모바일은 카드·핀과 같은 열 때 포커스를 준다(C1b BUG-1·2, 설계 2.8 정정)
+    // 제보 중 마커·근처 항목으로 닫고 연 상세도 카드·핀과 같은 열 때 포커스를 준다(C1b BUG-1·2, 설계 2.8 정정, C2-1 데스크톱 포함)
     openPlace: (id, from) => {
-      if (from === 'exit' && isMobile) focusDetailOnOpen.current = true
+      if (from === 'exit') focusDetailOnOpen.current = true
       openPlace(id)
     },
     clearSelection: () => changeSelection(null),
@@ -176,8 +176,8 @@ export function AppLayout() {
     // 제보 중 마커를 누르면 선택하지 않고 제보 중단 규칙을 따른다.
     if (submission.interceptPlace(id)) return
     submission.clearSignInNotice()
-    // 모바일에서 카드·핀으로 상세를 열면 이름 제목(없으면 머리 줄 [✕])으로 포커스를 옮긴다(명세 3.1). 데스크톱은 지금 그대로(C2)
-    if (isMobile) focusDetailOnOpen.current = true
+    // 카드·핀으로 상세를 열면 이름 제목(없으면 상세 머리 줄 [✕])으로 포커스를 옮긴다(명세 3.1·3.2, 모바일·데스크톱 같음)
+    focusDetailOnOpen.current = true
     openPlace(id)
   }
   const focusDetailOnOpen = useRef(false)
@@ -379,6 +379,11 @@ export function AppLayout() {
     focusDetailOnOpen.current = false
     detailRef.current?.focusHead()
   }, [selectedPlaceId])
+  // "열 때 포커스" 표시는 그 커밋에서만 산다. 같은 장소를 다시 골라 선택이 그대로면 위 effect가 돌지 않으므로
+  // 커밋 끝에 지워, 표시를 켜지 않는 다음 열기(로그인 복귀 신고 복원 등)에 쓰이지 않게 한다(C2-4, 명세 3.1 "열 때 한 번")
+  useLayoutEffect(() => {
+    focusDetailOnOpen.current = false
+  })
 
   // Esc: 상세 닫기(명세 3.1·3.2, 모바일·데스크톱). 포커스가 어디 있든(문서 본문 포함) 받는다.
   // 검색 후보·제보 확인 상자·글 입력 칸은 자기 Esc를 먼저 쓴다

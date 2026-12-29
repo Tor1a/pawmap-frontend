@@ -13,6 +13,10 @@ import { AEWOL, JAMSIL } from './test/fixtures/places'
 import { visibleText } from './test/text'
 import { setMobileViewport, setViewportMatches } from './test/media'
 import { MAX_RADIUS_M } from './shared/lib/geo'
+import { postApiAuthProviderLogin, useSession } from './shared/api'
+import { MOCK_MEMBER } from './shared/api/mocks/handlers'
+import { saveLoginDraft } from './shared/lib/loginDraft'
+import { toReportPayload } from './features/report/reportDraft'
 
 // 카카오맵 SDK는 jsdom에서 로드할 수 없으므로 전달된 장소 수와 마커 선택용 버튼만 보여준다.
 // 모바일 시트가 넘기는 지도 틀 쓰임(초점 영역·잠금 막)과 선택 표시도 data 속성으로 드러낸다.
@@ -659,6 +663,81 @@ describe('App 데스크톱 상세 칸(명세 3.2)', () => {
     expect(lines.filter((line) => line === '@supports not (content-visibility: hidden) {')).toHaveLength(1)
     expect(css).toContain('@supports not (content-visibility: hidden) {\n  .sidebar__list[data-detail-open] {\n    display: none;\n  }\n}')
     expect(css.match(/\.sidebar__list\[data-detail-open\] \{/g)).toHaveLength(2)
+  })
+})
+
+// C2-1: 데스크톱도 상세를 열 때 포커스를 한 번 옮긴다(명세 3.1·3.2). 이름 제목, 이름이 아직 없으면 상세 머리 줄 [상세 닫기].
+// C2-4: 같은 장소를 다시 골라 선택이 그대로면 "열 때 포커스" 표시가 남지 않는다(그 커밋에서만 산다).
+describe('App 상세 열 때 포커스(C2-1·C2-4)', () => {
+  const headClose = () => screen.getByRole('button', { name: '상세 닫기' })
+  const card = (name: RegExp) => within(screen.getByRole('list', { name: '장소 목록' })).getByRole('button', { name })
+
+  it('데스크톱 카드: 처음 열면(이름을 불러오는 중) 머리 줄 [상세 닫기]에 포커스하고 이름이 와도 옮기지 않는다. 불러온 장소를 다시 열면 이름 제목이다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+
+    await user.click(card(/테스트 장소 04/))
+    expect(headClose()).toHaveFocus()
+    expect(await screen.findByRole('heading', { level: 2, name: '테스트 장소 04' })).not.toHaveFocus()
+    expect(headClose()).toHaveFocus()
+
+    await user.click(screen.getByRole('button', { name: '목록으로' }))
+    await user.click(card(/테스트 장소 04/))
+    expect(screen.getByRole('heading', { level: 2, name: '테스트 장소 04' })).toHaveFocus()
+  })
+
+  it('데스크톱 마커: 연 장소마다 한 번 옮긴다. 처음 여는 장소는 머리 줄 [상세 닫기], 불러온 장소로 바꾸면 이름 제목이다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+
+    await user.click(screen.getByRole('button', { name: '지도 마커 선택' }))
+    expect(headClose()).toHaveFocus()
+    expect(await screen.findByRole('heading', { level: 2, name: '테스트 장소 07' })).not.toHaveFocus()
+
+    await user.click(screen.getByRole('button', { name: '다른 지도 마커 선택' }))
+    expect(headClose()).toHaveFocus()
+    expect(await screen.findByRole('heading', { level: 2, name: '테스트 장소 09' })).not.toHaveFocus()
+
+    await user.click(screen.getByRole('button', { name: '지도 마커 선택' }))
+    expect(screen.getByRole('heading', { level: 2, name: '테스트 장소 07' })).toHaveFocus()
+  })
+
+  // A층(결재 W-0A 1.1 조건 2): 같은 장소 핀 다시 누름 → [← 목록으로] → 표시를 켜지 않는 열기(로그인 복귀 신고 복원)
+  it.each([
+    ['데스크톱', () => {}],
+    ['모바일', () => setMobileViewport()],
+  ])('%s: 같은 장소 핀을 다시 누른 뒤 닫으면, 다음 신고 복원 열기에서 포커스를 머리로 옮기지 않는다', async (_width, setWidth) => {
+    setWidth()
+    // 로그인하면 되살릴 신고 초안(테스트 장소 07). 비로그인인 동안은 판단하지 않는다
+    saveLoginDraft('report', MOCK_MEMBER.id, toReportPayload({ targetType: 'PLACE', targetId: 7, placeId: 7, reason: 'PETS_NOT_ALLOWED', memo: '' }), Date.now())
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    await waitFor(() => expect(useSession.getState().status).toBe('signedOut'))
+
+    await user.click(card(/테스트 장소 07/))
+    await screen.findByRole('heading', { level: 2, name: '테스트 장소 07' })
+    await user.click(screen.getByRole('button', { name: '지도 마커 선택' }))
+    await user.click(screen.getByRole('button', { name: '목록으로' }))
+    expect(screen.queryByRole('region', { name: '장소 상세' })).not.toBeInTheDocument()
+
+    const focused: Element[] = []
+    const record = (e: FocusEvent) => focused.push(e.target as Element)
+    document.addEventListener('focusin', record)
+    try {
+      const res = await postApiAuthProviderLogin('kakao', { code: 'test-code', redirectUri: 'http://localhost/auth/callback' })
+      if (res.status !== 200) throw new Error('목업 로그인 실패')
+      const { accessToken } = res.data
+      act(() => useSession.getState().signIn(accessToken))
+      await screen.findByRole('region', { name: '장소 상세' })
+      await act(async () => {})
+      // 상세는 열렸지만 열 때 포커스(이름 제목·[상세 닫기])는 주지 않았다. 띠(R-09·R-10)가 포커스를 가져가는 것은 상관없다
+      expect(focused.filter((el) => el.matches('h2, [aria-label="상세 닫기"]'))).toEqual([])
+    } finally {
+      document.removeEventListener('focusin', record)
+    }
   })
 })
 
