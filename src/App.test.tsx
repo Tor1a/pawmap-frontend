@@ -801,6 +801,145 @@ describe('App 데스크톱 결과 줄(G-1 4)', () => {
   })
 })
 
+// W-2 경계값(C2): 창 높이 800·700·600, 폭 721·720, 이름 없는 상세의 포커스, 같은 장소 다시 고르기
+describe('App 데스크톱 상세 경계값(C2 W-2)', () => {
+  const listBox = () => screen.getByTestId('list-scroll')
+  const body = () => screen.getByTestId('panel-scroll')
+  const header = () => document.querySelector<HTMLElement>('.sidebar__header')!
+  const headClose = () => screen.getByRole('button', { name: '상세 닫기' })
+  const card = (name: RegExp) => within(screen.getByRole('list', { name: '장소 목록' })).getByRole('button', { name })
+  const marker = () => screen.getByRole('button', { name: '지도 마커 선택' })
+
+  /** 창 크기를 흉내 낸다. 조건 문자열의 폭·높이를 모두 셈하고, 크기 조건이 아닌 것은 맞지 않는다 */
+  const windowSize = (width: number, height: number) => (query: string) => {
+    const conditions = [...query.matchAll(/\((max-width|max-height): (\d+)px\)|\(width > (\d+)px\)/g)]
+    return (
+      conditions.length > 0 &&
+      conditions.every(([, kind, max, over]) => (over ? width > Number(over) : (kind === 'max-width' ? width : height) <= Number(max)))
+    )
+  }
+
+  it.each([800, 700, 600])('높이 %i: 상세가 열린 동안 머리를 접고 검색·필터를 숨긴다', async (height) => {
+    setViewportMatches(windowSize(1280, height))
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+
+    await user.click(card(/테스트 장소 04/))
+    expect(header()).toHaveClass('sidebar__header--collapsed')
+    expect(header().querySelector('.sidebar__tools')).toHaveAttribute('hidden')
+    expect(within(header()).getByRole('button', { name: '목록으로' })).toBeInTheDocument()
+    expect(within(header()).getByRole('button', { name: '상세 닫기' })).toHaveFocus()
+  })
+
+  it('상세가 열린 채 높이를 800→700→600→800으로 바꿔도 접힘·본문 위치·포커스가 그대로이고, 닫으면 목록 위치를 되돌린다', async () => {
+    setViewportMatches(windowSize(1280, 800))
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    listBox().scrollTop = 250
+    await user.click(card(/테스트 장소 04/))
+    await screen.findByRole('heading', { level: 2, name: '테스트 장소 04' })
+    body().scrollTop = 30
+
+    for (const height of [700, 600, 800]) {
+      act(() => setViewportMatches(windowSize(1280, height)))
+      expect(header()).toHaveClass('sidebar__header--collapsed')
+      expect(listBox()).toHaveAttribute('data-detail-open')
+      expect(body().scrollTop).toBe(30)
+      expect(headClose()).toHaveFocus()
+    }
+
+    await user.click(headClose())
+    expect(listBox().scrollTop).toBe(250)
+    expect(card(/테스트 장소 04/)).toHaveFocus()
+  })
+
+  it.each([
+    [721, '.sidebar__header', '.sidebar__result', '.sheet-head__result'],
+    [720, '.sheet__head', '.sheet-head__result', '.sidebar__result'],
+  ])('폭 %i: 결과 줄과 상세 머리 줄 [상세 닫기]가 그 폭의 자리(%s) 하나뿐이고 열면 거기에 포커스한다', async (width, head, result, other) => {
+    setViewportMatches(windowSize(width, 800))
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    expect(document.querySelector(result)).toBeInTheDocument()
+    expect(document.querySelector(other)).not.toBeInTheDocument()
+
+    await user.click(card(/테스트 장소 04/))
+    expect(screen.getAllByRole('button', { name: '상세 닫기' })).toHaveLength(1)
+    expect(headClose().closest(head)).not.toBeNull()
+    expect(headClose()).toHaveFocus()
+    expect(listBox()).toHaveAttribute('data-detail-open')
+  })
+
+  it('폭 721에서 열고 720으로 줄인 뒤 닫으면 데스크톱 목록 위치를 쓰지 않고 본문을 맨 위에 두며 연 카드에 포커스한다', async () => {
+    setViewportMatches(windowSize(721, 800))
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    listBox().scrollTop = 250
+    await user.click(card(/테스트 장소 04/))
+
+    act(() => setViewportMatches(windowSize(720, 800)))
+    body().scrollTop = 40
+    await user.click(headClose())
+    expect(body().scrollTop).toBe(0)
+    expect(listBox()).not.toHaveAttribute('data-detail-open')
+    expect(card(/테스트 장소 04/)).toHaveFocus()
+  })
+
+  it('App.css의 폭 조건은 720 이하와 720 초과 둘뿐이고(721에 빈틈 없음), 창 높이를 보는 조건은 없다', () => {
+    const css = readFileSync(`${process.cwd()}/src/App.css`, 'utf8')
+    const queries = css.split('\n').filter((line) => line.startsWith('@media'))
+    expect(new Set(queries.filter((line) => line.includes('width')))).toEqual(
+      new Set(['@media (max-width: 720px) {', '@media (width > 720px) {']),
+    )
+    expect(queries.filter((line) => line.includes('height'))).toEqual([])
+  })
+
+  it.each([
+    [404, '장소를 찾을 수 없어요.'],
+    [500, '상세 정보를 불러오지 못했어요.'],
+  ])('이름이 끝내 없는 상세(%i): 머리 줄 [상세 닫기]에 포커스한 채 두고, 닫으면 연 카드로 돌아간다', async (status, message) => {
+    server.use(http.get('*/api/places/:id', () => HttpResponse.json({ status }, { status })))
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+
+    await user.click(card(/테스트 장소 04/))
+    expect(headClose()).toHaveFocus()
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument()
+    expect(headClose()).toHaveFocus()
+
+    await user.click(headClose())
+    expect(card(/테스트 장소 04/)).toHaveFocus()
+  })
+
+  it('열린 장소를 마커로 다시 골라도(불러오는 중·불러온 뒤) 포커스를 상세로 옮기지 않고, 닫으면 처음 저장한 목록 위치로 돌아간다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    listBox().scrollTop = 250
+    await user.click(card(/테스트 장소 07/))
+
+    await user.click(marker())
+    expect(marker()).toHaveFocus()
+    await screen.findByRole('heading', { level: 2, name: '테스트 장소 07' })
+    expect(marker()).toHaveFocus()
+
+    // 숨은 목록의 위치가 달라져 있어도, 다시 고르기는 열기 전 위치를 덮어쓰지 않는다
+    listBox().scrollTop = 10
+    await user.click(marker())
+    expect(marker()).toHaveFocus()
+
+    await user.click(headClose())
+    expect(listBox().scrollTop).toBe(250)
+    expect(card(/테스트 장소 07/)).toHaveFocus()
+  })
+})
+
 describe('App 지도 반경', () => {
   function recordPlacesRadius() {
     const radii: string[] = []

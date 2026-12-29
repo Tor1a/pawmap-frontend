@@ -2157,6 +2157,20 @@ describe('모바일 보강(C1-R 지적 1·2)', () => {
     expect(document.querySelector('.place-detail')).toBe(detail)
   })
 
+  it.each([
+    ['404', () => HttpResponse.json({ status: 404, title: 'Not Found' }, { status: 404 }), '장소를 찾을 수 없어요.'],
+    ['오류', () => HttpResponse.json({ status: 500, title: 'Server Error' }, { status: 500 }), '상세 정보를 불러오지 못했어요.'],
+  ])('데스크톱: 이름 없는 상세(%s)에서 결과 띠 ✕를 누르면 포커스가 머리 줄 [상세 닫기]로 간다', async (_label, respond, message) => {
+    const user = await renderSignedIn()
+    await landOnNamelessDetail(user, respond)
+    await screen.findByText(message)
+    expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument()
+
+    await user.click(within(bandOf(C06)).getByRole('button', { name: '안내 닫기' }))
+    expect(screen.queryByText(C06)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '상세 닫기' })).toHaveFocus()
+  })
+
   it('R-8: 로그인 뒤 서랍 [로그아웃]을 눌러도 단계는 그대로다', async () => {
     setViewportMatches(MOBILE)
     const user = await renderSignedIn()
