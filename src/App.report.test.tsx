@@ -15,6 +15,7 @@ import {
   type MockReview,
 } from './shared/api/mocks/handlers'
 import { PLACE_DEFAULTS } from './test/fixtures/places'
+import { setMobileViewport } from './test/media'
 import { renderWithQuery } from './test/render'
 import { spyScrollIntoView } from './test/scrollIntoView'
 import { server } from './test/server'
@@ -438,7 +439,8 @@ describe('App 신고 — 입력이 열린 채 다른 행동(P-C-10)', () => {
     expect(screen.queryByRole('form')).not.toBeInTheDocument()
   })
 
-  it('상세를 닫거나 필터를 바꾸면 입력이 사라지고, 다시 열면 빈 입력이다', async () => {
+  // 데스크톱 상세 중에는 필터가 숨으므로(명세 3.2, C2 E17) 둘째 닫기는 머리 줄 [← 목록으로]로 한다
+  it('상세를 [상세 닫기]나 [← 목록으로]로 닫으면 입력이 사라지고, 다시 열면 빈 입력이다', async () => {
     await signIn()
     const user = userEvent.setup()
     renderWithQuery(<App />)
@@ -452,12 +454,19 @@ describe('App 신고 — 입력이 열린 채 다른 행동(P-C-10)', () => {
     await openPlace('제보 카페', user)
     await user.click(await screen.findByRole('button', { name: '제보 카페 장소 신고' }))
     expect(screen.getByRole('radio', { name: '없는 곳' })).not.toBeChecked()
+    await user.click(screen.getByRole('radio', { name: '없는 곳' }))
 
-    await user.click(screen.getByRole('button', { name: '강아지' }))
+    await user.click(screen.getByRole('button', { name: '목록으로' }))
     expect(screen.queryByRole('form')).not.toBeInTheDocument()
+
+    await openPlace('제보 카페', user)
+    await user.click(await screen.findByRole('button', { name: '제보 카페 장소 신고' }))
+    expect(screen.getByRole('radio', { name: '없는 곳' })).not.toBeChecked()
   })
 
-  it('검색 후보를 고르면 입력이 확인 없이 사라진다', async () => {
+  // 데스크톱 상세 중에는 검색이 숨으므로(명세 3.2, C2 E18) 떠 있는 검색 줄이 있는 모바일 폭에서 본다
+  it('모바일: 검색 후보를 고르면 입력이 확인 없이 사라진다', async () => {
+    setMobileViewport()
     await signIn()
     const user = userEvent.setup()
     renderWithQuery(<App />)

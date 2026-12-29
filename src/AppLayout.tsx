@@ -18,7 +18,7 @@ import type { LocationCandidate } from './shared/api'
 import { MAX_RADIUS_M } from './shared/lib/geo'
 import { watchBfcacheReturn } from './shared/lib/loginDraft'
 import { LoginStartContext } from './shared/lib/loginStart'
-import { useIsBodyScrollDesktop, useIsMobile, useIsShortDesktop } from './shared/lib/useMediaQuery'
+import { useIsMobile } from './shared/lib/useMediaQuery'
 import { isTextEntry } from './shared/lib/useSheetDrag'
 import { BottomSheet } from './shared/ui/BottomSheet'
 import { MapTopBar } from './MapTopBar'
@@ -88,10 +88,8 @@ export function AppLayout() {
 
   const places = usePlaces({ center, radius, jumpId, filters })
   const isMobile = useIsMobile()
-  const isShortDesktop = useIsShortDesktop()
-  const isBodyScrollDesktop = useIsBodyScrollDesktop()
-  // 상세를 여닫을 때 위치를 저장·복원하는 바깥 스크롤: 모바일은 시트 본문, 높이 600 이하 데스크톱은 본문.
-  const outerScroll = isMobile ? 'sheet' : isBodyScrollDesktop ? 'body' : null
+  // 상세를 여닫을 때 위치를 저장·복원하는 바깥 스크롤: 모바일은 시트 본문, 데스크톱은 목록 상자(명세 3.2).
+  const outerScroll = isMobile ? 'sheet' : 'list'
   const { sidebarRef, bodyRef, listRef, scrollOnSelect, scrollOnReset, revealAtTop } = useSelectionScroll(
     selectedPlaceId,
     places.data,
@@ -128,7 +126,7 @@ export function AppLayout() {
   const openPlace = (id: number) => {
     markExplored()
     changeSelection(id)
-    scrollOnSelect(id)
+    scrollOnSelect()
   }
 
   const submission = useSubmissionAssembly({
@@ -188,7 +186,7 @@ export function AppLayout() {
     submission.clearSignInNotice()
     changeSelection(null)
   }
-  // 모바일 상세 머리 줄의 [✕]. 이름이 없는 상세에서 포커스가 갈 곳이다(C1-0 v3 F-1)
+  // 상세 머리 줄의 [✕](모바일 시트 머리, 데스크톱 브랜드 줄 아래). 이름이 없는 상세에서 포커스가 갈 곳이다(C1-0 v3 F-1)
   const detailCloseRef = useRef<HTMLButtonElement>(null)
 
   // S-02 띠를 ✕로 닫으면 상세가 열려 있으면 상세 머리(디자인 2.3), 없으면 띠를 띄운 진입점으로 포커스를 돌려준다
@@ -202,8 +200,8 @@ export function AppLayout() {
 
   // 제보 중에는 상세를 그리지 않으므로(아래) 머리도 접지 않는다.
   const detailOpen = !submission.active && selectedPlaceId !== null
-  // 모바일과 높이 700 이하 데스크톱에서 상세가 열린 동안은 브랜드 줄만 남기고 머리를 접는다(탐색 필터 명세 1.3, 1.3-1 규칙 1).
-  const headCollapsed = detailOpen && (isMobile || isShortDesktop)
+  // 상세가 열린 동안은 창 높이와 상관없이 브랜드 줄(데스크톱은 그 아래 상세 머리 줄)만 남기고 머리를 접는다(명세 3.2).
+  const headCollapsed = detailOpen
 
   // 모바일 시트(설계 v3 3.2, 5절 제보 중 시트 표). 데스크톱은 시트를 끄고(감싸개 display: contents) 지금 배치 그대로다.
   const { flow } = submission.submission
@@ -376,14 +374,14 @@ export function AppLayout() {
     detailRef.current?.focusHead()
   }, [selectedPlaceId])
 
-  // Esc: 모바일 상세 닫기(명세 3.1). 포커스가 어디 있든(문서 본문 포함) 받는다.
+  // Esc: 상세 닫기(명세 3.1·3.2, 모바일·데스크톱). 포커스가 어디 있든(문서 본문 포함) 받는다.
   // 검색 후보·제보 확인 상자·글 입력 칸은 자기 Esc를 먼저 쓴다
   const closeDetailRef = useRef(closeDetail)
   useLayoutEffect(() => {
     closeDetailRef.current = closeDetail
   })
   useEffect(() => {
-    if (!isMobile || !detailOpen) return
+    if (!detailOpen) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || isTextEntry(e.target)) return
       if (e.target instanceof Element && e.target.closest('.location-search, .confirm-box')) return
@@ -391,7 +389,7 @@ export function AppLayout() {
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [isMobile, detailOpen])
+  }, [detailOpen])
 
   const locate = () =>
     void relocator
@@ -557,6 +555,8 @@ export function AppLayout() {
                   submission={{ ...submission.header, entry: { ...submission.header.entry, onStart: startFrom('header') } }}
                   entryRef={entryRef}
                   onLogin={loginDraft.onLogin}
+                  onCloseDetail={closeDetail}
+                  detailCloseRef={detailCloseRef}
                 />
               )
             }
@@ -579,19 +579,19 @@ export function AppLayout() {
                     onEditLanding={landing.edit}
                     reportRestore={reportRestore}
                     onCloseReportRestore={() => setReportRestore(null)}
-                    externalCloseRef={isMobile ? detailCloseRef : undefined}
+                    externalCloseRef={detailCloseRef}
                   />
                 )
               )}
               {/* 제보 중에는 목록을 숨긴다. 스크롤 맞춤이 같은 요소를 계속 보도록 지우지 않고 숨긴다.
-                  모바일에서 상세가 열린 동안에도 마운트를 유지한 채 숨긴다(설계 v3 덧붙임 2.1: App.css가 이 속성으로 접는다). */}
+                  상세가 열린 동안에도 마운트를 유지한 채 숨긴다(설계 v3 덧붙임 2.1: App.css가 이 속성으로 접는다. 모바일·데스크톱 같음). */}
               <div
                 ref={listRef}
                 className="sidebar__list"
                 data-testid="list-scroll"
                 tabIndex={-1}
                 hidden={submission.active}
-                data-detail-open={isMobile && detailOpen ? '' : undefined}
+                data-detail-open={detailOpen ? '' : undefined}
               >
                 <PlaceList
                   places={places.data}

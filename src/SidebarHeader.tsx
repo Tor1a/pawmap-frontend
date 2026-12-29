@@ -12,6 +12,8 @@ import { SubmissionEntry } from './features/submission/SubmissionEntry'
 import type { LocationCandidate, PetType, SessionStatus } from './shared/api'
 import { MAX_RADIUS_M } from './shared/lib/geo'
 import type { MapStatus } from './shared/lib/mapStatus'
+import { BackIcon } from './shared/ui/BackIcon'
+import { CloseIcon } from './shared/ui/CloseIcon'
 
 const LOCATION_HINT = {
   pending: '현재 위치를 확인하는 중…',
@@ -64,7 +66,7 @@ type Props = {
     /** 초기화 뒤 포커스를 옮길 첫 업종 칩 */
     firstCategoryRef?: Ref<HTMLButtonElement>
   }
-  /** 상세가 열린 동안 브랜드 줄만 남기고 머리를 접는다(탐색 필터 명세 1.3, 1.3-1 규칙 1) */
+  /** 상세가 열린 동안 브랜드 줄과 상세 머리 줄만 남기고 머리를 접는다(명세 3.2) */
   collapsed: boolean
   /** 제보 진입점과 제보 중 검색·필터 비활성 */
   submission: {
@@ -76,9 +78,14 @@ type Props = {
   entryRef?: Ref<HTMLButtonElement>
   /** 머리 '로그인'에서 제공자를 골랐을 때. 조립 쪽이 초안 저장과 로그인 시작을 잇는다(설계안 1.4절) */
   onLogin: (provider: Provider) => void
+  /** 상세 머리 줄 [← 목록으로]·[✕]. 둘 다 상세를 닫는다(명세 3.2, 모바일 SheetHead와 같음) */
+  onCloseDetail: () => void
+  /** 상세 머리 줄 [✕]. 이름이 없는 상세의 포커스 대체 자리라 조립 화면이 ref를 단다(C1-0 v3 F-1) */
+  detailCloseRef?: Ref<HTMLButtonElement>
 }
 
 // 사이드바 머리: 브랜드·로그인, 위치 힌트·반경 상한 안내, 지명 검색, 탐색 필터, 장소 제보 진입점을 조립한다.
+// 상세가 열린 동안(collapsed)은 브랜드 줄 바로 아래에 상세 머리 줄을 그리고 나머지를 숨긴다. 본문 스크롤 밖이다(명세 3.2).
 export function SidebarHeader({
   locationStatus,
   located = false,
@@ -88,6 +95,8 @@ export function SidebarHeader({
   submission,
   entryRef,
   onLogin,
+  onCloseDetail,
+  detailCloseRef,
 }: Props) {
   const searchLabel = useMapStore((s) => s.searchLabel)
   const explored = useMapStore((s) => s.explored)
@@ -106,6 +115,17 @@ export function SidebarHeader({
         <h1 className="brand__name">멍냥지도</h1>
         <AccountMenu onLogin={onLogin} />
       </div>
+      {collapsed && (
+        <div className="sidebar__detail-head">
+          <button type="button" className="sidebar__back" onClick={onCloseDetail}>
+            <BackIcon />
+            목록으로
+          </button>
+          <button ref={detailCloseRef} type="button" className="sidebar__close" aria-label="상세 닫기" onClick={onCloseDetail}>
+            <CloseIcon />
+          </button>
+        </div>
+      )}
       <div className="sidebar__tools" hidden={collapsed}>
         <p className="sidebar__hint">{locationHint({ locationStatus, explored, searchLabel, located })}</p>
         {radiusClamped && (

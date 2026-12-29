@@ -11,7 +11,7 @@ import { stubGeolocation } from './test/geolocation'
 import { renderWithQuery } from './test/render'
 import { AEWOL, JAMSIL } from './test/fixtures/places'
 import { visibleText } from './test/text'
-import { setBodyScrollDesktopViewport, setMobileViewport, setShortDesktopViewport, setViewportMatches } from './test/media'
+import { setMobileViewport, setViewportMatches } from './test/media'
 import { MAX_RADIUS_M } from './shared/lib/geo'
 
 // 카카오맵 SDK는 jsdom에서 로드할 수 없으므로 전달된 장소 수와 마커 선택용 버튼만 보여준다.
@@ -125,7 +125,9 @@ describe('App (내 주변 장소)', () => {
     expect(screen.queryByRole('region', { name: '장소 상세' })).not.toBeInTheDocument()
   })
 
-  it('후보를 고르면 지도 중심이 옮겨지고 상세가 닫힌다', async () => {
+  // 데스크톱은 상세가 열린 동안 검색이 숨는다(명세 3.2). 상세 중 검색은 떠 있는 검색 줄이 있는 모바일 폭에서 본다(C2 E12)
+  it('모바일: 상세가 열린 채 후보를 고르면 지도 중심이 옮겨지고 상세가 닫힌다', async () => {
+    setMobileViewport()
     const user = userEvent.setup()
     renderWithQuery(<App />)
     const list = await findList()
@@ -137,7 +139,7 @@ describe('App (내 주변 장소)', () => {
 
     expect(useMapStore.getState().center).toEqual({ lat: 37.5636, lng: 126.9826 })
     expect(screen.queryByRole('region', { name: '장소 상세' })).not.toBeInTheDocument()
-    expect(screen.getByText('서울 중구 명동 주변')).toBeInTheDocument()
+    expect(document.querySelector('.sheet-head__result')).toHaveTextContent(/^서울 중구 명동 주변/)
   })
 
   it('검색한 뒤 지도를 끌면 현재 위치가 허용돼 있어도 보고 있는 위치 기준으로 안내한다', async () => {
@@ -174,18 +176,25 @@ describe('App (내 주변 장소)', () => {
     expect(screen.getByText('서울 중구 명동 주변')).toBeInTheDocument()
   })
 
-  it('필터를 바꾸면 열려 있던 상세를 닫고, 같은 필터를 다시 누르면 유지한다', async () => {
+  // 상세 중에는 필터를 바꾸는 화면 경로가 없다(명세 3.2, C2 E13~E15). 필터 변경 → 선택 해제 연결은
+  // 0곳 안 초기화 테스트와 usePlaceFilters.test가 맡는다
+  it('데스크톱 상세가 열린 동안 검색·필터(반려동물·업종·조건)가 접근성 트리에 없고, 닫으면 돌아온다', async () => {
     const user = userEvent.setup()
     renderWithQuery(<App />)
     const list = await findList()
     await user.click(within(list).getByRole('button', { name: /테스트 장소 02/ }))
     expect(await screen.findByRole('heading', { name: '테스트 장소 02' })).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: '전체' }))
+    for (const name of ['전체', '고양이', '식당', '추가 요금 없음']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+    }
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
     expect(screen.getByRole('region', { name: '장소 상세' })).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: '고양이' }))
+    await user.click(screen.getByRole('button', { name: '목록으로' }))
     expect(screen.queryByRole('region', { name: '장소 상세' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '고양이' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox')).toBeInTheDocument()
   })
 
   it('위치 응답을 기다리는 동안 장소를 고르면 늦게 온 위치로 지도를 옮기지 않는다', async () => {
@@ -280,7 +289,6 @@ describe('App (내 주변 장소)', () => {
 describe('App 장소 선택 시 스크롤', () => {
   const CARD_HEIGHT = 120
   let listHeight = 300
-  let notifyResize: () => void = () => {}
 
   // jsdom은 레이아웃을 계산하지 않으므로, 목록 영역과 카드 위치를 스크롤 값에 맞춰 흉내 낸다.
   beforeEach(() => {
@@ -288,9 +296,6 @@ describe('App 장소 선택 시 스크롤', () => {
     vi.stubGlobal(
       'ResizeObserver',
       class {
-        constructor(callback: () => void) {
-          notifyResize = callback
-        }
         observe() {}
         unobserve() {}
         disconnect() {}
@@ -311,15 +316,7 @@ describe('App 장소 선택 시 스크롤', () => {
     vi.unstubAllGlobals()
   })
 
-  function expectSelectedCardVisible(name: RegExp) {
-    const card = within(screen.getByRole('list', { name: '장소 목록' })).getByRole('button', { name })
-    expect(card).toHaveAttribute('aria-current', 'true')
-    const { top, bottom } = card.getBoundingClientRect()
-    expect(top).toBeGreaterThanOrEqual(0)
-    expect(bottom).toBeLessThanOrEqual(listHeight)
-  }
-
-  it('넓고 낮은 화면(본문이 스크롤됨)에서는 고를 때마다 본문을 맨 위로 옮긴다', async () => {
+  it('데스크톱: 고를 때마다 상세 본문을 맨 위로', async () => {
     const user = userEvent.setup()
     renderWithQuery(<App />)
     const card = within(await findList()).getByRole('button', { name: /테스트 장소 04/ })
@@ -332,27 +329,34 @@ describe('App 장소 선택 시 스크롤', () => {
     }
   })
 
-  it('목록만 스크롤되는 화면(PC)에서는 목록 순서가 그대로여도 고른 카드가 보인다', async () => {
+  // 데스크톱 상세가 열린 동안 목록은 숨기만 하고 위치를 건드리지 않는다(명세 3.2, C2 E28·E29). 상세 중 바꾸기는 마커로 한다
+  it('닫으면 열기 전 목록 위치로 돌아가고 마지막으로 연 장소 카드에 포커스한다(마커로 바꾼 경우, 상세 중 재조회로 순서가 바뀐 경우 포함)', async () => {
     const user = userEvent.setup()
     renderWithQuery(<App />)
     const list = await findList()
     const scroller = screen.getByTestId('list-scroll')
+    const bottom = 9 * CARD_HEIGHT - listHeight
 
-    // 목록 맨 아래 카드
-    scroller.scrollTop = 9 * CARD_HEIGHT - listHeight
-    const last = within(list).getByRole('button', { name: /테스트 장소 09/ })
-    await user.click(last)
-    expectSelectedCardVisible(/테스트 장소 09/)
+    scroller.scrollTop = bottom
+    await user.click(within(list).getByRole('button', { name: /테스트 장소 09/ }))
+    await screen.findByRole('region', { name: '장소 상세' })
+    expect(scroller).toHaveAttribute('data-detail-open')
+    expect(scroller.scrollTop).toBe(bottom)
 
-    // 스크롤을 옮긴 뒤 같은 카드를 다시 고른 경우
-    scroller.scrollTop = 0
-    await user.click(last)
-    expectSelectedCardVisible(/테스트 장소 09/)
-
-    // 화면 밖 카드를 마커로 고른 경우 (테스트 장소 07은 세 번째 카드)
-    scroller.scrollTop = 9 * CARD_HEIGHT - listHeight
     await user.click(screen.getByRole('button', { name: '지도 마커 선택' }))
-    expectSelectedCardVisible(/테스트 장소 07/)
+    expect(await screen.findByRole('heading', { name: '테스트 장소 07' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '상세 닫기' }))
+    expect(scroller).not.toHaveAttribute('data-detail-open')
+    expect(scroller.scrollTop).toBe(bottom)
+    expect(within(list).getByRole('button', { name: /테스트 장소 07/ })).toHaveFocus()
+
+    await user.click(within(list).getByRole('button', { name: /테스트 장소 09/ }))
+    await screen.findByRole('region', { name: '장소 상세' })
+    act(() => useMapStore.getState().setCenter(SEOCHON))
+    await waitFor(() => expect(cardNames()[0]).toContain('테스트 장소 09'))
+    await user.click(screen.getByRole('button', { name: '목록으로' }))
+    expect(scroller.scrollTop).toBe(bottom)
+    expect(within(screen.getByRole('list', { name: '장소 목록' })).getByRole('button', { name: /테스트 장소 09/ })).toHaveFocus()
   })
 
   it('이미 보이는 카드를 고르면 목록을 움직이지 않는다', async () => {
@@ -364,23 +368,6 @@ describe('App 장소 선택 시 스크롤', () => {
     scroller.scrollTop = 2 * CARD_HEIGHT
     await user.click(within(list).getByRole('button', { name: /테스트 장소 07/ }))
     expect(scroller.scrollTop).toBe(2 * CARD_HEIGHT)
-  })
-
-  it('재조회로 순서가 바뀌거나 상세가 커져 목록이 줄어도 고른 카드가 보인다', async () => {
-    const user = userEvent.setup()
-    renderWithQuery(<App />)
-    const list = await findList()
-    const scroller = screen.getByTestId('list-scroll')
-    scroller.scrollTop = 9 * CARD_HEIGHT - listHeight
-    await user.click(within(list).getByRole('button', { name: /테스트 장소 09/ }))
-
-    listHeight = 180
-    act(() => notifyResize())
-    expectSelectedCardVisible(/테스트 장소 09/)
-
-    act(() => useMapStore.getState().setCenter(SEOCHON))
-    await waitFor(() => expect(cardNames()[0]).toContain('테스트 장소 09'))
-    expectSelectedCardVisible(/테스트 장소 09/)
   })
 })
 
@@ -505,38 +492,14 @@ describe('App 모바일(720px 이하)', () => {
   })
 })
 
-describe('App 데스크톱', () => {
-  it('상세가 열려도 머리를 접지 않는다', async () => {
-    const user = userEvent.setup()
-    renderWithQuery(<App />)
-    await findList()
-    await user.click(within(screen.getByRole('list', { name: '장소 목록' })).getByRole('button', { name: /테스트 장소 04/ }))
-    expect(screen.getByRole('complementary').querySelector('.sidebar__tools')).not.toHaveAttribute('hidden')
-    expect(screen.getByRole('group', { name: '동반 조건' })).toBeInTheDocument()
-  })
-
-  it('A→B→A로 다시 열면(캐시된 A) 상세가 맨 위에서 시작한다(Codex ③)', async () => {
-    const user = userEvent.setup()
-    renderWithQuery(<App />)
-    const list = await findList()
-    const detail = () => screen.getByRole('region', { name: '장소 상세' })
-
-    await user.click(within(list).getByRole('button', { name: /테스트 장소 04/ }))
-    await screen.findByRole('heading', { name: '테스트 장소 04' })
-    await user.click(within(list).getByRole('button', { name: /테스트 장소 07/ }))
-    await screen.findByRole('heading', { name: '테스트 장소 07' })
-    detail().scrollTop = 300
-
-    await user.click(within(list).getByRole('button', { name: /테스트 장소 04/ }))
-    expect(screen.getByRole('heading', { name: '테스트 장소 04' })).toBeInTheDocument()
-    expect(detail().scrollTop).toBe(0)
-  })
-})
-
-describe('App 짧은 데스크톱 창(명세 1.3-1)', () => {
+// C2: 데스크톱 상세는 목록 칸을 대신한다(명세 3.2). 창 높이와 상관없이 같은 규칙이다(옛 1.3-1 규칙 2·3 삭제).
+// jsdom은 App.css를 적용하지 않으므로 숨김은 속성(hidden, data-detail-open)으로 본다. 상세 중 바꾸기는 마커로 한다(숨은 목록 카드를 누르지 않음).
+describe('App 데스크톱 상세 칸(명세 3.2)', () => {
   const sidebar = () => screen.getByRole('complementary')
   const tools = () => sidebar().querySelector<HTMLElement>('.sidebar__tools')!
+  const header = () => sidebar().querySelector('.sidebar__header')
   const body = () => screen.getByTestId('panel-scroll')
+  const listBox = () => screen.getByTestId('list-scroll')
   const list = () => screen.getByRole('list', { name: '장소 목록' })
   const card = (name: RegExp) => within(list()).getByRole('button', { name })
   const detail = () => screen.queryByRole('region', { name: '장소 상세' })
@@ -546,91 +509,75 @@ describe('App 짧은 데스크톱 창(명세 1.3-1)', () => {
     await screen.findByRole('region', { name: '장소 상세' })
   }
 
-  it('① 높이 700 이하: 상세가 열린 동안 머리를 접고, 닫기 버튼으로 닫으면 편다', async () => {
-    setShortDesktopViewport()
+  it('상세가 열리면 브랜드 줄과 상세 머리 줄만 남고 검색·필터·결과 줄을 숨긴다', async () => {
     const user = userEvent.setup()
     renderWithQuery(<App />)
     await findList()
-    expect(tools()).not.toHaveAttribute('hidden')
+    expect(screen.queryByRole('button', { name: '목록으로' })).not.toBeInTheDocument()
 
     await openCard(user, /테스트 장소 04/)
     expect(tools()).toHaveAttribute('hidden')
+    expect(header()).toHaveClass('sidebar__header--collapsed')
+    expect(within(header() as HTMLElement).getByRole('heading', { name: '멍냥지도' })).toBeInTheDocument()
+    expect(within(header() as HTMLElement).getByRole('button', { name: '목록으로' })).toBeInTheDocument()
+    expect(within(header() as HTMLElement).getByRole('button', { name: '상세 닫기' })).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: '동반 조건' })).not.toBeInTheDocument()
-    expect(sidebar().querySelector('.sidebar__header')).toHaveClass('sidebar__header--collapsed')
+    expect(listBox()).toHaveAttribute('data-detail-open')
     expect(screen.getByTestId('filter-announcement')).not.toHaveAttribute('hidden')
 
-    await user.click(screen.getByRole('button', { name: '상세 닫기' }))
-    expect(tools()).not.toHaveAttribute('hidden')
-  })
-
-  it('① 높이 700 이하: 0곳 안내 안 필터 초기화로 닫혀도 머리를 편다', async () => {
-    setShortDesktopViewport()
-    const user = userEvent.setup()
-    renderWithQuery(<App />)
-    await findList()
-    await user.click(screen.getByRole('button', { name: '숙소' }))
-    await openCard(user, /테스트 장소 06/)
-    act(() => useMapStore.getState().setView({ center: JAMSIL, radius: 3000, radiusClamped: false }))
-    await user.click(await screen.findByRole('button', { name: '필터 초기화' }))
+    await user.click(screen.getByRole('button', { name: '목록으로' }))
     expect(detail()).not.toBeInTheDocument()
     expect(tools()).not.toHaveAttribute('hidden')
-    expect(screen.getByRole('button', { name: '카페' })).toHaveFocus()
+    expect(header()).not.toHaveClass('sidebar__header--collapsed')
+    expect(listBox()).not.toHaveAttribute('data-detail-open')
+    expect(screen.queryByRole('button', { name: '목록으로' })).not.toBeInTheDocument()
   })
 
-  it('① ⑤ 상세가 열린 채 창 높이가 바뀌면 머리 접힘이 바로 따라가고 본문 스크롤은 그대로다. 펴진 동안 위치 검색으로 닫으면 다시 줄여도 펴져 있다', async () => {
-    setBodyScrollDesktopViewport()
+  it('머리 줄 두 버튼은 기호 글자 없이 그림(svg aria-hidden)을 쓰고, [상세 닫기]는 머리 줄 하나뿐이다(상세 상자 안 [✕] 없음)', async () => {
     const user = userEvent.setup()
     renderWithQuery(<App />)
     await findList()
     await openCard(user, /테스트 장소 04/)
-    expect(tools()).toHaveAttribute('hidden')
-    body().scrollTop = 30
 
-    act(() => setViewportMatches(() => false))
-    expect(tools()).not.toHaveAttribute('hidden')
-    expect(body().scrollTop).toBe(30)
-    act(() => setShortDesktopViewport())
-    expect(tools()).toHaveAttribute('hidden')
-    expect(body().scrollTop).toBe(30)
-
-    act(() => setViewportMatches(() => false))
-    await user.type(screen.getByRole('combobox'), '명동')
-    await user.click(await screen.findByRole('option', { name: /^지역\s*서울 중구 명동$/ }))
-    expect(detail()).not.toBeInTheDocument()
-    act(() => setShortDesktopViewport())
-    expect(tools()).not.toHaveAttribute('hidden')
+    for (const button of [screen.getByRole('button', { name: '목록으로' }), screen.getByRole('button', { name: '상세 닫기' })]) {
+      expect(button.textContent).not.toMatch(/[✕←]/)
+      expect(button.querySelector('svg[aria-hidden="true"]')).toBeInTheDocument()
+    }
+    expect(screen.getAllByRole('button', { name: '상세 닫기' })).toHaveLength(1)
+    expect(document.querySelector('.place-detail__close')).not.toBeInTheDocument()
   })
 
-  it('⑤ 상세가 열린 채 601~700에서 600 이하로 줄여도(바깥 대상이 새로 생겨도) 본문 스크롤은 그대로다', async () => {
-    setShortDesktopViewport()
+  it('A→B→A로 다시 열면(캐시된 A) 상세가 본문 맨 위에서 시작한다(Codex ③)', async () => {
     const user = userEvent.setup()
     renderWithQuery(<App />)
     await findList()
-    await openCard(user, /테스트 장소 04/)
-    expect(tools()).toHaveAttribute('hidden')
-    body().scrollTop = 30
 
-    act(() => setBodyScrollDesktopViewport())
-    expect(tools()).toHaveAttribute('hidden')
-    expect(body().scrollTop).toBe(30)
+    await openCard(user, /테스트 장소 07/)
+    await screen.findByRole('heading', { name: '테스트 장소 07' })
+    await user.click(screen.getByRole('button', { name: '다른 지도 마커 선택' }))
+    await screen.findByRole('heading', { name: '테스트 장소 09' })
+    body().scrollTop = 300
+
+    await user.click(screen.getByRole('button', { name: '지도 마커 선택' }))
+    expect(screen.getByRole('heading', { name: '테스트 장소 07' })).toBeInTheDocument()
+    expect(body().scrollTop).toBe(0)
   })
 
-  it('② 높이 700 초과: 상세가 열려도 머리를 접지 않는다', async () => {
+  // JS는 창 높이 조건을 더 읽지 않는다. 옛 짧은 창 조건이 맞아도 같은 규칙인지 본다(800은 BACKLOG 12-17 포커스 미복귀 행)
+  it.each([
+    ['800', () => false],
+    ['700', (query: string) => query === '(width > 720px) and (max-height: 700px)'],
+    ['600', (query: string) => query.startsWith('(width > 720px) and (max-height:')],
+  ])('높이 %s: 열면 목록을 숨기기만 하고 위치는 두며, 다른 장소로 바꾸면 본문 0, 닫으면 목록 위치와 연 카드 포커스를 되돌린다', async (_height, matches) => {
+    setViewportMatches(matches)
     const user = userEvent.setup()
     renderWithQuery(<App />)
     await findList()
-    await openCard(user, /테스트 장소 04/)
-    expect(tools()).not.toHaveAttribute('hidden')
-    expect(sidebar().querySelector('.sidebar__header')).not.toHaveClass('sidebar__header--collapsed')
-  })
+    listBox().scrollTop = 250
 
-  it('③ 높이 600 이하: 본문 위치를 저장하고 열면 0, 다른 장소로 바꿔도 0, 닫으면 되돌리고 연 카드에 포커스한다', async () => {
-    setBodyScrollDesktopViewport()
-    const user = userEvent.setup()
-    renderWithQuery(<App />)
-    await findList()
-    body().scrollTop = 250
     await openCard(user, /테스트 장소 04/)
+    expect(listBox()).toHaveAttribute('data-detail-open')
+    expect(listBox().scrollTop).toBe(250)
     expect(body().scrollTop).toBe(0)
 
     body().scrollTop = 90
@@ -639,53 +586,65 @@ describe('App 짧은 데스크톱 창(명세 1.3-1)', () => {
     expect(body().scrollTop).toBe(0)
 
     await user.click(screen.getByRole('button', { name: '상세 닫기' }))
-    expect(body().scrollTop).toBe(250)
+    expect(detail()).not.toBeInTheDocument()
+    expect(listBox()).not.toHaveAttribute('data-detail-open')
+    expect(tools()).not.toHaveAttribute('hidden')
+    expect(listBox().scrollTop).toBe(250)
     expect(card(/테스트 장소 07/)).toHaveFocus()
   })
 
-  it('③ 높이 600 이하: 필터 초기화로 닫히면 되돌리지 않고 0', async () => {
-    setBodyScrollDesktopViewport()
+  it('Esc로 닫으면 목록 위치와 연 카드 포커스를 되돌린다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    listBox().scrollTop = 120
+    await openCard(user, /테스트 장소 04/)
+
+    await user.keyboard('{Escape}')
+    expect(detail()).not.toBeInTheDocument()
+    expect(listBox().scrollTop).toBe(120)
+    expect(card(/테스트 장소 04/)).toHaveFocus()
+  })
+
+  it('jsdom 회귀 가드(실제 화면 경로 없음): 0곳 안 초기화로 닫힘 = 목록 위치 0·"카페" 포커스', async () => {
     const user = userEvent.setup()
     renderWithQuery(<App />)
     await findList()
     await user.click(screen.getByRole('button', { name: '숙소' }))
-    body().scrollTop = 250
+    listBox().scrollTop = 250
     await openCard(user, /테스트 장소 06/)
     act(() => useMapStore.getState().setView({ center: JAMSIL, radius: 3000, radiusClamped: false }))
+    // 화면에서는 숨은 목록 안이라 누를 수 없다. 다음 PR(scrollOnReset)의 전제를 지키려고 jsdom에서만 누른다
     await user.click(await screen.findByRole('button', { name: '필터 초기화' }))
-    expect(body().scrollTop).toBe(0)
+    expect(detail()).not.toBeInTheDocument()
+    expect(tools()).not.toHaveAttribute('hidden')
+    expect(listBox().scrollTop).toBe(0)
     expect(screen.getByRole('button', { name: '카페' })).toHaveFocus()
   })
 
-  it('④ 높이 601~700: 저장·복원과 카드 포커스 이동이 없다(열 때 본문 0은 지금 데스크톱 동작)', async () => {
-    setShortDesktopViewport()
+  it('모바일 폭에서 열고 데스크톱 폭으로 바꾼 뒤 닫으면 목록 위치는 맨 위로 두고 연 카드에 포커스한다', async () => {
+    setMobileViewport()
     const user = userEvent.setup()
     renderWithQuery(<App />)
     await findList()
-    body().scrollTop = 250
+    body().scrollTop = 300
     await openCard(user, /테스트 장소 04/)
-    expect(body().scrollTop).toBe(0)
+
+    act(() => setViewportMatches(() => false))
+    listBox().scrollTop = 200
     await user.click(screen.getByRole('button', { name: '상세 닫기' }))
-    expect(body().scrollTop).toBe(0)
-    expect(card(/테스트 장소 04/)).not.toHaveFocus()
+    expect(detail()).not.toBeInTheDocument()
+    expect(listBox().scrollTop).toBe(0)
+    expect(card(/테스트 장소 04/)).toHaveFocus()
   })
 
-  it('S-4: 바깥 스크롤이 없는 창에서 열고 600 이하로 줄인 뒤 닫으면 옛 위치가 아니라 0으로 둔다', async () => {
-    setBodyScrollDesktopViewport()
-    const user = userEvent.setup()
-    renderWithQuery(<App />)
-    await findList()
-    body().scrollTop = 250
-    await openCard(user, /테스트 장소 04/)
-    await user.click(screen.getByRole('button', { name: '상세 닫기' }))
-    expect(body().scrollTop).toBe(250)
-
-    act(() => setShortDesktopViewport())
-    await openCard(user, /테스트 장소 04/)
-    act(() => setBodyScrollDesktopViewport())
-    body().scrollTop = 40
-    await user.click(screen.getByRole('button', { name: '상세 닫기' }))
-    expect(body().scrollTop).toBe(0)
+  it('목록 숨김 규칙과 미지원 대체 규칙은 모바일 조건 밖에 한 번씩 있다(덧붙임 2.1, 두 폭 같은 규칙)', () => {
+    const css = readFileSync(`${process.cwd()}/src/App.css`, 'utf8')
+    const lines = css.split('\n')
+    expect(lines.filter((line) => line === '.sidebar__list[data-detail-open] {')).toHaveLength(1)
+    expect(lines.filter((line) => line === '@supports not (content-visibility: hidden) {')).toHaveLength(1)
+    expect(css).toContain('@supports not (content-visibility: hidden) {\n  .sidebar__list[data-detail-open] {\n    display: none;\n  }\n}')
+    expect(css.match(/\.sidebar__list\[data-detail-open\] \{/g)).toHaveLength(2)
   })
 })
 
@@ -902,21 +861,8 @@ describe('App 탐색 필터', () => {
     expect(markers()).toBe(0)
   })
 
-  it.each([
-    ['업종', () => chip('식당')],
-    ['조건', () => condition('추가 요금 없음')],
-  ])('%s 필터를 바꾸면 열린 상세를 닫는다', async (_, target) => {
-    const user = userEvent.setup()
-    renderWithQuery(<App />)
-    const list = await findList()
-    await user.click(within(list).getByRole('button', { name: /테스트 장소 02/ }))
-    await screen.findByRole('region', { name: '장소 상세' })
-
-    await user.click(target())
-    expect(screen.queryByRole('region', { name: '장소 상세' })).not.toBeInTheDocument()
-  })
-
-  it('필터 초기화를 누르면 열린 상세를 닫는다', async () => {
+  // 데스크톱 상세 중에는 머리 [필터 초기화]가 숨는다(명세 3.2, C2 E16). 닫으면 켠 필터 그대로 다시 보인다
+  it('필터를 켠 채 상세를 열면 머리 [필터 초기화]가 접근성 트리에 없고, 닫으면 다시 보인다', async () => {
     const user = userEvent.setup()
     renderWithQuery(<App />)
     await findList()
@@ -924,8 +870,11 @@ describe('App 탐색 필터', () => {
     await user.click(within(screen.getByRole('list', { name: '장소 목록' })).getByRole('button', { name: /테스트 장소 02/ }))
     await screen.findByRole('region', { name: '장소 상세' })
 
-    await user.click(screen.getByRole('button', { name: '켜진 필터 1개, 필터 초기화' }))
-    expect(screen.queryByRole('region', { name: '장소 상세' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '켜진 필터 1개, 필터 초기화' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '상세 닫기' }))
+    expect(screen.getByRole('button', { name: '켜진 필터 1개, 필터 초기화' })).toBeInTheDocument()
+    expect(chip('공원')).toHaveAttribute('aria-pressed', 'true')
   })
 
   describe('결과 알림과 초기화 뒤 포커스', () => {
