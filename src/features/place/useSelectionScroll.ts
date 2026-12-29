@@ -10,6 +10,13 @@ import type { Place } from '../../shared/api'
  */
 export type OuterScroll = 'sheet' | 'list'
 
+/** 요소가 스크롤 상자의 보이는 영역을 조금이라도 벗어났는지 */
+function outsideOf(element: Element, box: Element) {
+  const inner = element.getBoundingClientRect()
+  const outer = box.getBoundingClientRect()
+  return inner.top < outer.top || inner.bottom > outer.bottom
+}
+
 /**
  * 장소를 골랐을 때 상세가 보이도록 스크롤을 맞추고, 닫을 때 목록 위치와 카드 포커스를 되돌린다.
  * - 상세를 열면 열기 전 바깥 스크롤 위치를 기억한다(scrollOnSelect, 화면이 바뀌기 전). 모바일은 시트 본문을 맨 위로 올리고,
@@ -52,7 +59,16 @@ export function useSelectionScroll(selectedPlaceId: number | null, places: Place
     target.scrollTop = savedOuter.current === outer ? savedScrollTop.current : 0
     const list = listRef.current
     const card = list?.querySelector<HTMLElement>(`[data-place-id="${previous}"]`)
-    ;(card ?? list)?.focus()
+    if (outer === 'sheet') {
+      ;(card ?? list)?.focus()
+      return
+    }
+    // 데스크톱(X-1): 되돌린 위치를 포커스가 다시 밀지 않게 하고, 포커스 받은 카드가 목록 상자에 다 보이지 않으면 보이는 만큼만 민다
+    // (상세 중 마커로 먼 장소를 고르거나 재조회로 순서가 바뀐 뒤 닫은 경우). "보인다"는 카드 밖 4px 포커스 링까지라(G-XF 2.2)
+    // 링 자리를 품은 li로 판정·스크롤한다. 카드가 사라져 목록 상자로 포커스하면 더 밀지 않는다
+    ;(card ?? list)?.focus({ preventScroll: true })
+    const ringBox = card?.closest('li') ?? card
+    if (ringBox && outsideOf(ringBox, target)) ringBox.scrollIntoView?.({ block: 'nearest' })
   }, [outerElement, outer, selectedPlaceId])
 
   // 내림에서 핀을 눌렀을 때 그 카드를 목록 맨 위로(명세 4절). 시트가 중간으로 올라가는 렌더 뒤에 맞춘다.

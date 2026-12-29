@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import App from './App'
 import { useMapStore } from './features/map/useMapStore'
 import { server } from './test/server'
@@ -12,6 +12,7 @@ import { renderWithQuery } from './test/render'
 import { AEWOL, JAMSIL } from './test/fixtures/places'
 import { visibleText } from './test/text'
 import { setMobileViewport, setViewportMatches } from './test/media'
+import { spyScrollIntoView } from './test/scrollIntoView'
 import { MAX_RADIUS_M } from './shared/lib/geo'
 import { postApiAuthProviderLogin, useSession } from './shared/api'
 import { MOCK_MEMBER } from './shared/api/mocks/handlers'
@@ -646,6 +647,62 @@ describe('App 데스크톱 상세 칸(명세 3.2)', () => {
     expect(card(/테스트 장소 04/)).toHaveFocus()
   })
 
+  // X-1: 닫을 때 포커스가 되돌린 목록 위치를 다시 밀지 않는다. 포커스 카드가 링(카드 밖 4px)까지 다 보이지 않으면
+  // 링 자리를 품은 li만 보이는 만큼 민다(G-XF 2.2). jsdom은 배치가 없어 목록 상자(높이 300)와 li(128 = 카드 120 + 위아래 4)
+  // 위치를 scrollTop에 맞춰 흉내 내고, scrollIntoView는 스파이로 둔다
+  it('닫을 때 카드가 포커스 링까지 되돌린 목록 영역 안이면 위치를 그대로 두고, 링이라도 잘리면 그 카드의 li만 scrollIntoView(nearest)한다(X-1)', async () => {
+    const ITEM = 128
+    const RING = 4
+    const BOX = 300
+    const top = (item: Element) => [...document.querySelectorAll('.place-list > li')].indexOf(item) * ITEM - listBox().scrollTop
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.matches('[data-testid="list-scroll"]')) return new DOMRect(0, 0, 380, BOX)
+      if (this.matches('.place-list > li')) return new DOMRect(0, top(this), 380, ITEM)
+      if (this.matches('.place-card')) return new DOMRect(RING, top(this.closest('li')!) + RING, 380 - 2 * RING, ITEM - 2 * RING)
+      return new DOMRect()
+    })
+    onTestFinished(() => rect.mockRestore())
+    const scrollIntoView = spyScrollIntoView()
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    const bottom = 9 * ITEM - BOX
+    const item = (name: RegExp) => card(name).closest('li')!
+
+    // 안: 카드로 열고 같은 상세를 닫는다(링까지 상자 안)
+    listBox().scrollTop = bottom
+    await openCard(user, /테스트 장소 09/)
+    await user.click(screen.getByRole('button', { name: '목록으로' }))
+    expect(listBox().scrollTop).toBe(bottom)
+    expect(card(/테스트 장소 09/)).toHaveFocus()
+    expect(scrollIntoView).not.toHaveBeenCalled()
+
+    // 링만 잘림: 카드는 상자 안이지만 아래 링 자리 2px이 상자 밖이다
+    listBox().scrollTop = bottom - 2
+    await openCard(user, /테스트 장소 09/)
+    await user.click(screen.getByRole('button', { name: '목록으로' }))
+    expect(card(/테스트 장소 09/).getBoundingClientRect().bottom).toBeLessThanOrEqual(BOX)
+    expect(item(/테스트 장소 09/).getBoundingClientRect().bottom).toBeGreaterThan(BOX)
+    expect(listBox().scrollTop).toBe(bottom - 2)
+    expect(card(/테스트 장소 09/)).toHaveFocus()
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(scrollIntoView.mock.contexts[0]).toBe(item(/테스트 장소 09/))
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'nearest' })
+
+    // 밖: 상세 중 마커로 목록 위쪽 장소(07)를 고른 뒤 닫는다
+    listBox().scrollTop = bottom
+    await openCard(user, /테스트 장소 09/)
+    await user.click(screen.getByRole('button', { name: '지도 마커 선택' }))
+    expect(await screen.findByRole('heading', { name: '테스트 장소 07' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '목록으로' }))
+    expect(item(/테스트 장소 07/).getBoundingClientRect().top).toBeLessThan(0)
+    expect(listBox().scrollTop).toBe(bottom)
+    expect(card(/테스트 장소 07/)).toHaveFocus()
+    expect(scrollIntoView).toHaveBeenCalledTimes(2)
+    expect(scrollIntoView.mock.contexts[1]).toBe(item(/테스트 장소 07/))
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'nearest' })
+  })
+
   it('데스크톱 지도는 가운데 기준·틀 밖일 때만 옮기는 쓰임이고 초점 영역·잠금이 없다(D-2). 모바일은 시트 쓰임 그대로다', async () => {
     renderWithQuery(<App />)
     await findList()
@@ -666,6 +723,20 @@ describe('App 데스크톱 상세 칸(명세 3.2)', () => {
     expect(lines.filter((line) => line === '@supports not (content-visibility: hidden) {')).toHaveLength(1)
     expect(css).toContain('@supports not (content-visibility: hidden) {\n  .sidebar__list[data-detail-open] {\n    display: none;\n  }\n}')
     expect(css.match(/\.sidebar__list\[data-detail-open\] \{/g)).toHaveLength(2)
+  })
+
+  // X-2(G-XF 1.2): jsdom은 배치를 계산하지 않으므로 규칙 글로 본다
+  it('목록 최소 높이 160px은 데스크톱 블록의 .sidebar__list에만 있고, 상세 중에는 숨김 규칙(선택자가 더 구체적)이 0으로 덮는다(X-2)', () => {
+    const css = readFileSync(`${process.cwd()}/src/App.css`, 'utf8')
+    const rule = (from: number, selector: string) => {
+      const start = css.indexOf(`${selector} {`, from)
+      return css.slice(start, css.indexOf('}', start))
+    }
+    const desktop = css.indexOf('@media (width > 720px) {')
+    expect(css.indexOf('@media (width > 720px) {', desktop + 1)).toBe(-1)
+    expect(rule(desktop, '  .sidebar__list')).toContain('min-height: 160px;')
+    expect(css.match(/min-height: 160px;/g)).toHaveLength(1)
+    expect(rule(0, '\n.sidebar__list[data-detail-open]')).toContain('min-height: 0;')
   })
 })
 
