@@ -1184,6 +1184,67 @@ describe('KakaoMap 지도 틀(PR-C0)', () => {
     })
   })
 
+  // C2 데스크톱 viewport(D-2): focusArea 없이 { anchor: 'center', panOnlyIfOutside: true }. 틀 전체로 안인지 보고, 밖일 때만 develop과 같은 좌표로 옮긴다
+  const DESKTOP = { anchor: 'center' as const, panOnlyIfOutside: true }
+
+  describe('C2 ① focusArea 없음 + panOnlyIfOutside: 틀 안', () => {
+    it('틀 안 장소는 옮기지 않고 조회값도 바뀌지 않는다', () => {
+      stubResizeObserver()
+      frameSize.h = 636
+      const map = statefulMap()
+      const { update } = renderCanvas({ viewport: DESKTOP })
+      const spot = map.at(100, 600)
+      const place = near(5, 'S', spot.lat, spot.lng)
+      const { views, unsubscribe } = countViews()
+      update({ places: [place], selectedPlaceId: 5 })
+      expect(sdk.panTo).not.toHaveBeenCalled()
+      idle(map)
+      unsubscribe()
+      expect(views).toHaveLength(0)
+    })
+  })
+
+  describe('C2 ② focusArea 없음 + panOnlyIfOutside: 틀 밖', () => {
+    it('장소 좌표로 panTo 1회이고(develop과 같은 좌표), 이동 뒤 idle에서 조회값을 다시 정하며 크기 변화에서 다시 걸지 않는다', () => {
+      const ro = stubResizeObserver()
+      frameSize.h = 636
+      const map = statefulMap()
+      const { update } = renderCanvas({ viewport: DESKTOP })
+      const spot = map.at(100, 900)
+      const place = near(5, 'S', spot.lat, spot.lng)
+      const { views, unsubscribe } = countViews()
+      update({ places: [place], selectedPlaceId: 5 })
+      expect(sdk.panTo).toHaveBeenCalledTimes(1)
+      expect(sdk.panTo).toHaveBeenLastCalledWith(expect.objectContaining({ lat: spot.lat, lng: spot.lng }))
+
+      map.finishPan()
+      idle(map)
+      unsubscribe()
+      // 이동 뒤 idle은 조회값을 다시 정한다(develop과 같음). 표시(startCodeMove·setPanTarget)를 부르지 않는 것은
+      // 이 viewport(anchor center, queryHeight 없음)에서 동작 차이가 없어 테스트로 가르지 못한다. 분기 diff로 본다(분장 2.5-1)
+      expect(views).toHaveLength(1)
+      resizeFrame(ro, 500)
+      expect(sdk.panTo).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('C2 ③ focusArea 있음', () => {
+    it('지금 경로 그대로: 영역 밖 장소는 영역 가운데로 옮긴다', () => {
+      stubResizeObserver()
+      frameSize.h = 636
+      const map = statefulMap()
+      const { update } = renderCanvas({ viewport: { ...DESKTOP, anchor: 'top', queryHeight: 780, focusArea: { top: 72, bottom: 273 } } })
+      const spot = map.at(100, 500)
+      const place = near(5, 'S', spot.lat, spot.lng)
+      update({ places: [place], selectedPlaceId: 5 })
+      expect(sdk.panTo).toHaveBeenCalledTimes(1)
+      map.finishPan()
+      const p = map.pointOf(place)
+      expect(p.x).toBeCloseTo(180, 6)
+      expect(p.y).toBeCloseTo(172.5, 6)
+    })
+  })
+
   describe('⑥ 이동 처리기', () => {
     it('handleCreate 안(onCreate 흐름)에서 등록되고 언마운트하면 해제된다', () => {
       const unsubscribe = useMapStore.subscribe((s, prev) => {
@@ -1761,7 +1822,7 @@ describe('KakaoMap 지도 틀(PR-C0)', () => {
 
   // C1 예외 effect(PR-C 설계 v3 4.4 "화면 회전", 결재 D-1): queryHeight만 바뀌면 조회 키를 한 번 비교한다.
   describe('C1 queryHeight 변화 때 조회 키 비교', () => {
-    const vp = (queryHeight?: number) => (queryHeight === undefined ? undefined : { anchor: 'top' as const, queryHeight })
+    const vp = (queryHeight?: number) => (queryHeight === undefined ? undefined : { anchor: 'top' as const, queryHeight, focusArea: { top: 0, bottom: frameSize.h } })
 
     it('queryHeight만 바뀌어 키가 달라지면 조회값을 한 번 다시 정하고, 그 뒤 idle은 키가 같아 바꾸지 않는다', () => {
       const map = statefulMap(undefined, { syncIdle: true })

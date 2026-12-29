@@ -1,7 +1,7 @@
 import { type MouseEvent, type PointerEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { loginStartOptions } from './features/auth/loginOptions'
 import { useRefreshMemberOnSignIn, useRestoreSession } from './features/auth/useAuthActions'
-import { KakaoMap } from './features/map/KakaoMap'
+import { KakaoMap, type MapViewport } from './features/map/KakaoMap'
 import { LocateButton } from './features/map/LocateButton'
 import { LocateNotice } from './features/map/LocateNotice'
 import { useCurrentLocation, useRelocate } from './features/map/useCurrentLocation'
@@ -31,6 +31,12 @@ import { useLoginDraft } from './useLoginDraft'
 import type { ReportRestore } from './useReportRestore'
 import { useSheetLayout, type SheetMode } from './useSheetLayout'
 import { useSubmissionAssembly } from './useSubmissionAssembly'
+
+/**
+ * 데스크톱 지도 틀 쓰임(C2, 설계 v3 4.3·4.5 ③). 고른 핀이 틀 안이면 옮기지 않는다.
+ * queryHeight·focusArea는 넘기지 않아 조회는 develop과 같다(KakaoMap 예외 분기 D-2)
+ */
+const DESKTOP_VIEWPORT: MapViewport = { anchor: 'center', panOnlyIfOutside: true }
 
 /** 사용자가 지도를 직접 옮기는 키(카카오 지도 키보드 조작) */
 const MAP_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '+', '-', '='])
@@ -632,7 +638,7 @@ export function AppLayout() {
             onSelectPlace={selectPin}
             rangeCircle={radiusClamped ? { center, radius: MAX_RADIUS_M } : undefined}
             {...submission.map}
-            viewport={sheet.viewport}
+            viewport={isMobile ? sheet.viewport : DESKTOP_VIEWPORT}
           />
         </main>
         {isMobile && relocator.supported && (

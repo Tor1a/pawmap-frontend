@@ -28,7 +28,7 @@ vi.mock('./features/map/KakaoMap', () => ({
     onSelectPlace: (id: number) => void
     rangeCircle?: { center: { lat: number; lng: number }; radius: number }
     selectedPlaceId?: number | null
-    viewport?: { focusArea?: { top: number; bottom: number }; lock?: unknown }
+    viewport?: { anchor?: string; panOnlyIfOutside?: boolean; focusArea?: { top: number; bottom: number }; lock?: unknown }
   }) => (
     <div>
       <div
@@ -36,6 +36,7 @@ vi.mock('./features/map/KakaoMap', () => ({
         data-selected={selectedPlaceId ?? ''}
         data-focus-area={viewport?.focusArea ? `${viewport.focusArea.top},${viewport.focusArea.bottom}` : ''}
         data-locked={viewport?.lock ? 'yes' : 'no'}
+        data-viewport={viewport ? `${viewport.anchor},${viewport.panOnlyIfOutside ? 'outside' : 'always'}` : ''}
       >
         markers:{places.length}
       </div>
@@ -636,6 +637,19 @@ describe('App 데스크톱 상세 칸(명세 3.2)', () => {
     expect(detail()).not.toBeInTheDocument()
     expect(listBox().scrollTop).toBe(0)
     expect(card(/테스트 장소 04/)).toHaveFocus()
+  })
+
+  it('데스크톱 지도는 가운데 기준·틀 밖일 때만 옮기는 쓰임이고 초점 영역·잠금이 없다(D-2). 모바일은 시트 쓰임 그대로다', async () => {
+    renderWithQuery(<App />)
+    await findList()
+    const map = screen.getByTestId('map')
+    expect(map).toHaveAttribute('data-viewport', 'center,outside')
+    expect(map).toHaveAttribute('data-focus-area', '')
+    expect(map).toHaveAttribute('data-locked', 'no')
+
+    act(() => setMobileViewport())
+    expect(map).not.toHaveAttribute('data-viewport', 'center,outside')
+    expect(map.getAttribute('data-focus-area')).not.toBe('')
   })
 
   it('목록 숨김 규칙과 미지원 대체 규칙은 모바일 조건 밖에 한 번씩 있다(덧붙임 2.1, 두 폭 같은 규칙)', () => {
