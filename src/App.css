@@ -139,6 +139,14 @@
   overflow-anchor: none;
 }
 
+/* 상세가 열린 동안 목록은 마운트한 채 그리지 않고 상자를 접는다(PR-C 설계 v3 덧붙임 2.1, 모바일·데스크톱 같음).
+   미지원 브라우저는 아래 @supports. */
+.sidebar__list[data-detail-open] {
+  flex: 0 0 0;
+  min-height: 0;
+  content-visibility: hidden;
+}
+
 /* 반려동물 종류: 알약 하나 안의 선택지 3개. 묶음 높이는 필터 칩과 같은 --chip-h(컴포넌트 2.1) */
 .pet-filter {
   display: inline-flex;
@@ -547,10 +555,8 @@
   border-radius: var(--radius-sm);
   background: var(--surface);
   box-shadow: 0 2px 0 var(--line);
-  /* PC: 동반 근거가 길어도 목록이 남도록 상세 높이를 제한하고 안에서 스크롤한다. */
+  /* 상세는 내용만큼 늘어나고 본문(.sidebar__body)이 한 번만 스크롤한다(명세 3.2). */
   flex-shrink: 0;
-  max-height: max(55%, 340px);
-  overflow-y: auto;
 }
 
 .place-detail__close {
@@ -573,12 +579,6 @@
 
 .place-detail__category {
   margin: 0;
-}
-
-/* 닫기 버튼(44px)이 카테고리와 장소 이름 줄 모두에 걸치므로, 두 줄 다 오른쪽에 버튼 자리를 비운다. */
-.place-detail__category,
-.place-detail__name {
-  padding-right: 36px;
 }
 
 .place-detail__name {
@@ -971,13 +971,6 @@
     overflow-y: visible;
   }
 
-  /* 상세가 열린 동안 목록은 마운트한 채 그리지 않고 상자를 접는다(PR-C 설계 v3 덧붙임 2.1). 미지원 브라우저는 아래 @supports. */
-  .sidebar__list[data-detail-open] {
-    flex: 0 0 0;
-    min-height: 0;
-    content-visibility: hidden;
-  }
-
   /* ── 지도 위에 떠 있는 줄(MapTopBar, 명세 6·8.1절, 디자인팀장 결정 4절 = E-4) ──
      상자는 위(안전 영역 + 여백)·아래(여백) 여백까지 품는다. 그래서 상자 아래끝 = 가린 위쪽 띠(coverTop)이고
      토큰 --map-cover-top과 같은 값이다(R-6). 여백 자리는 지도를 덮지 않도록 누름을 통과시킨다.
@@ -1111,12 +1104,6 @@
     overflow-y: visible;
   }
 
-  /* 모바일 상세는 자체 [✕]가 없으므로(머리 줄에 있음) 그 자리를 비우던 오른쪽 여백을 없앤다(F-1c, 디자인팀장 동의 12-22). 데스크톱 36px는 그대로 */
-  .sheet--on .place-detail__category,
-  .sheet--on .place-detail__name {
-    padding-right: 0;
-  }
-
   /* 상세 머리 줄: [← 목록으로] … [✕](명세 3.1). 두 버튼 모두 누름 영역 44px */
   .sheet-head--detail {
     display: flex;
@@ -1209,24 +1196,84 @@
 }
 
 @supports not (content-visibility: hidden) {
-  @media (max-width: 720px) {
-    .sidebar__list[data-detail-open] {
-      display: none;
-    }
+  .sidebar__list[data-detail-open] {
+    display: none;
   }
 }
 
 /* 데스크톱(폭 720 초과) 전용. 모바일 분기의 계산 결과가 바뀌지 않도록 데스크톱 조건 안에 둔다(S-5).
-   목록 최소 높이 160px(카드 한 장 146 + 14)을 보장하고, 남는 높이가 모자라면 본문 전체가 스크롤되어
-   목록과 다시 시도 버튼에 닿는다(명세 1.3-1 규칙 3). */
+   상세가 없으면 목록이 남은 높이를 채우고 스크롤한다(최소 160px, 모자라면 본문 스크롤). 상세가 열리면 목록을 접고 본문이 상세를 한 번만 스크롤한다(명세 3.2). */
 @media (width > 720px) {
   .sidebar__body {
     overflow-y: auto;
   }
 
+  /* 최소 160px(X-2, G-XF 1.2): 낮은 창에서 본문 안 띠(S-02 등)가 높이를 다 써도 목록이 0으로 접히지 않고 본문이 스크롤된다.
+     상세 중에는 [data-detail-open] 규칙(선택자가 더 구체적)이 0으로 덮으므로 따로 두지 않는다 */
   .sidebar__list {
     flex: 1 1 0;
     min-height: 160px;
+  }
+
+  /* 결과 줄 "{위치} · {N}곳": 모바일 결과 줄(.sheet-head__result)과 같은 토큰(G-1 4). 글이 길면 두 줄로 넘어간다 */
+  .sidebar__result {
+    display: flex;
+    align-items: center;
+    min-height: 28px;
+    margin: 0;
+    font-size: var(--fs-meta);
+    font-weight: var(--fw-semibold);
+    color: var(--color-ink);
+  }
+
+  /* 상세가 열린 동안 접힌 머리: 브랜드 줄과 상세 머리 줄만 남는다. 머리 줄 바로 아래가 머리의 아래 테두리(구분선 하나)다 */
+  .sidebar__header--collapsed {
+    padding: 10px var(--list-pad) 0;
+  }
+
+  /* 상세 머리 줄: [← 목록으로] … [✕](명세 3.2). 모바일 시트 머리 줄과 같은 토큰, 두 버튼 모두 누름 영역 44px */
+  .sidebar__detail-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .sidebar__back,
+  .sidebar__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--tap-min);
+    height: var(--tap-min);
+    padding: 0 var(--space-2);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .sidebar__back {
+    gap: var(--space-1);
+    font-size: var(--fs-meta);
+    font-weight: var(--fw-semibold);
+    color: var(--color-primary-strong);
+  }
+
+  .sidebar__back .back-icon {
+    font-size: 16px;
+  }
+
+  .sidebar__close {
+    padding: 0;
+    font-size: 20px;
+    color: var(--color-ink-muted);
+  }
+
+  /* 상세 묶음(결과 띠·상세 상자)도 카드 최대 폭까지만 넓히고 가운데에 둔다. 머리 줄 [✕]와 오른쪽 끝이 맞는다 */
+  .sidebar__body > .notice-band--above,
+  .sidebar__body > .place-detail {
+    margin-inline: max(var(--list-pad), calc((100% - var(--card-max-w)) / 2));
   }
 
   /* 칸이 넓어도 칸 안 내용은 카드 최대 폭(--card-max-w)까지만 넓히고 가운데에 둔다.
@@ -1241,35 +1288,6 @@
   .list-message {
     max-width: calc(var(--card-max-w) + 2 * var(--list-pad));
     margin-inline: auto;
-  }
-}
-
-/* 짧은 데스크톱 창: 상세가 열린 동안 접힌 머리(명세 1.3-1 규칙 1).
-   shared/lib/useMediaQuery.ts의 SHORT_DESKTOP_QUERY와 같은 조건이다. */
-@media (width > 720px) and (max-height: 700px) {
-  .sidebar__header--collapsed {
-    padding: 10px var(--list-pad);
-  }
-}
-
-/* 넓고 낮은 화면(휴대폰 가로 등): 목록이 좁아지지 않도록 상세와 목록을 함께 스크롤한다.
-   폭 720px 이하는 위 모바일 분기(사이드바 전체 스크롤)가 맡는다(C-4).
-   shared/lib/useMediaQuery.ts의 BODY_SCROLL_DESKTOP_QUERY와 같은 조건이다. */
-@media (width > 720px) and (max-height: 600px) {
-  .sidebar__body {
-    display: block;
-    overflow-y: auto;
-  }
-
-  .sidebar__list {
-    min-height: 0;
-    overflow-y: visible;
-  }
-
-  /* 사이드바 본문 전체가 스크롤되므로 상세는 내용만큼 늘어난다. */
-  .place-detail {
-    max-height: none;
-    overflow-y: visible;
   }
 }
 

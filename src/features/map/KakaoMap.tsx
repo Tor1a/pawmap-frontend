@@ -436,6 +436,11 @@ function MapCanvas({
     const area = vp.focusArea ?? { top: 0, bottom: h }
     const point = project(map, target)
     if (vp.panOnlyIfOutside && isInFocus(point, w, area, SELECTED_PIN_HEAD_PX)) return
+    // 초점 영역이 없으면(데스크톱) 틀 밖일 때만 develop과 같은 좌표로 옮긴다. 코드 이동 표시는 켜지 않는다(D-2, C2)
+    if (!vp.focusArea) {
+      map.panTo(kakaoLatLng(target))
+      return
+    }
     const to = centerPointToFocus(point, w, h, area)
     if (!movesFromCenter(to, w, h)) return
     flags.stopResizing()

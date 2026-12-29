@@ -37,9 +37,3 @@ export function resetMatchMedia() {
 /** 모바일 폭(720px 이하)으로 바꾼다. */
 export const setMobileViewport = (mobile = true) => setViewportMatches((query) => mobile && query === '(max-width: 720px)')
 
-/** 폭 720 초과, 높이 601~700(머리 접기만). */
-export const setShortDesktopViewport = () => setViewportMatches((query) => query === '(width > 720px) and (max-height: 700px)')
-
-/** 폭 720 초과, 높이 600 이하(머리 접기 + 본문 전체 스크롤). 700 조건도 함께 맞는다. */
-export const setBodyScrollDesktopViewport = () =>
-  setViewportMatches((query) => query === '(width > 720px) and (max-height: 700px)' || query === '(width > 720px) and (max-height: 600px)')

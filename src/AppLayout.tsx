@@ -1,7 +1,7 @@
 import { type MouseEvent, type PointerEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { loginStartOptions } from './features/auth/loginOptions'
 import { useRefreshMemberOnSignIn, useRestoreSession } from './features/auth/useAuthActions'
-import { KakaoMap } from './features/map/KakaoMap'
+import { KakaoMap, type MapViewport } from './features/map/KakaoMap'
 import { LocateButton } from './features/map/LocateButton'
 import { LocateNotice } from './features/map/LocateNotice'
 import { useCurrentLocation, useRelocate } from './features/map/useCurrentLocation'
@@ -18,7 +18,7 @@ import type { LocationCandidate } from './shared/api'
 import { MAX_RADIUS_M } from './shared/lib/geo'
 import { watchBfcacheReturn } from './shared/lib/loginDraft'
 import { LoginStartContext } from './shared/lib/loginStart'
-import { useIsBodyScrollDesktop, useIsMobile, useIsShortDesktop } from './shared/lib/useMediaQuery'
+import { useIsMobile } from './shared/lib/useMediaQuery'
 import { isTextEntry } from './shared/lib/useSheetDrag'
 import { BottomSheet } from './shared/ui/BottomSheet'
 import { MapTopBar } from './MapTopBar'
@@ -31,6 +31,12 @@ import { useLoginDraft } from './useLoginDraft'
 import type { ReportRestore } from './useReportRestore'
 import { useSheetLayout, type SheetMode } from './useSheetLayout'
 import { useSubmissionAssembly } from './useSubmissionAssembly'
+
+/**
+ * 데스크톱 지도 틀 쓰임(C2, 설계 v3 4.3·4.5 ③). 고른 핀이 틀 안이면 옮기지 않는다.
+ * queryHeight·focusArea는 넘기지 않아 조회는 develop과 같다(KakaoMap 예외 분기 D-2)
+ */
+const DESKTOP_VIEWPORT: MapViewport = { anchor: 'center', panOnlyIfOutside: true }
 
 /** 사용자가 지도를 직접 옮기는 키(카카오 지도 키보드 조작) */
 const MAP_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '+', '-', '='])
@@ -88,10 +94,8 @@ export function AppLayout() {
 
   const places = usePlaces({ center, radius, jumpId, filters })
   const isMobile = useIsMobile()
-  const isShortDesktop = useIsShortDesktop()
-  const isBodyScrollDesktop = useIsBodyScrollDesktop()
-  // 상세를 여닫을 때 위치를 저장·복원하는 바깥 스크롤: 모바일은 시트 본문, 높이 600 이하 데스크톱은 본문.
-  const outerScroll = isMobile ? 'sheet' : isBodyScrollDesktop ? 'body' : null
+  // 상세를 여닫을 때 위치를 저장·복원하는 바깥 스크롤: 모바일은 시트 본문, 데스크톱은 목록 상자(명세 3.2).
+  const outerScroll = isMobile ? 'sheet' : 'list'
   const { sidebarRef, bodyRef, listRef, scrollOnSelect, scrollOnReset, revealAtTop } = useSelectionScroll(
     selectedPlaceId,
     places.data,
@@ -128,15 +132,15 @@ export function AppLayout() {
   const openPlace = (id: number) => {
     markExplored()
     changeSelection(id)
-    scrollOnSelect(id)
+    scrollOnSelect()
   }
 
   const submission = useSubmissionAssembly({
     places: places.data,
     selectedPlaceId,
-    // 제보 중 마커·근처 항목으로 닫고 연 상세도 모바일은 카드·핀과 같은 열 때 포커스를 준다(C1b BUG-1·2, 설계 2.8 정정)
+    // 제보 중 마커·근처 항목으로 닫고 연 상세도 카드·핀과 같은 열 때 포커스를 준다(C1b BUG-1·2, 설계 2.8 정정, C2-1 데스크톱 포함)
     openPlace: (id, from) => {
-      if (from === 'exit' && isMobile) focusDetailOnOpen.current = true
+      if (from === 'exit') focusDetailOnOpen.current = true
       openPlace(id)
     },
     clearSelection: () => changeSelection(null),
@@ -172,8 +176,8 @@ export function AppLayout() {
     // 제보 중 마커를 누르면 선택하지 않고 제보 중단 규칙을 따른다.
     if (submission.interceptPlace(id)) return
     submission.clearSignInNotice()
-    // 모바일에서 카드·핀으로 상세를 열면 이름 제목(없으면 머리 줄 [✕])으로 포커스를 옮긴다(명세 3.1). 데스크톱은 지금 그대로(C2)
-    if (isMobile) focusDetailOnOpen.current = true
+    // 카드·핀으로 상세를 열면 이름 제목(없으면 상세 머리 줄 [✕])으로 포커스를 옮긴다(명세 3.1·3.2, 모바일·데스크톱 같음)
+    focusDetailOnOpen.current = true
     openPlace(id)
   }
   const focusDetailOnOpen = useRef(false)
@@ -188,7 +192,7 @@ export function AppLayout() {
     submission.clearSignInNotice()
     changeSelection(null)
   }
-  // 모바일 상세 머리 줄의 [✕]. 이름이 없는 상세에서 포커스가 갈 곳이다(C1-0 v3 F-1)
+  // 상세 머리 줄의 [✕](모바일 시트 머리, 데스크톱 브랜드 줄 아래). 이름이 없는 상세에서 포커스가 갈 곳이다(C1-0 v3 F-1)
   const detailCloseRef = useRef<HTMLButtonElement>(null)
 
   // S-02 띠를 ✕로 닫으면 상세가 열려 있으면 상세 머리(디자인 2.3), 없으면 띠를 띄운 진입점으로 포커스를 돌려준다
@@ -202,8 +206,8 @@ export function AppLayout() {
 
   // 제보 중에는 상세를 그리지 않으므로(아래) 머리도 접지 않는다.
   const detailOpen = !submission.active && selectedPlaceId !== null
-  // 모바일과 높이 700 이하 데스크톱에서 상세가 열린 동안은 브랜드 줄만 남기고 머리를 접는다(탐색 필터 명세 1.3, 1.3-1 규칙 1).
-  const headCollapsed = detailOpen && (isMobile || isShortDesktop)
+  // 상세가 열린 동안은 창 높이와 상관없이 브랜드 줄(데스크톱은 그 아래 상세 머리 줄)만 남기고 머리를 접는다(명세 3.2).
+  const headCollapsed = detailOpen
 
   // 모바일 시트(설계 v3 3.2, 5절 제보 중 시트 표). 데스크톱은 시트를 끄고(감싸개 display: contents) 지금 배치 그대로다.
   const { flow } = submission.submission
@@ -375,15 +379,20 @@ export function AppLayout() {
     focusDetailOnOpen.current = false
     detailRef.current?.focusHead()
   }, [selectedPlaceId])
+  // "열 때 포커스" 표시는 그 커밋에서만 산다. 같은 장소를 다시 골라 선택이 그대로면 위 effect가 돌지 않으므로
+  // 커밋 끝에 지워, 표시를 켜지 않는 다음 열기(로그인 복귀 신고 복원 등)에 쓰이지 않게 한다(C2-4, 명세 3.1 "열 때 한 번")
+  useLayoutEffect(() => {
+    focusDetailOnOpen.current = false
+  })
 
-  // Esc: 모바일 상세 닫기(명세 3.1). 포커스가 어디 있든(문서 본문 포함) 받는다.
+  // Esc: 상세 닫기(명세 3.1·3.2, 모바일·데스크톱). 포커스가 어디 있든(문서 본문 포함) 받는다.
   // 검색 후보·제보 확인 상자·글 입력 칸은 자기 Esc를 먼저 쓴다
   const closeDetailRef = useRef(closeDetail)
   useLayoutEffect(() => {
     closeDetailRef.current = closeDetail
   })
   useEffect(() => {
-    if (!isMobile || !detailOpen) return
+    if (!detailOpen) return
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || isTextEntry(e.target)) return
       if (e.target instanceof Element && e.target.closest('.location-search, .confirm-box')) return
@@ -391,7 +400,7 @@ export function AppLayout() {
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [isMobile, detailOpen])
+  }, [detailOpen])
 
   const locate = () =>
     void relocator
@@ -456,7 +465,8 @@ export function AppLayout() {
   const entryOrigin = useRef<'header' | 'listEnd' | 'empty' | 'menu' | null>(null)
   const listEndEntryRef = useRef<HTMLButtonElement>(null)
   const emptyEntryRef = useRef<HTMLButtonElement>(null)
-  // 연 버튼이 사라졌을 때(빈 결과가 목록으로 바뀜, 숨김, 비활성)의 대체 자리. 모바일은 결과 줄, 데스크톱은 머리 진입점
+  // 연 버튼이 사라졌을 때(빈 결과가 목록으로 바뀜, 숨김, 비활성)의 대체 자리. 모바일·데스크톱 모두 결과 줄(G-1 1).
+  // 모바일 SheetHead와 데스크톱 SidebarHeader가 같은 ref를 받는다. 그리는 쪽이 하나라 폭이 바뀌어도 보이는 쪽을 가리킨다
   const resultLineRef = useRef<HTMLParagraphElement>(null)
   const startFrom = (origin: 'header' | 'listEnd' | 'empty') => () => {
     entryOrigin.current = origin
@@ -465,8 +475,10 @@ export function AppLayout() {
   const focusEntryOrigin = () => {
     const refs = { header: entryRef, listEnd: listEndEntryRef, empty: emptyEntryRef, menu: menuButtonRef }
     const origin = entryOrigin.current ? refs[entryOrigin.current].current : null
-    const usable = origin && origin.isConnected && !origin.disabled && !origin.closest('[hidden]')
-    const target = usable ? origin : isMobile ? resultLineRef.current : entryRef.current
+    const usable = (el: HTMLElement | null) =>
+      el !== null && el.isConnected && !(el instanceof HTMLButtonElement && el.disabled) && !el.closest('[hidden]')
+    // L-3 안전 규칙: 대체 자리도 같은 판정으로 못 쓰면 옮기지 않는다(결과 줄은 상세가 없으면 늘 그려져 도달 장면은 없다)
+    const target = usable(origin) ? origin : usable(resultLineRef.current) ? resultLineRef.current : null
     target?.focus()
   }
   const wasSubmitting = useRef(submission.active)
@@ -543,6 +555,8 @@ export function AppLayout() {
                 <SidebarHeader
                   locationStatus={locationStatus}
                   located={isMobile && located}
+                  count={places.isError || places.isPlaceholderData ? undefined : places.data?.length}
+                  resultRef={resultLineRef}
                   onSelectLocation={selectLocation}
                   filterBar={{
                     filters,
@@ -557,6 +571,8 @@ export function AppLayout() {
                   submission={{ ...submission.header, entry: { ...submission.header.entry, onStart: startFrom('header') } }}
                   entryRef={entryRef}
                   onLogin={loginDraft.onLogin}
+                  onCloseDetail={closeDetail}
+                  detailCloseRef={detailCloseRef}
                 />
               )
             }
@@ -579,19 +595,19 @@ export function AppLayout() {
                     onEditLanding={landing.edit}
                     reportRestore={reportRestore}
                     onCloseReportRestore={() => setReportRestore(null)}
-                    externalCloseRef={isMobile ? detailCloseRef : undefined}
+                    externalCloseRef={detailCloseRef}
                   />
                 )
               )}
               {/* 제보 중에는 목록을 숨긴다. 스크롤 맞춤이 같은 요소를 계속 보도록 지우지 않고 숨긴다.
-                  모바일에서 상세가 열린 동안에도 마운트를 유지한 채 숨긴다(설계 v3 덧붙임 2.1: App.css가 이 속성으로 접는다). */}
+                  상세가 열린 동안에도 마운트를 유지한 채 숨긴다(설계 v3 덧붙임 2.1: App.css가 이 속성으로 접는다. 모바일·데스크톱 같음). */}
               <div
                 ref={listRef}
                 className="sidebar__list"
                 data-testid="list-scroll"
                 tabIndex={-1}
                 hidden={submission.active}
-                data-detail-open={isMobile && detailOpen ? '' : undefined}
+                data-detail-open={detailOpen ? '' : undefined}
               >
                 <PlaceList
                   places={places.data}
@@ -632,7 +648,7 @@ export function AppLayout() {
             onSelectPlace={selectPin}
             rangeCircle={radiusClamped ? { center, radius: MAX_RADIUS_M } : undefined}
             {...submission.map}
-            viewport={sheet.viewport}
+            viewport={isMobile ? sheet.viewport : DESKTOP_VIEWPORT}
           />
         </main>
         {isMobile && relocator.supported && (

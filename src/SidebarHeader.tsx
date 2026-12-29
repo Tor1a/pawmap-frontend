@@ -12,6 +12,8 @@ import { SubmissionEntry } from './features/submission/SubmissionEntry'
 import type { LocationCandidate, PetType, SessionStatus } from './shared/api'
 import { MAX_RADIUS_M } from './shared/lib/geo'
 import type { MapStatus } from './shared/lib/mapStatus'
+import { BackIcon } from './shared/ui/BackIcon'
+import { CloseIcon } from './shared/ui/CloseIcon'
 
 const LOCATION_HINT = {
   pending: '현재 위치를 확인하는 중…',
@@ -52,6 +54,10 @@ type Props = {
   locationStatus: LocationStatus
   /** [내 위치] 성공 표시. 데스크톱에는 늘 거짓을 넘긴다(isMobile && located, C1-0 v3 9.1 (3)) */
   located?: boolean
+  /** 결과 줄의 장소 수. 아직 모르면(불러오는 중·오류) 수 없이 {위치}만(모바일 결과 줄과 같음) */
+  count?: number
+  /** 결과 줄. 제보를 연 버튼이 사라졌을 때의 포커스 대체 자리다(G-1 1) */
+  resultRef?: Ref<HTMLParagraphElement>
   onSelectLocation: (candidate: LocationCandidate) => void
   /** 탐색 필터(업종·조건·반려동물 종류)와 초기화 */
   filterBar: {
@@ -64,7 +70,7 @@ type Props = {
     /** 초기화 뒤 포커스를 옮길 첫 업종 칩 */
     firstCategoryRef?: Ref<HTMLButtonElement>
   }
-  /** 상세가 열린 동안 브랜드 줄만 남기고 머리를 접는다(탐색 필터 명세 1.3, 1.3-1 규칙 1) */
+  /** 상세가 열린 동안 브랜드 줄과 상세 머리 줄만 남기고 머리를 접는다(명세 3.2) */
   collapsed: boolean
   /** 제보 진입점과 제보 중 검색·필터 비활성 */
   submission: {
@@ -76,22 +82,34 @@ type Props = {
   entryRef?: Ref<HTMLButtonElement>
   /** 머리 '로그인'에서 제공자를 골랐을 때. 조립 쪽이 초안 저장과 로그인 시작을 잇는다(설계안 1.4절) */
   onLogin: (provider: Provider) => void
+  /** 상세 머리 줄 [← 목록으로]·[✕]. 둘 다 상세를 닫는다(명세 3.2, 모바일 SheetHead와 같음) */
+  onCloseDetail: () => void
+  /** 상세 머리 줄 [✕]. 이름이 없는 상세의 포커스 대체 자리라 조립 화면이 ref를 단다(C1-0 v3 F-1) */
+  detailCloseRef?: Ref<HTMLButtonElement>
 }
 
-// 사이드바 머리: 브랜드·로그인, 위치 힌트·반경 상한 안내, 지명 검색, 탐색 필터, 장소 제보 진입점을 조립한다.
+// 사이드바 머리: 브랜드·로그인, 지명 검색, 탐색 필터, 장소 제보 진입점, 결과 줄·반경 상한 안내를 조립한다(G-1 4 순서).
+// 상세가 열린 동안(collapsed)은 브랜드 줄 바로 아래에 상세 머리 줄을 그리고 나머지를 숨긴다. 본문 스크롤 밖이다(명세 3.2).
 export function SidebarHeader({
   locationStatus,
   located = false,
+  count,
+  resultRef,
   onSelectLocation,
   filterBar,
   collapsed,
   submission,
   entryRef,
   onLogin,
+  onCloseDetail,
+  detailCloseRef,
 }: Props) {
   const searchLabel = useMapStore((s) => s.searchLabel)
   const explored = useMapStore((s) => s.explored)
   const radiusClamped = useMapStore((s) => s.radiusClamped)
+  const hint = locationHint({ locationStatus, explored, searchLabel, located })
+  // 모바일 결과 줄(SheetHead)과 같은 식이다(G-1 4). 위치를 확인하는 동안은 줄 전체가 그 안내다(명세 2.3)
+  const result = locationStatus === 'pending' && !located && !searchLabel ? hint : count === undefined ? hint : `${hint} · ${count}곳`
 
   return (
     <header className={collapsed ? 'sidebar__header sidebar__header--collapsed' : 'sidebar__header'}>
@@ -106,13 +124,18 @@ export function SidebarHeader({
         <h1 className="brand__name">멍냥지도</h1>
         <AccountMenu onLogin={onLogin} />
       </div>
+      {collapsed && (
+        <div className="sidebar__detail-head">
+          <button type="button" className="sidebar__back" onClick={onCloseDetail}>
+            <BackIcon />
+            목록으로
+          </button>
+          <button ref={detailCloseRef} type="button" className="sidebar__close" aria-label="상세 닫기" onClick={onCloseDetail}>
+            <CloseIcon />
+          </button>
+        </div>
+      )}
       <div className="sidebar__tools" hidden={collapsed}>
-        <p className="sidebar__hint">{locationHint({ locationStatus, explored, searchLabel, located })}</p>
-        {radiusClamped && (
-          <p className="sidebar__hint" role="status">
-            {RADIUS_CLAMPED_HINT}
-          </p>
-        )}
         <LocationSearch onSelect={onSelectLocation} disabled={submission.searchDisabled} disabledPlaceholder={SEARCH_DISABLED} />
         <PlaceFilterBar
           filters={filterBar.filters}
@@ -127,6 +150,15 @@ export function SidebarHeader({
         </PlaceFilterBar>
         {/* 반려동물 필터가 탐색 필터 줄 안으로 옮겨 가서 진입점은 그 아래 줄 오른쪽에 홀로 놓인다. */}
         <SubmissionEntry {...submission.entry} ref={entryRef} />
+        {/* 결과 줄 → R-01 → (위치 안내 줄). 옛 검색 위 {위치} 줄을 대신한다(G-1 4). 꼬리(2.3a)는 다음 PR이 붙인다 */}
+        <p ref={resultRef} className="sidebar__result" tabIndex={-1}>
+          {result}
+        </p>
+        {radiusClamped && (
+          <p className="sidebar__hint" role="status">
+            {RADIUS_CLAMPED_HINT}
+          </p>
+        )}
       </div>
     </header>
   )
