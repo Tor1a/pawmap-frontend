@@ -26,6 +26,8 @@ vi.mock('./features/map/KakaoMap', async () => {
 })
 
 const resultLine = () => document.querySelector('.sheet-head__result') as HTMLElement
+// 데스크톱 결과 줄(C2). 연 버튼을 못 쓸 때의 대체 자리는 두 폭 모두 결과 줄이다(G-1 1)
+const desktopResultLine = () => document.querySelector('.sidebar__result') as HTMLElement
 const listEnd = () =>
   within(screen.getByRole('list', { name: '장소 목록' }).nextElementSibling as HTMLElement).getByRole('button', { name: '장소 제보' })
 const stop = () => document.querySelector('.sheet')?.getAttribute('data-sheet-stop')
@@ -59,7 +61,7 @@ afterEach(() => {
 describe('출처 없는 제보(로그인 복귀로 되살림, 구현 보고 9절 6번)', () => {
   it.each([
     ['모바일: 결과 줄', true, resultLine],
-    ['데스크톱: 머리 [장소 제보]', false, () => entry()],
+    ['데스크톱: 결과 줄', false, desktopResultLine],
   ] as const)('%s로 간다', async (_label, mobile, target) => {
     if (mobile) setMobileViewport()
     const { user } = await openMap({ signedIn: true })
@@ -87,23 +89,24 @@ describe('연 버튼을 못 쓰는 경우', () => {
     expect(resultLine()).toHaveFocus()
   })
 
-  it('데스크톱: 대체 자리까지 비활성이면 포커스를 옮기지 않는다(구현 보고 9절 7번)', async () => {
+  // L-3(대체 자리도 못 쓰면 옮기지 않음)은 결과 줄이 비활성이 되지 않아 도달 장면이 없다(G-1 1, C2 E32)
+  it('데스크톱: 연 버튼이 비활성(지도 오류)이면 결과 줄로 간다', async () => {
     const { user } = await openMap({ signedIn: true })
     await toPick(user)
     act(() => useMapStore.getState().setMapStatus('error'))
     await user.click(screen.getByRole('button', { name: '그만두기' }))
     await act(async () => {})
     expect(entry()).toBeDisabled()
-    expect(document.body).toHaveFocus()
+    expect(desktopResultLine()).toHaveFocus()
   })
 
-  it('메뉴에서 열고 데스크톱 폭으로 바꾼 뒤 그만두면 머리 [장소 제보]로 간다', async () => {
+  it('메뉴에서 열고 데스크톱 폭으로 바꾼 뒤 그만두면 결과 줄로 간다', async () => {
     setMobileViewport()
     const { user } = await openMap({ signedIn: true })
     await openFromMenu(user)
     act(() => setViewportMatches(() => false))
     await quit(user)
-    expect(entry()).toHaveFocus()
+    expect(desktopResultLine()).toHaveFocus()
   })
 
   it('데스크톱 머리에서 열고 모바일 폭으로 바꾼 뒤 그만두면 결과 줄로 간다', async () => {

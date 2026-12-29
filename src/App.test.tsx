@@ -58,6 +58,9 @@ vi.mock('./features/map/KakaoMap', () => ({
   ),
 }))
 
+// 데스크톱 결과 줄 "{위치} · {N}곳"(C2, G-1 4). 옛 검색 위 {위치} 줄을 대신한다
+const desktopResult = () => document.querySelector('.sidebar__result')?.textContent
+
 async function findList() {
   return screen.findByRole('list', { name: '장소 목록' })
 }
@@ -156,11 +159,11 @@ describe('App (내 주변 장소)', () => {
       act(() => geo.succeed(37.5, 127.0))
       await user.type(screen.getByRole('combobox'), '명동')
       await user.click(await screen.findByRole('option', { name: /^지역\s*서울 중구 명동$/ }))
-      expect(screen.getByText('서울 중구 명동 주변')).toBeInTheDocument()
+      expect(desktopResult()).toMatch(/^서울 중구 명동 주변( · \d+곳)?$/)
 
       act(() => useMapStore.getState().markDragged())
 
-      expect(screen.getByText('지도에서 보고 있는 위치 주변')).toBeInTheDocument()
+      expect(desktopResult()).toMatch(/^지도에서 보고 있는 위치 주변( · \d+곳)?$/)
       expect(screen.queryByText('현재 위치 주변')).not.toBeInTheDocument()
     } finally {
       geo.restore()
@@ -178,7 +181,7 @@ describe('App (내 주변 장소)', () => {
     const list = await findList()
     await user.click(within(list).getAllByRole('button')[0])
 
-    expect(screen.getByText('서울 중구 명동 주변')).toBeInTheDocument()
+    expect(desktopResult()).toMatch(/^서울 중구 명동 주변( · \d+곳)?$/)
   })
 
   // 상세 중에는 필터를 바꾸는 화면 경로가 없다(명세 3.2, C2 E13~E15). 필터 변경 → 선택 해제 연결은
@@ -214,7 +217,7 @@ describe('App (내 주변 장소)', () => {
       act(() => geo.succeed(35.1, 129.1))
 
       expect(useMapStore.getState().center).toEqual(before)
-      expect(screen.getByText('지도에서 보고 있는 위치 주변')).toBeInTheDocument()
+      expect(desktopResult()).toMatch(/^지도에서 보고 있는 위치 주변( · \d+곳)?$/)
     } finally {
       geo.restore()
     }
@@ -269,7 +272,7 @@ describe('App (내 주변 장소)', () => {
 
       act(() => useMapStore.getState().markDragged())
 
-      expect(screen.getByText('지도에서 보고 있는 위치 주변')).toBeInTheDocument()
+      expect(desktopResult()).toMatch(/^지도에서 보고 있는 위치 주변( · \d+곳)?$/)
       expect(screen.queryByText(/서울시청 주변/)).not.toBeInTheDocument()
     } finally {
       geo.restore()
@@ -738,6 +741,63 @@ describe('App 상세 열 때 포커스(C2-1·C2-4)', () => {
     } finally {
       document.removeEventListener('focusin', record)
     }
+  })
+})
+
+// C2 데스크톱 결과 줄(G-1 4, 명세 2.2·2.3): 모바일 결과 줄과 같은 글자·상태. 옛 검색 위 {위치} 줄을 대신하고 상세 동안 숨는다
+describe('App 데스크톱 결과 줄(G-1 4)', () => {
+  const tools = () => screen.getByRole('complementary').querySelector<HTMLElement>('.sidebar__tools')!
+  const result = () => document.querySelector<HTMLElement>('.sidebar__result')!
+
+  it('곳 수를 알면 "{위치} · {N}곳"이고 tabindex -1이다', async () => {
+    renderWithQuery(<App />)
+    await findList()
+    await waitFor(() => expect(result().textContent).toBe('현재 위치를 쓸 수 없어 서울시청 주변을 보여줘요 · 9곳'))
+    expect(result()).toHaveAttribute('tabindex', '-1')
+    expect(result()).not.toHaveAttribute('role')
+  })
+
+  it('위치를 확인하는 동안은 줄 전체가 "현재 위치를 확인하는 중…"이다', async () => {
+    const geo = stubGeolocation()
+    try {
+      renderWithQuery(<App />)
+      await findList()
+      expect(result().textContent).toBe('현재 위치를 확인하는 중…')
+    } finally {
+      geo.restore()
+    }
+  })
+
+  it('조회가 실패해 곳 수가 없으면 {위치}만 보인다', async () => {
+    server.use(http.get('*/api/places', () => HttpResponse.json({ status: 500 }, { status: 500 })))
+    renderWithQuery(<App />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('장소를 불러오지 못했어요.')
+    expect(result().textContent).toBe('현재 위치를 쓸 수 없어 서울시청 주변을 보여줘요')
+  })
+
+  it('순서는 검색 → 필터 → 머리 [장소 제보] → 결과 줄 → R-01이고, 검색 위 {위치} 줄은 없다', async () => {
+    renderWithQuery(<App />)
+    await findList()
+    act(() => useMapStore.getState().setView({ center: SEOCHON, radius: 50_000, radiusClamped: true }))
+    const children = [...tools().children]
+    const at = (selector: string) => children.findIndex((child) => child.matches(selector))
+    expect(at('.location-search')).toBe(0)
+    expect(at('.location-search')).toBeLessThan(at('.filter-bar'))
+    expect(at('.filter-bar')).toBeLessThan(at('.submission-entry'))
+    expect(at('.submission-entry')).toBeLessThan(at('.sidebar__result'))
+    expect(at('.sidebar__result')).toBeLessThan(at('.sidebar__hint[role="status"]'))
+    expect(children.filter((child) => child.matches('.sidebar__hint:not([role])'))).toEqual([])
+  })
+
+  it('상세가 열린 동안 결과 줄은 검색·필터와 함께 숨고, 닫으면 다시 보인다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    await user.click(within(screen.getByRole('list', { name: '장소 목록' })).getByRole('button', { name: /테스트 장소 04/ }))
+    expect(result().closest('[hidden]')).toBe(tools())
+
+    await user.click(screen.getByRole('button', { name: '목록으로' }))
+    expect(result().closest('[hidden]')).toBeNull()
   })
 })
 
@@ -1510,7 +1570,7 @@ describe('App 모바일 시트(PR-C C1-5)', () => {
 
       act(() => setViewportMatches(() => false))
       expect(screen.queryByText(/현재 위치 주변/)).not.toBeInTheDocument()
-      expect(document.querySelector('.sidebar__hint')!.textContent).toBe(hintBefore)
+      expect(document.querySelector('.sidebar__result')!.textContent!.split(' · ')[0]).toBe(hintBefore)
     })
 
     it('두 손가락 누름(둘째 손가락은 주 포인터가 아님)은 지도 조작 신호다', async () => {

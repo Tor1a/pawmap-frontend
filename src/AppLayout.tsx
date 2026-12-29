@@ -465,7 +465,8 @@ export function AppLayout() {
   const entryOrigin = useRef<'header' | 'listEnd' | 'empty' | 'menu' | null>(null)
   const listEndEntryRef = useRef<HTMLButtonElement>(null)
   const emptyEntryRef = useRef<HTMLButtonElement>(null)
-  // 연 버튼이 사라졌을 때(빈 결과가 목록으로 바뀜, 숨김, 비활성)의 대체 자리. 모바일은 결과 줄, 데스크톱은 머리 진입점
+  // 연 버튼이 사라졌을 때(빈 결과가 목록으로 바뀜, 숨김, 비활성)의 대체 자리. 모바일·데스크톱 모두 결과 줄(G-1 1).
+  // 모바일 SheetHead와 데스크톱 SidebarHeader가 같은 ref를 받는다. 그리는 쪽이 하나라 폭이 바뀌어도 보이는 쪽을 가리킨다
   const resultLineRef = useRef<HTMLParagraphElement>(null)
   const startFrom = (origin: 'header' | 'listEnd' | 'empty') => () => {
     entryOrigin.current = origin
@@ -474,8 +475,10 @@ export function AppLayout() {
   const focusEntryOrigin = () => {
     const refs = { header: entryRef, listEnd: listEndEntryRef, empty: emptyEntryRef, menu: menuButtonRef }
     const origin = entryOrigin.current ? refs[entryOrigin.current].current : null
-    const usable = origin && origin.isConnected && !origin.disabled && !origin.closest('[hidden]')
-    const target = usable ? origin : isMobile ? resultLineRef.current : entryRef.current
+    const usable = (el: HTMLElement | null) =>
+      el !== null && el.isConnected && !(el instanceof HTMLButtonElement && el.disabled) && !el.closest('[hidden]')
+    // L-3 안전 규칙: 대체 자리도 같은 판정으로 못 쓰면 옮기지 않는다(결과 줄은 상세가 없으면 늘 그려져 도달 장면은 없다)
+    const target = usable(origin) ? origin : usable(resultLineRef.current) ? resultLineRef.current : null
     target?.focus()
   }
   const wasSubmitting = useRef(submission.active)
@@ -552,6 +555,8 @@ export function AppLayout() {
                 <SidebarHeader
                   locationStatus={locationStatus}
                   located={isMobile && located}
+                  count={places.isError || places.isPlaceholderData ? undefined : places.data?.length}
+                  resultRef={resultLineRef}
                   onSelectLocation={selectLocation}
                   filterBar={{
                     filters,

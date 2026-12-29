@@ -2436,7 +2436,8 @@ describe('제보를 닫은 뒤 포커스(C1b 2.8)', () => {
       expect(await emptyButton()).toHaveFocus()
     })
 
-    it('연 버튼이 사라졌으면(빈 결과 → 목록) 머리 [장소 제보]로 간다', async () => {
+    // 대체 자리는 두 폭 모두 결과 줄이다(G-1 1, C2 E34)
+    it('연 버튼이 사라졌으면(빈 결과 → 목록) 결과 줄로 간다', async () => {
       const user = await renderSignedIn(EMPTY_SPOT)
       await user.click(await emptyButton())
       await pickTitle()
@@ -2444,7 +2445,9 @@ describe('제보를 닫은 뒤 포커스(C1b 2.8)', () => {
       act(() => useMapStore.setState({ center: { ...SUBMISSION_CENTER }, focusCenter: { ...SUBMISSION_CENTER } }))
       await waitFor(() => expect(screen.queryByText('이 근처에는 조건에 맞는 장소가 없어요. 지도를 옮겨 보세요.')).not.toBeInTheDocument())
       await quit(user)
-      await waitFor(() => expect(entry()).toHaveFocus())
+      const result = document.querySelector('.sidebar__result') as HTMLElement
+      expect(result).toHaveAttribute('tabindex', '-1')
+      await waitFor(() => expect(result).toHaveFocus())
     })
   })
 
