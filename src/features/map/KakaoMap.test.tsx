@@ -2012,6 +2012,28 @@ describe('KakaoMap 지도 틀(PR-C0)', () => {
       unsubscribe()
       expect(views).toHaveLength(1)
     })
+
+    it('X5(F-X R-1): 많이 확대한 상태에서 zoomOut() → zoom_start → idle이어도 조회 키가 같으면 center·radius 참조는 그대로이고 focusCenter만 새 객체다', () => {
+      sdk.level = 1
+      const map = statefulMap()
+      renderCanvas({ viewport: vp })
+      idle(map)
+      const before = useMapStore.getState()
+      expect(before.radius).toBe(3000)
+      const { views, unsubscribe } = countViews()
+
+      act(() => useMapStore.getState().zoomOut())
+      act(() => sdk.mapProps.onZoomStart(map))
+      idle(map)
+      unsubscribe()
+
+      const after = useMapStore.getState()
+      expect(sdk.setLevel).toHaveBeenCalledWith(2, expect.anything())
+      expect(views).toHaveLength(0)
+      expect(after.center).toBe(before.center)
+      expect(after.radius).toBe(before.radius)
+      expect(after.focusCenter).not.toBe(before.focusCenter)
+    })
   })
 
   describe('⑨ 가운데 핀 위치', () => {

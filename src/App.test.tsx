@@ -2856,3 +2856,128 @@ describe('App F-3 빈 결과 보강(G-1·G-3·경계값)', () => {
     expect(cards()[0]).toHaveFocus()
   })
 })
+
+// F-X R-1·R-3(dev-lead 결정 4절 X1~X4·M1): 최소 반경에서 넓혀 조회 키가 그대로인 경우와 모바일 F-1 바깥 스크롤
+describe('App [지도 넓게 보기] 최소 반경 끝남·모바일 F-1 스크롤(F-X)', () => {
+  const EMPTY_SPOT = { lat: 35.1, lng: 129.04 }
+  const NEARBY_EMPTY = '이 근처에는 조건에 맞는 장소가 없어요.'
+  const W2 = '지도를 넓혔어요. 조건에 맞는 장소가 없어요.'
+  const announcement = () => screen.getByTestId('filter-announcement')
+  const widenButton = () => screen.getByRole('button', { name: '지도 넓게 보기' })
+  const cards = () => within(screen.getByRole('list', { name: '장소 목록' })).getAllByRole('button')
+  const store = () => useMapStore.getState()
+  const moveEnd = (center: { lat: number; lng: number }, radius: number) =>
+    act(() => store().setView({ center: { ...center }, radius, radiusClamped: false }))
+  /** 조회 키가 같은 idle: 지도는 보이는 중심만 새 객체로 바꾼다(KakaoMap handleIdle) */
+  const sameKeyIdle = () => act(() => store().setFocusCenter({ ...store().focusCenter }))
+
+  function countPlacesRequests() {
+    let count = 0
+    const listener = ({ request }: { request: Request }) => {
+      if (new URL(request.url).pathname === '/api/places') count += 1
+    }
+    server.events.on('request:start', listener)
+    onTestFinished(() => server.events.removeListener('request:start', listener))
+    return () => count
+  }
+
+  function recordWiden() {
+    const seen: string[] = []
+    const observer = new MutationObserver(() => {
+      const text = announcement().textContent ?? ''
+      if (text.startsWith('지도를 넓혔어요.')) seen.push(text)
+    })
+    observer.observe(announcement(), { childList: true, characterData: true, subtree: true })
+    onTestFinished(() => observer.disconnect())
+    return seen
+  }
+
+  async function toNearbyEmpty() {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    act(() => store().registerZoomer(vi.fn()))
+    moveEnd(EMPTY_SPOT, 3000)
+    await screen.findByRole('heading', { name: NEARBY_EMPTY })
+    return user
+  }
+
+  it('X1: 반경 3000에서 넓혀 조회 키가 그대로면(보이는 중심만 바뀜) W-2가 한 번, 포커스는 같은 [지도 넓게 보기], 요청 0건', async () => {
+    const user = await toNearbyEmpty()
+    const seen = recordWiden()
+    const requests = countPlacesRequests()
+    const button = widenButton()
+    await user.click(button)
+    sameKeyIdle()
+
+    await waitFor(() => expect(announcement().textContent).toBe(W2))
+    await act(async () => {})
+    expect(seen).toEqual([W2])
+    expect(widenButton()).toBe(button)
+    expect(button).toHaveFocus()
+    expect(requests()).toBe(0)
+  })
+
+  it('X2: X1 뒤 넓히기 없이 다른 조회(창 크기 변화 등)가 와도 넓히기 알림이 다시 나오지 않고 첫 카드로 가지 않는다', async () => {
+    const user = await toNearbyEmpty()
+    await user.click(widenButton())
+    sameKeyIdle()
+    await waitFor(() => expect(announcement().textContent).toBe(W2))
+    const seen = recordWiden()
+
+    moveEnd(JAMSIL, 6000)
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0))
+    await act(async () => {})
+    expect(seen).toEqual([])
+    expect(cards()[0]).not.toHaveFocus()
+  })
+
+  it('X3: 반경 6000에서는 보이는 중심만 바뀌어도 끝나지 않고, 반경이 커진 조회가 끝나면 그때 한 번 읽힌다', async () => {
+    const user = await toNearbyEmpty()
+    moveEnd(EMPTY_SPOT, 6000)
+    await waitFor(() => expect(document.querySelector('.sidebar__count')).toHaveTextContent(/ · 0곳$/))
+    const seen = recordWiden()
+    await user.click(widenButton())
+    sameKeyIdle()
+    await act(async () => {})
+    expect(seen).toEqual([])
+
+    moveEnd(EMPTY_SPOT, 12000)
+    await waitFor(() => expect(announcement().textContent).toBe(W2))
+    await act(async () => {})
+    expect(seen).toEqual([W2])
+  })
+
+  it('X4: 반경 3000에서 넓혀 반경이 커지면(보이는 중심도 함께) 응답을 붙잡은 동안은 알림이 없고 놓은 뒤 한 번이다', async () => {
+    const user = await toNearbyEmpty()
+    const seen = recordWiden()
+    const held = holdPlacesResponse()
+    await user.click(widenButton())
+    act(() => store().setView({ center: { ...EMPTY_SPOT }, radius: 6000, radiusClamped: false, focusCenter: { ...EMPTY_SPOT } }))
+    await waitFor(() => expect(held.requested()).toBe(true))
+    await act(async () => {})
+    expect(seen).toEqual([])
+
+    held.release()
+    await waitFor(() => expect(announcement().textContent).toBe(W2))
+    await act(async () => {})
+    expect(seen).toEqual([W2])
+  })
+
+  it('M1(R-3): 모바일 올림에서 시트 본문을 내린 뒤 넓혀 1곳 이상이면 시트 본문이 맨 위로 오고 첫 카드에 포커스한다', async () => {
+    setMobileViewport()
+    const user = await toNearbyEmpty()
+    screen.getByRole('button', { name: /높이 조절/ }).focus()
+    await user.keyboard('{ArrowUp}')
+    expect(document.querySelector('.sheet')?.getAttribute('data-sheet-stop')).toBe('full')
+    const body = screen.getByTestId('panel-scroll')
+    body.scrollTop = 200
+
+    await user.click(widenButton())
+    moveEnd(JAMSIL, 6000)
+
+    await waitFor(() => expect(announcement()).toHaveTextContent(/^지도를 넓혔어요\. 장소 \d+곳$/))
+    expect(body.scrollTop).toBe(0)
+    expect(cards()[0]).toHaveFocus()
+  })
+})

@@ -22,7 +22,7 @@ import { SEARCH_DISABLED } from './features/submission/copy'
 import { SubmissionListEntry, SubmissionSignInBand } from './features/submission/SubmissionEntry'
 import { SubmissionPanel } from './features/submission/SubmissionPanel'
 import type { LocationCandidate } from './shared/api'
-import { MAX_RADIUS_M } from './shared/lib/geo'
+import { MAX_RADIUS_M, MIN_RADIUS_M } from './shared/lib/geo'
 import { watchBfcacheReturn } from './shared/lib/loginDraft'
 import { LoginStartContext } from './shared/lib/loginStart'
 import { useIsMobile } from './shared/lib/useMediaQuery'
@@ -75,7 +75,8 @@ export function AppLayout() {
   // 필터를 바꾼 신호(결과 알림용). 조회 결과는 아래 usePlaces 뒤에 읽는다.
   const [filterChange, setFilterChange] = useState<FilterChangeSignal | null>(null)
   // [지도 넓게 보기]를 누른 뒤 끝남을 기다리는 값(설계 v2 1.5). 누른 때의 조회 값과 처리기를 담는다. 마지막 누름 하나만 산다
-  const [widenWait, setWidenWait] = useState<{ seq: number; center: typeof center; radius: number; zoomer: () => void } | null>(null)
+  // focusCenter: 최소 반경에서 넓혀 조회 키가 그대로일 때 끝을 판정하는 값(F-X R-1)
+  const [widenWait, setWidenWait] = useState<{ seq: number; center: typeof center; radius: number; focusCenter: typeof focusCenter; zoomer: () => void } | null>(null)
   const widenSeq = useRef(0)
   // 넓힌 조회가 끝났다는 표시. 아래 레이아웃 effect가 seq마다 한 번만 포커스·알림을 낸다
   const [widenDone, setWidenDone] = useState<{ seq: number } | null>(null)
@@ -273,7 +274,7 @@ export function AppLayout() {
   const widen = () => {
     if (!zoomer) return
     widenSeq.current += 1
-    setWidenWait({ seq: widenSeq.current, center, radius, zoomer })
+    setWidenWait({ seq: widenSeq.current, center, radius, focusCenter, zoomer })
     zoomOut()
   }
 
@@ -288,7 +289,12 @@ export function AppLayout() {
   // 넓히기 기다림: 제보가 켜졌거나 처리기가 바뀌었으면 버린다. 조회 값이 누른 때와 다르고 조회가 끝났으면 끝이다
   if (widenWait) {
     if (submission.active || zoomer !== widenWait.zoomer) setWidenWait(null)
-    else if ((center !== widenWait.center || radius !== widenWait.radius) && !places.isFetching && !places.isPlaceholderData) {
+    // 최소 반경에서는 한 단계 넓혀도 조회 키가 같을 수 있다. 그때는 보이는 중심(focusCenter)이 새로 정해진 것으로 끝을 본다(F-X R-1)
+    else if (
+      (center !== widenWait.center || radius !== widenWait.radius || (widenWait.radius === MIN_RADIUS_M && focusCenter !== widenWait.focusCenter)) &&
+      !places.isFetching &&
+      !places.isPlaceholderData
+    ) {
       setWidenWait(null)
       setWidenDone({ seq: widenWait.seq })
     }
@@ -313,6 +319,7 @@ export function AppLayout() {
     if (!onButton && active !== null && active !== document.body) return
     const count = places.data?.filtered.length ?? 0
     const outcome = widenOutcome({ isError: places.isError, count, capped, hasZoomer: zoomer !== null })
+    if (outcome.focus === 'top') scrollOnReset() // F-1은 바깥 스크롤(모바일 시트 본문)도 맨 위로 올린다(F-X R-3)
     if (outcome.focus === 'top') focusListTop()
     else if (outcome.focus === 'list') list?.focus()
     else {
