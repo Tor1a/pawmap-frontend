@@ -113,6 +113,10 @@ export const SUMMARY_LABEL = {
 export const PET_POLICY_LIST_TITLE = '출처별 동반 근거'
 
 const LIST_MESSAGE_NONE = '조건에 맞는 장소가 없어요.'
+// L-04a·L-04b는 "까닭 + 할 일" 두 문장이다. [끄기] 원인 묶음이 있으면 앞 문장만 쓴다(E-2)
+const EMPTY_FILTERED_LEAD = '지금 보는 지역에는 켠 필터를 모두 만족하는 곳이 없어요.'
+const emptyFilteredClampedLead = (km: number) => `지도 중심 ${km}km 안에는 켠 필터를 모두 만족하는 곳이 없어요.`
+const EMPTY_FILTERED_NEXT = '필터를 줄이거나 지도를 옮겨 보세요.'
 
 /** 목록 상태(L-01~L-05) */
 export const LIST_MESSAGE = {
@@ -123,10 +127,28 @@ export const LIST_MESSAGE = {
   errorHint: '잠시 뒤 다시 시도해 주세요.',
   retry: '다시 시도',
   emptyFiltered: LIST_MESSAGE_NONE,
-  emptyFilteredHint: '지금 보는 지역에는 켠 필터를 모두 만족하는 곳이 없어요. 필터를 줄이거나 지도를 옮겨 보세요.',
-  emptyFilteredClampedHint: (km: number) =>
-    `지도 중심 ${km}km 안에는 켠 필터를 모두 만족하는 곳이 없어요. 필터를 줄이거나 지도를 옮겨 보세요.`,
-  empty: '이 근처에는 조건에 맞는 장소가 없어요. 지도를 옮겨 보세요.',
+  emptyFilteredHint: `${EMPTY_FILTERED_LEAD} ${EMPTY_FILTERED_NEXT}`,
+  emptyFilteredClampedHint: (km: number) => `${emptyFilteredClampedLead(km)} ${EMPTY_FILTERED_NEXT}`,
+  /** E-2: 원인 묶음이 있을 때 설명(L-04a 앞 문장) */
+  emptyFilteredLead: EMPTY_FILTERED_LEAD,
+  /** E-2: 원인 묶음이 있고 상한일 때 설명(L-04b 앞 문장) */
+  emptyFilteredClampedLead,
+  /** L-05(S-2) 제목. 확정 S-2 문구를 제목·설명 둘로 나눈다(D10). 필터를 켰어도 지역 탓이면 같은 글(E-7) */
+  emptyNearbyTitle: '이 근처에는 조건에 맞는 장소가 없어요.',
+  /** L-05(S-2) 설명 */
+  emptyNearbyHint: '지도를 옮겨 보세요.',
+} as const
+
+/** 빈 결과 원인 묶음과 넓히기(E-3~E-5). 사용자에게는 "끄기"라고 말한다(기획 2.2) */
+export const EMPTY_RESULT_LABEL = {
+  /** E-3 원인 묶음 머리 */
+  relaxHeading: '하나만 끄면 볼 수 있어요',
+  /** E-4 [끄기] 보이는 글 앞부분. 곳 수는 버튼 안에 따로 "{N}곳"으로 붙는다 */
+  relax: (name: string) => `‘${name}’ 끄기`,
+  /** E-4 [끄기] 읽는 이름 */
+  relaxName: (name: string, n: number) => `${name} 끄기, ${n}곳`,
+  /** E-5 */
+  widen: '지도 넓게 보기',
 } as const
 
 /** 필터를 바꾼 뒤 숨은 role="status"로 읽히는 결과 알림 */

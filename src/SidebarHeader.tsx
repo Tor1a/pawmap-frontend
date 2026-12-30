@@ -4,6 +4,7 @@ import { LocationSearch } from './features/location-search/LocationSearch'
 import type { LocationStatus } from './features/map/useCurrentLocation'
 import type { Ref } from 'react'
 import { useMapStore } from './features/map/useMapStore'
+import { AppliedFilterTail } from './features/place/AppliedFilterTail'
 import { PetTypeFilter } from './features/place/PetTypeFilter'
 import { PlaceFilterBar } from './features/place/PlaceFilterBar'
 import type { PlaceFilters, PlaceFilterToggle } from './features/place/usePlaceFilters'
@@ -109,7 +110,18 @@ export function SidebarHeader({
   const radiusClamped = useMapStore((s) => s.radiusClamped)
   const hint = locationHint({ locationStatus, explored, searchLabel, located })
   // 모바일 결과 줄(SheetHead)과 같은 식이다(G-1 4). 위치를 확인하는 동안은 줄 전체가 그 안내다(명세 2.3)
-  const result = locationStatus === 'pending' && !located && !searchLabel ? hint : count === undefined ? hint : `${hint} · ${count}곳`
+  // 곳 수 갈래에서만 켠 필터 꼬리(D4)를 붙인다(모바일 결과 줄과 같은 규칙)
+  const result =
+    locationStatus === 'pending' && !located && !searchLabel ? (
+      hint
+    ) : count === undefined ? (
+      hint
+    ) : (
+      <>
+        <span className="sidebar__count">{`${hint} · ${count}곳`}</span>
+        <AppliedFilterTail filters={filterBar.filters} />
+      </>
+    )
 
   return (
     <header className={collapsed ? 'sidebar__header sidebar__header--collapsed' : 'sidebar__header'}>
@@ -150,7 +162,7 @@ export function SidebarHeader({
         </PlaceFilterBar>
         {/* 반려동물 필터가 탐색 필터 줄 안으로 옮겨 가서 진입점은 그 아래 줄 오른쪽에 홀로 놓인다. */}
         <SubmissionEntry {...submission.entry} ref={entryRef} />
-        {/* 결과 줄 → R-01 → (위치 안내 줄). 옛 검색 위 {위치} 줄을 대신한다(G-1 4). 꼬리(2.3a)는 다음 PR이 붙인다 */}
+        {/* 결과 줄 → R-01 → (위치 안내 줄). 옛 검색 위 {위치} 줄을 대신한다(G-1 4). 곳 수 뒤에 켠 필터 꼬리(D4) */}
         <p ref={resultRef} className="sidebar__result" tabIndex={-1}>
           {result}
         </p>

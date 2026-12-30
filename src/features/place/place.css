@@ -22,3 +22,197 @@
   font-size: 0.85rem;
   color: var(--ink);
 }
+
+/* ── 결과 줄 꼬리(D4). 결과 줄(flex) "{위치} · {N}곳" 뒤 같은 줄. 넘치면 꼬리 뒤쪽이 "…"로 줄고 곳 수는 잘리지 않는다.
+   꼬리는 곳 수가 차지하고 남은 폭만 쓴다(기준 폭 0). 결과 줄 자체의 규칙(App.css)은 바꾸지 않아 꼬리가 없을 때의 모양은 그대로다 ── */
+.applied-tail {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: var(--fw-regular);
+  color: var(--color-ink);
+}
+
+.applied-tail::before {
+  content: '';
+  display: inline-block;
+  width: 1px;
+  height: 12px;
+  margin: 0 var(--space-2) 0 2px;
+  vertical-align: -1px;
+  background: var(--color-control-border);
+}
+
+/* ── 빈 결과(S-2, S-3 원인 묶음). 값은 확정 토큰만 쓴다 ── */
+.empty-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-4) var(--list-pad) var(--space-6);
+  text-align: center;
+}
+
+.empty-result__art {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin-bottom: var(--space-3);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-ink-muted);
+}
+
+.empty-result__title {
+  margin: 0;
+  font-size: var(--fs-name);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-tight);
+  color: var(--color-ink);
+}
+
+.empty-result__hint {
+  max-width: 320px;
+  margin: var(--space-1) 0 0;
+  font-size: var(--fs-body);
+  color: var(--color-ink-muted);
+}
+
+.empty-result__relax {
+  width: 100%;
+  max-width: 340px;
+  margin-top: var(--space-4);
+  text-align: left;
+}
+
+.empty-result__relax-head {
+  margin: 0 0 6px var(--space-1);
+  font-size: var(--fs-meta);
+  color: var(--color-ink-muted);
+}
+
+.relax-button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--tap-min);
+  margin-top: var(--space-2);
+  padding: 0 14px 0 var(--space-4);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-pill);
+  /* 초안의 카드 바탕 토큰은 없어 같은 뜻의 --color-bg("페이지·시트·카드 바탕")를 쓴다 */
+  background: var(--color-bg);
+  box-shadow: var(--shadow-1);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--fs-label);
+  text-align: left;
+  cursor: pointer;
+}
+
+.relax-button:hover {
+  background: var(--color-surface);
+}
+
+.relax-button:active {
+  border-color: var(--color-primary-strong);
+  background: var(--color-primary-soft);
+}
+
+.relax-button__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.relax-button__count {
+  font-weight: var(--fw-semibold);
+  color: var(--color-primary-strong);
+}
+
+.relax-button__icon,
+.relax-button__chev {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--color-ink-muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.empty-result__primary {
+  min-height: var(--tap-min);
+  margin-top: var(--space-4);
+  padding: 0 var(--space-5);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-strong);
+  color: var(--color-on-primary-strong);
+  font: inherit;
+  font-size: var(--fs-label);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+
+.empty-result__primary:hover,
+.empty-result__primary:active {
+  background: var(--color-primary-deep);
+}
+
+.empty-result__more {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.text-button {
+  min-height: var(--tap-min);
+  padding: 0 var(--space-3);
+  border: 0;
+  background: none;
+  color: var(--color-primary-strong);
+  font: inherit;
+  font-size: var(--fs-label);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+
+.relax-button:focus-visible,
+.empty-result__primary:focus-visible,
+.text-button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* 360 시트 중간 단계에 버튼이 들어가게: 원인 묶음이 있을 때만 그림 자리를 줄인다 */
+@media (max-width: 720px) {
+  .empty-result--compact {
+    padding-top: var(--space-3);
+  }
+
+  .empty-result--compact .empty-result__art {
+    width: 56px;
+    height: 56px;
+    margin-bottom: var(--space-2);
+  }
+
+  .empty-result--compact .empty-result__relax {
+    margin-top: var(--space-3);
+  }
+
+  .empty-result--compact .relax-button {
+    margin-top: 6px;
+  }
+
+  .empty-result--compact .empty-result__more {
+    margin-top: var(--space-1);
+  }
+}

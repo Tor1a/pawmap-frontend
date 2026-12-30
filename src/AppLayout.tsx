@@ -6,6 +6,7 @@ import { LocateButton } from './features/map/LocateButton'
 import { LocateNotice } from './features/map/LocateNotice'
 import { useCurrentLocation, useRelocate } from './features/map/useCurrentLocation'
 import { useMapStore } from './features/map/useMapStore'
+import { emptyCause, type RelaxKey } from './features/place/appliedFilters'
 import { PlaceList } from './features/place/PlaceList'
 import { nextFilterChange, useFilterAnnouncement, type FilterChangeSignal } from './features/place/useFilterAnnouncement'
 import { usePlaceFilters } from './features/place/usePlaceFilters'
@@ -57,6 +58,9 @@ export function AppLayout() {
   const focusLocation = useMapStore((s) => s.focusLocation)
   const jumpId = useMapStore((s) => s.jumpId)
   const focusCenter = useMapStore((s) => s.focusCenter)
+  // [지도 넓게 보기] 처리기(지도가 준비되면 등록됨). 없으면 버튼을 숨긴다(설계 v2 3절)
+  const zoomerReady = useMapStore((s) => s.zoomer !== null)
+  const zoomOut = useMapStore((s) => s.zoomOut)
   const [selectedPlaceId, setSelectedPlaceId] = useState<number | null>(null)
   // 모바일 내림에서 핀을 누르면 상세를 열지 않고 카드만 고른다(명세 4절). 선택이 바뀌면 함께 지운다
   const [previewPlaceId, setPreviewPlaceId] = useState<number | null>(null)
@@ -127,6 +131,30 @@ export function AppLayout() {
     if (!focusFirstChip.current) return
     focusFirstChip.current = false
     firstCategoryRef.current?.focus()
+  })
+
+  // 목록 맨 위로 올리고 첫 카드에 포커스한다(없으면 목록 영역). 선택하지 않는다. [끄기](D9)와 넓힌 뒤(F-1·F-3·F-4)가 같이 쓴다
+  const focusListTop = () => {
+    const list = listRef.current
+    if (!list) return
+    list.scrollTop = 0
+    ;(list.querySelector<HTMLElement>('.place-card') ?? list).focus()
+  }
+
+  // [끄기](D9, 설계 v2 1.4): 그 조건 하나만 끈다. 필터 변경 경로라 선택 해제·S-02 띠 닫기·결과 알림이 함께 일어난다.
+  // 초기화처럼 바깥 스크롤을 맨 위로 올리고 함께 닫히는 상세의 위치 되돌리기를 건너뛴 뒤, 그린 다음 첫 카드에 포커스한다
+  const focusAfterRelax = useRef(false)
+  const relaxFilter = (key: RelaxKey) => {
+    if (key === 'category') {
+      if (filters.category) toggleCategory(filters.category)
+    } else toggle(key)
+    scrollOnReset()
+    focusAfterRelax.current = true
+  }
+  useLayoutEffect(() => {
+    if (!focusAfterRelax.current) return
+    focusAfterRelax.current = false
+    focusListTop()
   })
 
   const openPlace = (id: number) => {
@@ -208,6 +236,13 @@ export function AppLayout() {
   const detailOpen = !submission.active && selectedPlaceId !== null
   // 상세가 열린 동안은 창 높이와 상관없이 브랜드 줄(데스크톱은 그 아래 상세 머리 줄)만 남기고 머리를 접는다(명세 3.2).
   const headCollapsed = detailOpen
+  // 머리 [필터 초기화]가 같은 화면에 보이고 누를 수 있는지(dev-lead 3절 조건 1). 머리에 넘기는 값(켠 필터 수, 제보 중 비활성, 접힘)으로
+  // 여기서 한 번만 계산한다. 참이고 [끄기] 원인 묶음이 있을 때만 빈 결과 안의 [필터 초기화]를 숨긴다
+  const headResetUsable = activeCount > 0 && !submission.header.filterDisabled && !headCollapsed
+  // 거른 목록이 0곳일 때만 원인을 판정한다(D5·D10). 새 요청 없이 화면 필터 전 목록(all)을 다시 센다
+  const cause = places.data && places.data.filtered.length === 0 ? emptyCause(places.data.all, filters) : null
+  // 넓힐 수 있음(설계 v2 1.3): 처리기가 있고 상한이 아니다. 49~50km 구간도 막는다. 판정은 여기 한 곳이다
+  const canWiden = zoomerReady && !(radiusClamped || radius >= MAX_RADIUS_M)
 
   // 모바일 시트(설계 v3 3.2, 5절 제보 중 시트 표). 데스크톱은 시트를 끄고(감싸개 display: contents) 지금 배치 그대로다.
   const { flow } = submission.submission
@@ -619,6 +654,7 @@ export function AppLayout() {
                   filtersActive={activeCount > 0}
                   onResetFilters={resetFilters}
                   clampedKm={radiusClamped ? MAX_RADIUS_M / 1000 : undefined}
+                  emptyResult={cause ? { ...cause, onRelax: relaxFilter, onWiden: canWiden ? zoomOut : undefined, headResetUsable } : undefined}
                   emptyAction={
                     <SubmissionListEntry {...submission.header.entry} onStart={startFrom('empty')} showReason={isMobile} ref={emptyEntryRef} />
                   }

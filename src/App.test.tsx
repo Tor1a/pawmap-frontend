@@ -1154,7 +1154,7 @@ describe('App 탐색 필터', () => {
     await user.click(condition('전용만 보기'))
     await user.click(condition('대형견 가능'))
 
-    expect(screen.getByText('조건에 맞는 장소가 없어요.', { selector: '.list-message *' })).toBeInTheDocument()
+    expect(screen.getByText('조건에 맞는 장소가 없어요.', { selector: '.empty-result *' })).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(markers()).toBe(0)
 
@@ -1274,7 +1274,7 @@ describe('App 탐색 필터', () => {
       await user.click(condition('전용만 보기'))
       await user.click(condition('대형견 가능'))
       await user.click(condition('추가 요금 없음'))
-      expect(screen.getByText('조건에 맞는 장소가 없어요.', { selector: '.list-message *' })).toBeInTheDocument()
+      expect(screen.getByText('조건에 맞는 장소가 없어요.', { selector: '.empty-result *' })).toBeInTheDocument()
       expect(announcement()).toHaveTextContent(/^조건에 맞는 장소가 없어요\.$/)
     })
 
@@ -2213,5 +2213,163 @@ describe('App 위치 고르기 본문 스크롤 0 유지(C1b P-1)', () => {
       fireEvent.scroll(sheetBody())
     })
     expect(sheetBody().scrollTop).toBe(40)
+  })
+})
+
+// ── 필터 요약·빈 결과(F-2 묶음 2, 설계 v2 8.5 A1~A3·A13~A16) ──
+// 기본 화면(서울시청 9곳)에서 숙소 + 추가 요금 없음이면 0곳이다. 숙소는 06(요금 있음)·09(확인 안 됨)뿐이고,
+// 요금 없음은 01(카페)뿐이다. 그래서 [끄기] 후보는 "추가 요금 없음 끄기, 2곳"(숙소 2곳)과 "숙소 끄기, 1곳"(01) 두 개다.
+describe('App 빈 결과 [끄기]·결과 줄 꼬리(D4·D5·D9·D10)', () => {
+  const categoryGroup = () => screen.getByRole('group', { name: '업종, 하나만 고를 수 있어요' })
+  const conditionGroup = () => screen.getByRole('group', { name: '동반 조건' })
+  const chip = (name: string) => within(categoryGroup()).getByRole('button', { name })
+  const condition = (name: string) => within(conditionGroup()).getByRole('button', { name })
+  const cards = () => within(screen.getByRole('list', { name: '장소 목록' })).getAllByRole('button')
+  const announcement = () => screen.getByTestId('filter-announcement')
+  const listBox = () => screen.getByTestId('list-scroll')
+  const relaxFee = () => screen.getByRole('button', { name: '추가 요금 없음 끄기, 2곳' })
+  const EMPTY_SPOT = { lat: 35.1, lng: 129.04 }
+
+  async function toZeroWithOptions(user: ReturnType<typeof userEvent.setup>) {
+    await findList()
+    await user.click(chip('숙소'))
+    await user.click(condition('추가 요금 없음'))
+    await screen.findByRole('group', { name: '하나만 끄면 볼 수 있어요' })
+  }
+
+  it('A1(G-2): 데스크톱 [끄기]는 그 조건만 끄고 목록 건수가 N이며, 목록 맨 위 첫 카드에 포커스한다. 선택하지 않고 L-07을 읽힌다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await toZeroWithOptions(user)
+    expect(screen.getByRole('button', { name: '숙소 끄기, 1곳' })).toBeInTheDocument()
+    listBox().scrollTop = 120
+
+    await user.click(relaxFee())
+
+    // G-2 단언 1: 누른 조건만 꺼지고 나머지는 그대로
+    expect(condition('추가 요금 없음')).toHaveAttribute('aria-pressed', 'false')
+    expect(chip('숙소')).toHaveAttribute('aria-pressed', 'true')
+    // G-2 단언 2: 목록 건수 = 버튼의 N
+    expect(cards()).toHaveLength(2)
+    expect(screen.getByTestId('map')).toHaveTextContent('markers:2')
+    expect(cards()[0]).toHaveFocus()
+    expect(document.querySelectorAll('[aria-current]')).toHaveLength(0)
+    expect(screen.getByTestId('map')).toHaveAttribute('data-selected', '')
+    expect(listBox().scrollTop).toBe(0)
+    expect(announcement()).toHaveTextContent(/^조건에 맞는 장소 2곳$/)
+  })
+
+  it('A2: 모바일 중간 단계에서 키보드로 [끄기]하면 단계는 그대로이고 첫 카드에 포커스한다', async () => {
+    setViewportMatches((query) => query === '(max-width: 720px)' || query === '(prefers-reduced-motion: reduce)')
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await toZeroWithOptions(user)
+    const stopNow = () => document.querySelector('.sheet')?.getAttribute('data-sheet-stop')
+    expect(stopNow()).toBe('mid')
+
+    relaxFee().focus()
+    await user.keyboard('{Enter}')
+
+    expect(stopNow()).toBe('mid')
+    expect(cards()).toHaveLength(2)
+    expect(cards()[0]).toHaveFocus()
+    expect(screen.getByTestId('panel-scroll').scrollTop).toBe(0)
+  })
+
+  it('A3 jsdom 회귀 가드(실제 화면 경로 없음): 상세가 열린 채 [끄기]로 닫히면 위치를 되돌리지 않고 첫 카드에 포커스한다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await toZeroWithOptions(user)
+    listBox().scrollTop = 250
+    // 목록 밖 장소(07)를 마커로 연다. C2 뒤에는 상세가 열리면 목록이 접혀 화면에서 [끄기]를 누를 수 없다(jsdom에서만 누른다)
+    await user.click(screen.getByRole('button', { name: '지도 마커 선택' }))
+    await screen.findByRole('region', { name: '장소 상세' })
+
+    await user.click(relaxFee())
+
+    expect(screen.queryByRole('region', { name: '장소 상세' })).not.toBeInTheDocument()
+    expect(listBox().scrollTop).toBe(0)
+    expect(cards()).toHaveLength(2)
+    expect(cards()[0]).toHaveFocus()
+  })
+
+  it('A13: 필터가 꺼진 0곳(S-2)은 지도가 준비돼 있으면 [지도 넓게 보기](주) + [장소 제보]이고, 누르면 처리기를 한 번 부른다', async () => {
+    const zoomer = vi.fn()
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    act(() => useMapStore.getState().registerZoomer(zoomer))
+    act(() => useMapStore.getState().setView({ center: EMPTY_SPOT, radius: 3000, radiusClamped: false }))
+
+    const box = (await screen.findByRole('heading', { name: '이 근처에는 조건에 맞는 장소가 없어요.' })).closest('.empty-result') as HTMLElement
+    expect(within(box).getByText('지도를 옮겨 보세요.')).toBeInTheDocument()
+    const widen = within(box).getByRole('button', { name: '지도 넓게 보기' })
+    expect(widen).toHaveClass('empty-result__primary')
+    expect(within(box).getByRole('button', { name: '장소 제보' })).toBeInTheDocument()
+    expect(within(box).queryByRole('button', { name: '필터 초기화' })).not.toBeInTheDocument()
+
+    await user.click(widen)
+    expect(zoomer).toHaveBeenCalledTimes(1)
+  })
+
+  it('A14: 모바일 결과 줄은 곳 수 뒤에 켠 필터 꼬리를 칩 줄 순서로 붙이고(aria-hidden), 곳 수를 모르는 동안에는 꼬리가 없다', async () => {
+    setMobileViewport()
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    const resultLine = () => document.querySelector('.sheet-head__result') as HTMLElement
+    const tail = () => resultLine().querySelector('.applied-tail')
+    expect(tail()).toBeNull()
+
+    await user.click(condition('대형견 가능'))
+    await user.click(chip('카페'))
+    expect(tail()).toHaveTextContent(/^카페 · 대형견 가능$/)
+    expect(tail()).toHaveAttribute('aria-hidden', 'true')
+    expect(resultLine().querySelector('.sheet-head__count')).toHaveTextContent(/ · \d+곳$/)
+
+    const held = holdPlacesResponse()
+    await user.click(screen.getByRole('button', { name: '강아지' }))
+    await waitFor(() => expect(held.requested()).toBe(true))
+    expect(resultLine()).not.toHaveTextContent('곳')
+    expect(tail()).toBeNull()
+    held.release()
+    await waitFor(() => expect(tail()).toHaveTextContent(/^카페 · 대형견 가능 · 강아지$/))
+    expect(tail()!.textContent!.split(' · ')).toHaveLength(3)
+    expect(screen.getByRole('button', { name: '켜진 필터 3개, 필터 초기화' })).toBeInTheDocument()
+  })
+
+  it('A15: 데스크톱 결과 줄도 같은 규칙으로 꼬리를 붙인다', async () => {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    const resultLine = () => document.querySelector('.sidebar__result') as HTMLElement
+    const tail = () => resultLine().querySelector('.applied-tail')
+    expect(tail()).toBeNull()
+
+    await user.click(condition('전용만 보기'))
+    await user.click(chip('카페'))
+    expect(tail()).toHaveTextContent(/^카페 · 전용만 보기$/)
+    expect(tail()).toHaveAttribute('aria-hidden', 'true')
+    expect(resultLine().querySelector('.sidebar__count')).toHaveTextContent(/ · 1곳$/)
+
+    await user.click(chip('카페'))
+    expect(tail()).toHaveTextContent(/^전용만 보기$/)
+    await user.click(condition('전용만 보기'))
+    expect(tail()).toBeNull()
+  })
+
+  it('A16: 모바일 목록 중간 + 원인 묶음이면 빈 결과 안 [필터 초기화]가 없고, 머리 [필터 초기화]는 보이고 눌린다', async () => {
+    setMobileViewport()
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await toZeroWithOptions(user)
+    const box = document.querySelector('.empty-result') as HTMLElement
+    expect(within(box).queryByRole('button', { name: '필터 초기화' })).not.toBeInTheDocument()
+
+    const head = screen.getByRole('button', { name: '켜진 필터 2개, 필터 초기화' })
+    expect(head).toBeEnabled()
+    await user.click(head)
+    expect(chip('숙소')).toHaveAttribute('aria-pressed', 'false')
+    expect(condition('추가 요금 없음')).toHaveAttribute('aria-pressed', 'false')
   })
 })

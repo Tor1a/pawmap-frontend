@@ -971,7 +971,7 @@ describe('결과를 버린 뒤 다시 로그인됨 — 다시 조회가 실패',
 
 describe('빈 목록 보조 진입점(S-00 빈 데이터, dev-lead 결재 9.2)', () => {
   const listEntry = async () => {
-    const message = (await screen.findByText('이 근처에는 조건에 맞는 장소가 없어요. 지도를 옮겨 보세요.')).closest('.list-message') as HTMLElement
+    const message = (await screen.findByText('이 근처에는 조건에 맞는 장소가 없어요.')).closest('.empty-result') as HTMLElement
     expect(within(message).getByText('찾는 곳이 없나요?')).toBeInTheDocument()
     return within(message).getByRole('button', { name: '장소 제보' })
   }
@@ -2367,7 +2367,7 @@ describe('제보를 닫은 뒤 포커스(C1b 2.8)', () => {
   const listEndButton = () =>
     within(screen.getByRole('list', { name: '장소 목록' }).nextElementSibling as HTMLElement).getByRole('button', { name: '장소 제보' })
   const emptyButton = async () => {
-    const message = (await screen.findByText('이 근처에는 조건에 맞는 장소가 없어요. 지도를 옮겨 보세요.')).closest('.list-message') as HTMLElement
+    const message = (await screen.findByText('이 근처에는 조건에 맞는 장소가 없어요.')).closest('.empty-result') as HTMLElement
     return within(message).getByRole('button', { name: '장소 제보' })
   }
   const menuButton = () => screen.getByRole('button', { name: '메뉴' })
@@ -2457,7 +2457,7 @@ describe('제보를 닫은 뒤 포커스(C1b 2.8)', () => {
       await pickTitle()
       // 위치 고르기 중 지도를 장소가 있는 곳으로 옮긴다. 돌아오면 빈 결과가 아니라 목록이다
       act(() => useMapStore.setState({ center: { ...SUBMISSION_CENTER }, focusCenter: { ...SUBMISSION_CENTER } }))
-      await waitFor(() => expect(screen.queryByText('이 근처에는 조건에 맞는 장소가 없어요. 지도를 옮겨 보세요.')).not.toBeInTheDocument())
+      await waitFor(() => expect(screen.queryByText('이 근처에는 조건에 맞는 장소가 없어요.')).not.toBeInTheDocument())
       await quit(user)
       const result = document.querySelector('.sidebar__result') as HTMLElement
       expect(result).toHaveAttribute('tabindex', '-1')
@@ -2491,7 +2491,7 @@ describe('제보를 닫은 뒤 포커스(C1b 2.8)', () => {
       await user.click(await emptyButton())
       await pickTitle()
       act(() => useMapStore.setState({ center: { ...SUBMISSION_CENTER }, focusCenter: { ...SUBMISSION_CENTER } }))
-      await waitFor(() => expect(screen.queryByText('이 근처에는 조건에 맞는 장소가 없어요. 지도를 옮겨 보세요.')).not.toBeInTheDocument())
+      await waitFor(() => expect(screen.queryByText('이 근처에는 조건에 맞는 장소가 없어요.')).not.toBeInTheDocument())
       await quit(user)
       const result = document.querySelector('.sheet-head__result') as HTMLElement
       expect(result).toHaveAttribute('tabindex', '-1')

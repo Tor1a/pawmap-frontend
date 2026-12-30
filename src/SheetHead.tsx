@@ -3,6 +3,7 @@ import { BackIcon } from './shared/ui/BackIcon'
 import { CloseIcon } from './shared/ui/CloseIcon'
 import type { LocationStatus } from './features/map/useCurrentLocation'
 import { useMapStore } from './features/map/useMapStore'
+import { AppliedFilterTail } from './features/place/AppliedFilterTail'
 import { PetTypeFilter } from './features/place/PetTypeFilter'
 import { PlaceFilterBar } from './features/place/PlaceFilterBar'
 import type { PlaceFilters, PlaceFilterToggle } from './features/place/usePlaceFilters'
@@ -79,7 +80,18 @@ export function SheetHead({
 
   const hint = locationHint({ locationStatus, explored, searchLabel, located })
   // 위치를 확인하는 동안은 줄 전체가 그 안내다(명세 2.3)
-  const result = locationStatus === 'pending' && !located && !searchLabel ? hint : count === undefined ? hint : `${hint} · ${count}곳`
+  // 곳 수 갈래에서만 켠 필터 꼬리(D4)를 붙인다. 위치 확인 중·찾는 중·오류·지도 이동 중에는 꼬리가 없다
+  const result =
+    locationStatus === 'pending' && !located && !searchLabel ? (
+      hint
+    ) : count === undefined ? (
+      hint
+    ) : (
+      <>
+        <span className="sheet-head__count">{`${hint} · ${count}곳`}</span>
+        <AppliedFilterTail filters={filterBar.filters} />
+      </>
+    )
 
   return (
     <div className="sheet-head">
