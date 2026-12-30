@@ -37,6 +37,11 @@ type Props = {
   detailCloseRef?: Ref<HTMLButtonElement>
   /** 결과 줄. 제보를 연 버튼이 사라졌을 때의 포커스 대체 자리다(C1b 설계 v2 2.8절) */
   resultRef?: Ref<HTMLParagraphElement>
+  /**
+   * 반경 상한 안내(R-01)를 role 없이 그린다(글은 그대로 보임). [지도 넓게 보기]를 기다리는 동안 안내가 나타나면 참이다.
+   * 넓힌 뒤 알림(W) 하나만 읽히게 한다(디자인팀장 결정 (다)). 기본은 지금처럼 status
+   */
+  clampHintQuiet?: boolean
 }
 
 /**
@@ -57,6 +62,7 @@ export function SheetHead({
   onCloseDetail,
   detailCloseRef,
   resultRef,
+  clampHintQuiet = false,
 }: Props) {
   const searchLabel = useMapStore((s) => s.searchLabel)
   const explored = useMapStore((s) => s.explored)
@@ -110,7 +116,7 @@ export function SheetHead({
         {result}
       </p>
       {radiusClamped && (
-        <p className="sheet-head__hint" role="status">
+        <p className="sheet-head__hint" role={clampHintQuiet ? undefined : 'status'}>
           {RADIUS_CLAMPED_HINT}
         </p>
       )}

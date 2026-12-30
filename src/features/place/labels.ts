@@ -151,6 +151,13 @@ export const EMPTY_RESULT_LABEL = {
   widen: '지도 넓게 보기',
 } as const
 
+/** [지도 넓게 보기]로 넓힌 뒤 한 번 읽히는 알림 W-1~W-3의 앞말과 상한 문장. 곳 수 문장은 FILTER_ANNOUNCEMENT를 다시 쓴다 */
+export const WIDEN_ANNOUNCEMENT = {
+  lead: '지도를 넓혔어요.',
+  /** W-3 끝 문장 */
+  limit: '더 넓게는 찾을 수 없어요.',
+} as const
+
 /** 필터를 바꾼 뒤 숨은 role="status"로 읽히는 결과 알림 */
 export const FILTER_ANNOUNCEMENT = {
   /** L-06 */

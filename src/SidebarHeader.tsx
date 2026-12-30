@@ -87,6 +87,11 @@ type Props = {
   onCloseDetail: () => void
   /** 상세 머리 줄 [✕]. 이름이 없는 상세의 포커스 대체 자리라 조립 화면이 ref를 단다(C1-0 v3 F-1) */
   detailCloseRef?: Ref<HTMLButtonElement>
+  /**
+   * 반경 상한 안내(R-01)를 role 없이 그린다(글은 그대로 보임). [지도 넓게 보기]를 기다리는 동안 안내가 나타나면 참이다.
+   * 넓힌 뒤 알림(W) 하나만 읽히게 한다(디자인팀장 결정 (다)). 기본은 지금처럼 status
+   */
+  clampHintQuiet?: boolean
 }
 
 // 사이드바 머리: 브랜드·로그인, 지명 검색, 탐색 필터, 장소 제보 진입점, 결과 줄·반경 상한 안내를 조립한다(G-1 4 순서).
@@ -104,6 +109,7 @@ export function SidebarHeader({
   onLogin,
   onCloseDetail,
   detailCloseRef,
+  clampHintQuiet = false,
 }: Props) {
   const searchLabel = useMapStore((s) => s.searchLabel)
   const explored = useMapStore((s) => s.explored)
@@ -167,7 +173,7 @@ export function SidebarHeader({
           {result}
         </p>
         {radiusClamped && (
-          <p className="sidebar__hint" role="status">
+          <p className="sidebar__hint" role={clampHintQuiet ? undefined : 'status'}>
             {RADIUS_CLAMPED_HINT}
           </p>
         )}
