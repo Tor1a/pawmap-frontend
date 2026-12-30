@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { nextFilterChange, useFilterAnnouncement, type FilterAnnouncementInput } from './useFilterAnnouncement'
+import { nextFilterChange, useFilterAnnouncement, widenOutcome, type FilterAnnouncementInput } from './useFilterAnnouncement'
 
 type Input = Omit<FilterAnnouncementInput, 'change'>
 
@@ -79,5 +79,82 @@ describe('useFilterAnnouncement', () => {
     expect(second).not.toBe(first)
     expect(third).not.toBe(second)
     expect(second).toBe('조건에 맞는 장소가 없어요.\u00A0')
+  })
+})
+
+describe('useFilterAnnouncement 넓힌 뒤 알림(W-1~W-3, 설계 v2 8.4)', () => {
+  it('W-1: 필터 켬이면 "지도를 넓혔어요. 조건에 맞는 장소 N곳", 꺼짐이면 "지도를 넓혔어요. 장소 N곳"', () => {
+    const on = setup({ filtersActive: true, count: 0, ...SETTLED })
+    on.update({ filtersActive: true, count: 3, ...SETTLED, widen: { seq: 1, count: 3, capped: false } })
+    expect(on.message()).toBe('지도를 넓혔어요. 조건에 맞는 장소 3곳')
+    const off = setup({ filtersActive: false, count: 0, ...SETTLED })
+    off.update({ filtersActive: false, count: 7, ...SETTLED, widen: { seq: 1, count: 7, capped: false } })
+    expect(off.message()).toBe('지도를 넓혔어요. 장소 7곳')
+  })
+
+  it('W-2: 0곳이고 상한이 아니면 "지도를 넓혔어요. 조건에 맞는 장소가 없어요."', () => {
+    const { update, message } = setup({ filtersActive: true, count: 0, ...SETTLED })
+    update({ filtersActive: true, count: 0, ...SETTLED, widen: { seq: 1, count: 0, capped: false } })
+    expect(message()).toBe('지도를 넓혔어요. 조건에 맞는 장소가 없어요.')
+  })
+
+  it('W-3: 0곳이고 상한이면 끝에 "더 넓게는 찾을 수 없어요."를 붙인다', () => {
+    const { update, message } = setup({ filtersActive: true, count: 0, ...SETTLED })
+    update({ filtersActive: true, count: 0, ...SETTLED, widen: { seq: 1, count: 0, capped: true } })
+    expect(message()).toBe('지도를 넓혔어요. 조건에 맞는 장소가 없어요. 더 넓게는 찾을 수 없어요.')
+  })
+
+  it('상한이어도 1곳 이상이면 W-1만 읽힌다(상한 문장 없음)', () => {
+    const { update, message } = setup({ filtersActive: true, count: 0, ...SETTLED })
+    update({ filtersActive: true, count: 2, ...SETTLED, widen: { seq: 1, count: 2, capped: true } })
+    expect(message()).toBe('지도를 넓혔어요. 조건에 맞는 장소 2곳')
+  })
+
+  it('같은 W 문장이 두 번이면 보이지 않는 문자를 붙여 다시 읽힌다', () => {
+    const { update, message } = setup({ filtersActive: true, count: 0, ...SETTLED })
+    update({ filtersActive: true, count: 0, ...SETTLED, widen: { seq: 1, count: 0, capped: false } })
+    const first = message()
+    update({ filtersActive: true, count: 0, ...SETTLED, widen: { seq: 2, count: 0, capped: false } })
+    const second = message()
+    expect(first).toBe('지도를 넓혔어요. 조건에 맞는 장소가 없어요.')
+    expect(second).toBe('지도를 넓혔어요. 조건에 맞는 장소가 없어요.\u00A0')
+  })
+
+  it('widen 신호 없이 조회만 바뀌면(같은 seq 포함) 문장은 그대로다', () => {
+    const { update, message } = setup({ filtersActive: true, count: 0, ...SETTLED })
+    const widen = { seq: 1, count: 0, capped: false }
+    update({ filtersActive: true, count: 0, ...SETTLED, widen })
+    update({ filtersActive: true, count: 5, ...SETTLED, widen })
+    update({ filtersActive: true, count: 4, ...SETTLED, widen: null })
+    expect(message()).toBe('지도를 넓혔어요. 조건에 맞는 장소가 없어요.')
+  })
+})
+
+describe('widenOutcome 넓힌 뒤 포커스 자리(설계 v2 1.5 표)', () => {
+  it('F-4 조회 오류: 목록 영역, 알림 없음', () => {
+    expect(widenOutcome({ isError: true, count: 0, capped: false, hasZoomer: true })).toEqual({ focus: 'list', announce: false })
+  })
+
+  it('F-1 1곳 이상: 첫 카드, 상한이어도 같다', () => {
+    expect(widenOutcome({ isError: false, count: 3, capped: false, hasZoomer: true })).toEqual({ focus: 'top', announce: true })
+    expect(widenOutcome({ isError: false, count: 3, capped: true, hasZoomer: false })).toEqual({ focus: 'top', announce: true })
+  })
+
+  it('F-2 0곳, 상한 아님, 처리기 있음: [지도 넓게 보기]', () => {
+    expect(widenOutcome({ isError: false, count: 0, capped: false, hasZoomer: true })).toEqual({ focus: 'widen', announce: true })
+  })
+
+  it('A19 F-2b 0곳, 상한 아님, 처리기 없음: 목록 영역, 알림은 W-2(상한 아님이라 W-3 아님)', () => {
+    const outcome = widenOutcome({ isError: false, count: 0, capped: false, hasZoomer: false })
+    expect(outcome).toEqual({ focus: 'list', announce: true })
+    // 알림 문장은 capped 값을 그대로 넘겨 만든다. 상한이 아니므로 W-2다
+    const { update, message } = setup({ filtersActive: true, count: 0, ...SETTLED })
+    update({ filtersActive: true, count: 0, ...SETTLED, widen: { seq: 1, count: 0, capped: false } })
+    expect(message()).toBe('지도를 넓혔어요. 조건에 맞는 장소가 없어요.')
+  })
+
+  it('F-3 0곳, 상한: 처리기 유무와 상관없이 목록 영역', () => {
+    expect(widenOutcome({ isError: false, count: 0, capped: true, hasZoomer: true })).toEqual({ focus: 'list', announce: true })
+    expect(widenOutcome({ isError: false, count: 0, capped: true, hasZoomer: false })).toEqual({ focus: 'list', announce: true })
   })
 })

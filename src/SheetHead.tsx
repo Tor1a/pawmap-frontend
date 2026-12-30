@@ -3,6 +3,7 @@ import { BackIcon } from './shared/ui/BackIcon'
 import { CloseIcon } from './shared/ui/CloseIcon'
 import type { LocationStatus } from './features/map/useCurrentLocation'
 import { useMapStore } from './features/map/useMapStore'
+import { AppliedFilterTail } from './features/place/AppliedFilterTail'
 import { PetTypeFilter } from './features/place/PetTypeFilter'
 import { PlaceFilterBar } from './features/place/PlaceFilterBar'
 import type { PlaceFilters, PlaceFilterToggle } from './features/place/usePlaceFilters'
@@ -36,6 +37,11 @@ type Props = {
   detailCloseRef?: Ref<HTMLButtonElement>
   /** 결과 줄. 제보를 연 버튼이 사라졌을 때의 포커스 대체 자리다(C1b 설계 v2 2.8절) */
   resultRef?: Ref<HTMLParagraphElement>
+  /**
+   * 반경 상한 안내(R-01)를 role 없이 그린다(글은 그대로 보임). [지도 넓게 보기]를 기다리는 동안 안내가 나타나면 참이다.
+   * 넓힌 뒤 알림(W) 하나만 읽히게 한다(디자인팀장 결정 (다)). 기본은 지금처럼 status
+   */
+  clampHintQuiet?: boolean
 }
 
 /**
@@ -56,6 +62,7 @@ export function SheetHead({
   onCloseDetail,
   detailCloseRef,
   resultRef,
+  clampHintQuiet = false,
 }: Props) {
   const searchLabel = useMapStore((s) => s.searchLabel)
   const explored = useMapStore((s) => s.explored)
@@ -79,7 +86,18 @@ export function SheetHead({
 
   const hint = locationHint({ locationStatus, explored, searchLabel, located })
   // 위치를 확인하는 동안은 줄 전체가 그 안내다(명세 2.3)
-  const result = locationStatus === 'pending' && !located && !searchLabel ? hint : count === undefined ? hint : `${hint} · ${count}곳`
+  // 곳 수 갈래에서만 켠 필터 꼬리(D4)를 붙인다. 위치 확인 중·찾는 중·오류·지도 이동 중에는 꼬리가 없다
+  const result =
+    locationStatus === 'pending' && !located && !searchLabel ? (
+      hint
+    ) : count === undefined ? (
+      hint
+    ) : (
+      <>
+        <span className="sheet-head__count">{`${hint} · ${count}곳`}</span>
+        <AppliedFilterTail filters={filterBar.filters} />
+      </>
+    )
 
   return (
     <div className="sheet-head">
@@ -98,7 +116,7 @@ export function SheetHead({
         {result}
       </p>
       {radiusClamped && (
-        <p className="sheet-head__hint" role="status">
+        <p className="sheet-head__hint" role={clampHintQuiet ? undefined : 'status'}>
           {RADIUS_CLAMPED_HINT}
         </p>
       )}

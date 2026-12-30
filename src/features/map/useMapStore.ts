@@ -31,6 +31,11 @@ type MapState = {
   mover: MapMover | null
   /** 이동 처리기를 등록한다. null이면 해제 */
   registerMover: (mover: MapMover | null) => void
+  /** [지도 넓게 보기] 처리기(보이는 중심을 고정한 채 한 단계 넓힘). 지도(useMapZoomer)가 등록한다. 직접 부르지 말고 zoomOut을 쓴다 */
+  zoomer: (() => void) | null
+  registerZoomer: (zoomer: (() => void) | null) => void
+  /** 지도를 한 단계 넓힌다. 처리기가 없으면 아무것도 하지 않는다. 조회값은 바꾸지 않는다(이동이 끝난 idle이 정함, D-1c ④) */
+  zoomOut: () => void
   /** 사용자가 지도를 움직이거나 장소를 골랐는지. true면 늦게 온 현재 위치로 중심을 옮기지 않는다. */
   explored: boolean
   markExplored: () => void
@@ -63,6 +68,14 @@ export const useMapStore = create<MapState>((set, get) => {
     setFocusCenter: (focusCenter) => set({ focusCenter }),
     mover: null,
     registerMover: (mover) => set({ mover }),
+    zoomer: null,
+    registerZoomer: (zoomer) => set({ zoomer }),
+    zoomOut: () => {
+      const zoomer = get().zoomer
+      if (!zoomer) return
+      get().markExplored()
+      zoomer()
+    },
     explored: false,
     markExplored: () => set({ explored: true }),
     markDragged: () => set({ explored: true, searchLabel: null }),

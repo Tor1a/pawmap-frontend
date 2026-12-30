@@ -67,9 +67,17 @@ describe('PlaceList 상태', () => {
 
   it('필터가 없는데 0곳이면 지금 문구만 보이고 초기화 버튼은 없다', () => {
     renderList({ places: [], filtersActive: false, clampedKm: 50 })
-    expect(screen.getByText('이 근처에는 조건에 맞는 장소가 없어요. 지도를 옮겨 보세요.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '이 근처에는 조건에 맞는 장소가 없어요.' })).toBeInTheDocument()
+    expect(screen.getByText('지도를 옮겨 보세요.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '필터 초기화' })).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    // [지도 넓게 보기]는 넓힐 수 있을 때(onWiden이 있을 때)만 보인다
+    expect(screen.queryByRole('button', { name: '지도 넓게 보기' })).not.toBeInTheDocument()
+  })
+
+  it('필터가 없는 0곳에 넓히기를 넘기면 [지도 넓게 보기]가 주 버튼으로 보인다', () => {
+    renderList({ places: [], filtersActive: false, emptyResult: { options: [], nearbyEmpty: true, onRelax: vi.fn(), onWiden: vi.fn() } })
+    expect(screen.getByRole('button', { name: '지도 넓게 보기' })).toHaveClass('empty-result__primary')
   })
 
   it('장소가 있으면 목록을 보여준다', () => {
@@ -90,14 +98,20 @@ const base = {
 }
 
 describe('PlaceList 빈 목록 slot(emptyAction)', () => {
-  it('slot이 없으면 안내 한 줄만 그린다(지금과 같은 DOM)', () => {
+  it('slot이 없으면 안내(제목·설명)만 그린다', () => {
     const { container } = render(<PlaceList {...base} />)
-    expect(container.innerHTML).toBe('<p class="list-message">이 근처에는 조건에 맞는 장소가 없어요. 지도를 옮겨 보세요.</p>')
+    const box = container.querySelector('section.empty-result') as HTMLElement
+    expect(container.children).toHaveLength(1)
+    expect(container.firstElementChild).toBe(box)
+    expect(screen.getByRole('heading', { name: '이 근처에는 조건에 맞는 장소가 없어요.' })).toBeInTheDocument()
+    expect(screen.getByText('지도를 옮겨 보세요.')).toBeInTheDocument()
+    expect(screen.queryAllByRole('button')).toHaveLength(0)
   })
 
   it('slot을 주면 안내 아래에 그린다', () => {
     render(<PlaceList {...base} emptyAction={<button type="button">장소 제보</button>} />)
-    expect(screen.getByText('이 근처에는 조건에 맞는 장소가 없어요. 지도를 옮겨 보세요.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '이 근처에는 조건에 맞는 장소가 없어요.' })).toBeInTheDocument()
+    expect(screen.getByText('지도를 옮겨 보세요.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '장소 제보' })).toBeInTheDocument()
   })
 
@@ -112,8 +126,9 @@ describe('PlaceList 빈 목록 slot(emptyAction)', () => {
   it('필터 결과 0곳이면 slot을 필터 초기화 버튼 아래(마지막 줄)에 그린다', () => {
     const { container } = render(<PlaceList {...base} filtersActive emptyAction={<button type="button">장소 제보</button>} />)
     expect(screen.getByRole('button', { name: '필터 초기화' })).toBeInTheDocument()
-    const box = container.querySelector('.list-message') as HTMLElement
-    expect(box.lastElementChild).toHaveAccessibleName('장소 제보')
+    const more = container.querySelector('.empty-result')?.lastElementChild as HTMLElement
+    expect(more).toHaveClass('empty-result__more')
+    expect(more.lastElementChild).toHaveAccessibleName('장소 제보')
   })
 })
 

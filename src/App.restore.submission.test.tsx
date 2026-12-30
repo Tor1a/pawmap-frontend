@@ -1219,3 +1219,43 @@ describe('fe-associate: bfcache 복귀(pageshow) — 앱을 다시 마운트하�
     expect(sessionStorage.getItem(LOGIN_DRAFT_KEY)).toBeNull()
   })
 })
+
+// ════════════════════════════════════════════════════════════════════
+// F-3 보강(설계 v2 8.5 A18 ①): [지도 넓게 보기]를 기다리는 중에 로그인 왕복 복원으로 제보가 켜지는 경로
+// ════════════════════════════════════════════════════════════════════
+
+describe('F-3: 넓히기 기다림 중 제보 복원', () => {
+  const EMPTY_SPOT = { lat: 35.1, lng: 129.04 }
+
+  it('누른 뒤 제보가 복원되면, 포커스가 본문으로 빠진 채 조회가 끝나도 넓힌 뒤 알림이 없다', async () => {
+    const departing = await openSignedIn()
+    await toNearby(departing)
+    await loseSessionElsewhere()
+    await leaveForLogin(departing)
+
+    // 회원 조회를 붙잡아 복원 판단을 미룬 채 콜백으로 돌아온다
+    const releaseMember = hold('get', '/api/members/me')
+    await returnFromLogin()
+    await screen.findByRole('list', { name: '장소 목록' })
+    const user = userEvent.setup()
+    act(() => useMapStore.getState().registerZoomer(vi.fn()))
+    act(() => useMapStore.getState().setView({ center: { ...EMPTY_SPOT }, radius: 3000, radiusClamped: false }))
+    await user.click(await screen.findByRole('button', { name: '지도 넓게 보기' }))
+
+    // 복원이 옮기는 곳의 장소 조회도 붙잡아, 포커스를 뺀 뒤에 끝나게 한다
+    const releasePlaces = hold('get', '/api/places')
+    await releaseMember()
+    await screen.findByText(W33)
+    // 근처 확인까지 끝나 단계가 포커스를 더 옮기지 않게 된 뒤에 본문으로 뺀다
+    await screen.findByRole('list', { name: '근처 장소' })
+    await act(async () => {})
+    act(() => (document.activeElement as HTMLElement).blur())
+    expect(document.body).toHaveFocus()
+    await releasePlaces()
+
+    await waitFor(() => expect(screen.getByTestId('map')).toHaveTextContent(/markers:\d/))
+    await act(async () => {})
+    expect(document.body).toHaveFocus()
+    expect(screen.getByTestId('filter-announcement')).toHaveTextContent(/^$/)
+  })
+})

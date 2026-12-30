@@ -1962,6 +1962,80 @@ describe('KakaoMap 지도 틀(PR-C0)', () => {
     })
   })
 
+  // [지도 넓게 보기](D-1c 1.3절 T6·T7). 스토어 zoomOut() → useMapZoomer 처리기 → setLevel. 조회값은 기존 zoom_start → idle 경로가 정한다
+  describe('지도 넓히기(zoomOut)', () => {
+    const vp = { anchor: 'top' as const, queryHeight: 780 }
+    // setLevel 대역이 지도 레벨을 바꾸게 한다(보이는 범위가 레벨을 따라 넓어진다)
+    beforeEach(() => {
+      sdk.setLevel.mockImplementation((level: number) => {
+        sdk.level = level
+      })
+    })
+    afterEach(() => sdk.setLevel.mockReset())
+
+    it('T6: zoomOut() → zoom_start → idle이면 한 단계 넓히고 조회값이 한 번 바뀐다', () => {
+      const map = statefulMap()
+      renderCanvas({ viewport: vp })
+      const before = useMapStore.getState().radius
+      const { views, unsubscribe } = countViews()
+
+      act(() => useMapStore.getState().zoomOut())
+      expect(sdk.setLevel).toHaveBeenCalledTimes(1)
+      expect(sdk.setLevel).toHaveBeenCalledWith(9, expect.objectContaining({ animate: true }))
+      expect(views).toHaveLength(0)
+
+      act(() => sdk.mapProps.onZoomStart(map))
+      idle(map)
+      unsubscribe()
+      expect(views).toHaveLength(1)
+      expect(useMapStore.getState().radius).toBeGreaterThan(before)
+      expect(useMapStore.getState().explored).toBe(true)
+    })
+
+    it('T7: 틀 크기가 바뀐 직후(resizing 켜짐)에도 zoomOut() → zoom_start → idle이면 조회값이 바뀐다. zoom_start가 없으면 바뀌지 않는다(⑪ b 대조)', () => {
+      const ro = stubResizeObserver()
+      const map = statefulMap()
+      renderCanvas({ viewport: vp })
+      resizeFrame(ro, 273)
+
+      // 대조: zoom_start 없이 온 idle은 resizing 건너뛰기에 걸려 조회값이 그대로다(⑪ b 장면)
+      const skipped = countViews()
+      act(() => useMapStore.getState().zoomOut())
+      idle(map)
+      skipped.unsubscribe()
+      expect(skipped.views).toHaveLength(0)
+
+      const { views, unsubscribe } = countViews()
+      act(() => useMapStore.getState().zoomOut())
+      act(() => sdk.mapProps.onZoomStart(map))
+      idle(map)
+      unsubscribe()
+      expect(views).toHaveLength(1)
+    })
+
+    it('X5(F-X R-1): 많이 확대한 상태에서 zoomOut() → zoom_start → idle이어도 조회 키가 같으면 center·radius 참조는 그대로이고 focusCenter만 새 객체다', () => {
+      sdk.level = 1
+      const map = statefulMap()
+      renderCanvas({ viewport: vp })
+      idle(map)
+      const before = useMapStore.getState()
+      expect(before.radius).toBe(3000)
+      const { views, unsubscribe } = countViews()
+
+      act(() => useMapStore.getState().zoomOut())
+      act(() => sdk.mapProps.onZoomStart(map))
+      idle(map)
+      unsubscribe()
+
+      const after = useMapStore.getState()
+      expect(sdk.setLevel).toHaveBeenCalledWith(2, expect.anything())
+      expect(views).toHaveLength(0)
+      expect(after.center).toBe(before.center)
+      expect(after.radius).toBe(before.radius)
+      expect(after.focusCenter).not.toBe(before.focusCenter)
+    })
+  })
+
   describe('⑨ 가운데 핀 위치', () => {
     it('focusArea가 있으면 핀 끝 y가 영역 가운데, 없으면 지금처럼 50%(인라인 값 없음)다', () => {
       statefulMap()

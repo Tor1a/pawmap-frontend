@@ -1,4 +1,4 @@
-import { type MouseEvent, type PointerEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type MouseEvent, type PointerEvent, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import { loginStartOptions } from './features/auth/loginOptions'
 import { useRefreshMemberOnSignIn, useRestoreSession } from './features/auth/useAuthActions'
 import { KakaoMap, type MapViewport } from './features/map/KakaoMap'
@@ -6,8 +6,15 @@ import { LocateButton } from './features/map/LocateButton'
 import { LocateNotice } from './features/map/LocateNotice'
 import { useCurrentLocation, useRelocate } from './features/map/useCurrentLocation'
 import { useMapStore } from './features/map/useMapStore'
+import { emptyCause, type RelaxKey } from './features/place/appliedFilters'
 import { PlaceList } from './features/place/PlaceList'
-import { nextFilterChange, useFilterAnnouncement, type FilterChangeSignal } from './features/place/useFilterAnnouncement'
+import {
+  nextFilterChange,
+  useFilterAnnouncement,
+  widenOutcome,
+  type FilterChangeSignal,
+  type WidenSignal,
+} from './features/place/useFilterAnnouncement'
 import { usePlaceFilters } from './features/place/usePlaceFilters'
 import { usePlaces } from './features/place/usePlaces'
 import { useSelectionScroll } from './features/place/useSelectionScroll'
@@ -15,7 +22,7 @@ import { SEARCH_DISABLED } from './features/submission/copy'
 import { SubmissionListEntry, SubmissionSignInBand } from './features/submission/SubmissionEntry'
 import { SubmissionPanel } from './features/submission/SubmissionPanel'
 import type { LocationCandidate } from './shared/api'
-import { MAX_RADIUS_M } from './shared/lib/geo'
+import { MAX_RADIUS_M, MIN_RADIUS_M } from './shared/lib/geo'
 import { watchBfcacheReturn } from './shared/lib/loginDraft'
 import { LoginStartContext } from './shared/lib/loginStart'
 import { useIsMobile } from './shared/lib/useMediaQuery'
@@ -57,12 +64,24 @@ export function AppLayout() {
   const focusLocation = useMapStore((s) => s.focusLocation)
   const jumpId = useMapStore((s) => s.jumpId)
   const focusCenter = useMapStore((s) => s.focusCenter)
+  // [지도 넓게 보기] 처리기(지도가 준비되면 등록됨). 없으면 버튼을 숨긴다(설계 v2 3절)
+  const zoomer = useMapStore((s) => s.zoomer)
+  const zoomerReady = zoomer !== null
+  const zoomOut = useMapStore((s) => s.zoomOut)
   const [selectedPlaceId, setSelectedPlaceId] = useState<number | null>(null)
   // 모바일 내림에서 핀을 누르면 상세를 열지 않고 카드만 고른다(명세 4절). 선택이 바뀌면 함께 지운다
   const [previewPlaceId, setPreviewPlaceId] = useState<number | null>(null)
   const firstCategoryRef = useRef<HTMLButtonElement>(null)
   // 필터를 바꾼 신호(결과 알림용). 조회 결과는 아래 usePlaces 뒤에 읽는다.
   const [filterChange, setFilterChange] = useState<FilterChangeSignal | null>(null)
+  // [지도 넓게 보기]를 누른 뒤 끝남을 기다리는 값(설계 v2 1.5). 누른 때의 조회 값과 처리기를 담는다. 마지막 누름 하나만 산다
+  // focusCenter: 최소 반경에서 넓혀 조회 키가 그대로일 때 끝을 판정하는 값(F-X R-1)
+  const [widenWait, setWidenWait] = useState<{ seq: number; center: typeof center; radius: number; focusCenter: typeof focusCenter; zoomer: () => void } | null>(null)
+  const widenSeq = useRef(0)
+  // 넓힌 조회가 끝났다는 표시. 아래 레이아웃 effect가 seq마다 한 번만 포커스·알림을 낸다
+  const [widenDone, setWidenDone] = useState<{ seq: number } | null>(null)
+  // 넓힌 뒤 알림 신호(W-1~W-3). 레이아웃 effect가 "가로채지 않기"를 통과하고 오류가 아닐 때만 올린다
+  const [widenSignal, setWidenSignal] = useState<WidenSignal | null>(null)
 
   // 제보 결과 착지(S-11~S-13). 착지는 그 장소가 선택돼 있는 동안만 산다.
   const landing = useLanding()
@@ -74,6 +93,8 @@ export function AppLayout() {
    * 그래서 다른 장소 선택·상세 닫기·검색 후보 선택·필터 변경이 따로 착지를 지우지 않아도 된다.
    */
   const changeSelection = (id: number | null) => {
+    // 선택이 생기면 넓히기 기다림을 버린다(가로채지 않기). 해제(null)로는 지우지 않는다(부르는 쪽이 각자 지움)
+    if (id !== null) setWidenWait(null)
     if (id !== selectedPlaceId) {
       landing.clear()
       setReportRestore(null)
@@ -88,6 +109,7 @@ export function AppLayout() {
   // 제보 중에는 필터가 막혀 있어 여기로 오지 않는다.
   const { filters, activeCount, setPetType, toggleCategory, toggle, reset } = usePlaceFilters((kind) => {
     clearSignInNoticeRef.current()
+    setWidenWait(null)
     changeSelection(null)
     setFilterChange((prev) => nextFilterChange(prev, kind))
   })
@@ -98,15 +120,16 @@ export function AppLayout() {
   const outerScroll = isMobile ? 'sheet' : 'list'
   const { sidebarRef, bodyRef, listRef, scrollOnSelect, scrollOnReset, revealAtTop } = useSelectionScroll(
     selectedPlaceId,
-    places.data,
+    places.data?.filtered,
     outerScroll,
   )
   const filterAnnouncement = useFilterAnnouncement({
     change: filterChange,
     filtersActive: activeCount > 0,
-    count: places.data?.length,
+    count: places.data?.filtered.length,
     settled: !places.isFetching && !places.isPlaceholderData,
     isError: places.isError,
+    widen: widenSignal,
   })
 
   // 다시 시도 버튼은 조회 중 문단으로 바뀌며 사라지므로 포커스를 목록 영역으로 옮긴다.
@@ -129,6 +152,30 @@ export function AppLayout() {
     firstCategoryRef.current?.focus()
   })
 
+  // 목록 맨 위로 올리고 첫 카드에 포커스한다(없으면 목록 영역). 선택하지 않는다. [끄기](D9)와 넓힌 뒤(F-1·F-3·F-4)가 같이 쓴다
+  const focusListTop = () => {
+    const list = listRef.current
+    if (!list) return
+    list.scrollTop = 0
+    ;(list.querySelector<HTMLElement>('.place-card') ?? list).focus()
+  }
+
+  // [끄기](D9, 설계 v2 1.4): 그 조건 하나만 끈다. 필터 변경 경로라 선택 해제·S-02 띠 닫기·결과 알림이 함께 일어난다.
+  // 초기화처럼 바깥 스크롤을 맨 위로 올리고 함께 닫히는 상세의 위치 되돌리기를 건너뛴 뒤, 그린 다음 첫 카드에 포커스한다
+  const focusAfterRelax = useRef(false)
+  const relaxFilter = (key: RelaxKey) => {
+    if (key === 'category') {
+      if (filters.category) toggleCategory(filters.category)
+    } else toggle(key)
+    scrollOnReset()
+    focusAfterRelax.current = true
+  }
+  useLayoutEffect(() => {
+    if (!focusAfterRelax.current) return
+    focusAfterRelax.current = false
+    focusListTop()
+  })
+
   const openPlace = (id: number) => {
     markExplored()
     changeSelection(id)
@@ -136,14 +183,18 @@ export function AppLayout() {
   }
 
   const submission = useSubmissionAssembly({
-    places: places.data,
+    places: places.data?.filtered,
     selectedPlaceId,
     // 제보 중 마커·근처 항목으로 닫고 연 상세도 카드·핀과 같은 열 때 포커스를 준다(C1b BUG-1·2, 설계 2.8 정정, C2-1 데스크톱 포함)
     openPlace: (id, from) => {
       if (from === 'exit') focusDetailOnOpen.current = true
       openPlace(id)
     },
-    clearSelection: () => changeSelection(null),
+    // 제보 시작(진입점)이 부른다. 넓히기 기다림도 여기서 버린다(설계 v2 1.5 지우기 표)
+    clearSelection: () => {
+      setWidenWait(null)
+      changeSelection(null)
+    },
     land: landing.land,
     clearLanding: landing.clear,
   })
@@ -184,6 +235,7 @@ export function AppLayout() {
 
   const selectLocation = (c: LocationCandidate) => {
     submission.clearSignInNotice()
+    setWidenWait(null)
     focusLocation({ lat: c.lat, lng: c.lng }, c.name)
     changeSelection(null)
   }
@@ -208,6 +260,77 @@ export function AppLayout() {
   const detailOpen = !submission.active && selectedPlaceId !== null
   // 상세가 열린 동안은 창 높이와 상관없이 브랜드 줄(데스크톱은 그 아래 상세 머리 줄)만 남기고 머리를 접는다(명세 3.2).
   const headCollapsed = detailOpen
+  // 머리 [필터 초기화]가 같은 화면에 보이고 누를 수 있는지(dev-lead 3절 조건 1). 머리에 넘기는 값(켠 필터 수, 제보 중 비활성, 접힘)으로
+  // 여기서 한 번만 계산한다. 참이고 [끄기] 원인 묶음이 있을 때만 빈 결과 안의 [필터 초기화]를 숨긴다
+  const headResetUsable = activeCount > 0 && !submission.header.filterDisabled && !headCollapsed
+  // 거른 목록이 0곳일 때만 원인을 판정한다(D5·D10). 새 요청 없이 화면 필터 전 목록(all)을 다시 센다
+  const cause = places.data && places.data.filtered.length === 0 ? emptyCause(places.data.all, filters) : null
+  // 넓힐 수 있음(설계 v2 1.3): 처리기가 있고 상한이 아니다. 49~50km 구간도 막는다. 판정은 여기 한 곳이다
+  const capped = radiusClamped || radius >= MAX_RADIUS_M
+  const canWiden = zoomerReady && !capped
+
+  // [지도 넓게 보기](설계 v2 1.5): 기다림을 렌더 때 읽은 값으로 먼저 담고 넓힌다. 움직임 줄이기로 idle이 zoomOut 안에서
+  // 동기로 와도 담긴 값은 누른 때의 값이다
+  const widen = () => {
+    if (!zoomer) return
+    widenSeq.current += 1
+    setWidenWait({ seq: widenSeq.current, center, radius, focusCenter, zoomer })
+    zoomOut()
+  }
+
+  // 머리 상한 안내를 조용히 그릴지(디자인팀장 결정 (다), H-3). 끝남·지우기 판정보다 먼저, 이전 radiusClamped와 비교한다.
+  // 기다리는 동안 안내가 새로 나타나면 role 없이 그리고, 안내가 사라질 때까지 그대로 둔다
+  const [seenClamped, setSeenClamped] = useState(radiusClamped)
+  const [clampHintQuiet, setClampHintQuiet] = useState(false)
+  if (seenClamped !== radiusClamped) {
+    setSeenClamped(radiusClamped)
+    setClampHintQuiet(radiusClamped && widenWait !== null)
+  }
+  // 넓히기 기다림: 제보가 켜졌거나 처리기가 바뀌었으면 버린다. 조회 값이 누른 때와 다르고 조회가 끝났으면 끝이다
+  if (widenWait) {
+    if (submission.active || zoomer !== widenWait.zoomer) setWidenWait(null)
+    // 최소 반경에서는 한 단계 넓혀도 조회 키가 같을 수 있다. 그때는 보이는 중심(focusCenter)이 새로 정해진 것으로 끝을 본다(F-X R-1)
+    else if (
+      (center !== widenWait.center || radius !== widenWait.radius || (widenWait.radius === MIN_RADIUS_M && focusCenter !== widenWait.focusCenter)) &&
+      !places.isFetching &&
+      !places.isPlaceholderData
+    ) {
+      setWidenWait(null)
+      setWidenDone({ seq: widenWait.seq })
+    }
+  }
+  // 기다리는 동안 넓히기 버튼 밖을 누르면(포커스를 받지 않는 곳 포함) 기다림을 버린다
+  const widenWaiting = widenWait !== null
+  useEffect(() => {
+    if (!widenWaiting) return
+    const onPointerDown = (e: globalThis.PointerEvent) => {
+      if (e.target instanceof Element && e.target.closest('[data-widen]')) return
+      setWidenWait(null)
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => document.removeEventListener('pointerdown', onPointerDown, true)
+  }, [widenWaiting])
+  // 넓힌 조회가 끝나면 포커스를 옮기고 알림을 올린다(1.5 표 F-1~F-4). 포커스가 넓히기 버튼이나 본문(없음)에 있을 때만 한다
+  // 판정 값은 끝난 렌더의 값이다
+  const settleWiden = useEffectEvent((seq: number) => {
+    const list = listRef.current
+    const active = document.activeElement
+    const onButton = active instanceof Element && active.closest('[data-widen]') !== null && list?.contains(active) === true
+    if (!onButton && active !== null && active !== document.body) return
+    const count = places.data?.filtered.length ?? 0
+    const outcome = widenOutcome({ isError: places.isError, count, capped, hasZoomer: zoomer !== null })
+    if (outcome.focus === 'top') scrollOnReset() // F-1은 바깥 스크롤(모바일 시트 본문)도 맨 위로 올린다(F-X R-3)
+    if (outcome.focus === 'top') focusListTop()
+    else if (outcome.focus === 'list') list?.focus()
+    else {
+      const button = list?.querySelector<HTMLElement>('[data-widen]')
+      if (button && document.activeElement !== button) button.focus()
+    }
+    if (outcome.announce) setWidenSignal({ seq, count, capped })
+  })
+  useLayoutEffect(() => {
+    if (widenDone) settleWiden(widenDone.seq)
+  }, [widenDone])
 
   // 모바일 시트(설계 v3 3.2, 5절 제보 중 시트 표). 데스크톱은 시트를 끄고(감싸개 display: contents) 지금 배치 그대로다.
   const { flow } = submission.submission
@@ -256,6 +379,8 @@ export function AppLayout() {
   const fromLock = (target: EventTarget) => target instanceof Element && target.closest('.map-lock') !== null
   const markUserMove = () => {
     userMovedMap.current = true
+    // 지도를 직접 다루면 넓히기 기다림을 버린다(가로채지 않기)
+    setWidenWait(null)
   }
   const mapSignals = {
     onPointerDownCapture: (e: PointerEvent) => {
@@ -402,7 +527,8 @@ export function AppLayout() {
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [detailOpen])
 
-  const locate = () =>
+  const locate = () => {
+    setWidenWait(null)
     void relocator
       .relocate(() => {
         // 지도를 옮기기 전에 신호부터 끈다(이 이동은 사용자 조작이 아니다, C1-0 v3 9.1 (1))
@@ -418,6 +544,7 @@ export function AppLayout() {
         if (scope === null) return
         setLocateFailure((prev) => ({ count: prev.scope === scope ? prev.count + 1 : 1, scope }))
       })
+  }
   const locateNotice = locateFailure.count > 0 ? <LocateNotice attempt={locateFailure.count} /> : undefined
 
   // ── 모바일 메뉴 서랍(C1b 설계 v2 2.4·2.5절) ──
@@ -535,7 +662,7 @@ export function AppLayout() {
                   mode={sheetMode}
                   locationStatus={locationStatus}
                   located={located}
-                  count={places.isError || places.isPlaceholderData ? undefined : places.data?.length}
+                  count={places.isError || places.isPlaceholderData ? undefined : places.data?.filtered.length}
                   filterBar={{
                     filters,
                     activeCount,
@@ -550,12 +677,13 @@ export function AppLayout() {
                   locateNotice={noticeScope === 'list' ? locateNotice : undefined}
                   onCloseDetail={closeDetail}
                   detailCloseRef={detailCloseRef}
+                  clampHintQuiet={clampHintQuiet}
                 />
               ) : (
                 <SidebarHeader
                   locationStatus={locationStatus}
                   located={isMobile && located}
-                  count={places.isError || places.isPlaceholderData ? undefined : places.data?.length}
+                  count={places.isError || places.isPlaceholderData ? undefined : places.data?.filtered.length}
                   resultRef={resultLineRef}
                   onSelectLocation={selectLocation}
                   filterBar={{
@@ -573,6 +701,7 @@ export function AppLayout() {
                   onLogin={loginDraft.onLogin}
                   onCloseDetail={closeDetail}
                   detailCloseRef={detailCloseRef}
+                  clampHintQuiet={clampHintQuiet}
                 />
               )
             }
@@ -610,7 +739,7 @@ export function AppLayout() {
                 data-detail-open={detailOpen ? '' : undefined}
               >
                 <PlaceList
-                  places={places.data}
+                  places={places.data?.filtered}
                   isPending={places.isPending}
                   isError={places.isError}
                   onRetry={retryPlaces}
@@ -619,6 +748,7 @@ export function AppLayout() {
                   filtersActive={activeCount > 0}
                   onResetFilters={resetFilters}
                   clampedKm={radiusClamped ? MAX_RADIUS_M / 1000 : undefined}
+                  emptyResult={cause ? { ...cause, onRelax: relaxFilter, onWiden: canWiden ? widen : undefined, headResetUsable, countPending: places.isPlaceholderData } : undefined}
                   emptyAction={
                     <SubmissionListEntry {...submission.header.entry} onStart={startFrom('empty')} showReason={isMobile} ref={emptyEntryRef} />
                   }
@@ -643,7 +773,7 @@ export function AppLayout() {
         <main className="map-area" {...mapSignals}>
           {/* 조회가 실패하면 남아 있는 이전 결과를 지금 결과처럼 그리지 않는다. */}
           <KakaoMap
-            places={places.isError ? [] : (places.data ?? [])}
+            places={places.isError ? [] : (places.data?.filtered ?? [])}
             selectedPlaceId={selectedPlaceId ?? previewPlaceId}
             onSelectPlace={selectPin}
             rangeCircle={radiusClamped ? { center, radius: MAX_RADIUS_M } : undefined}
