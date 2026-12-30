@@ -14,7 +14,7 @@ import { visibleText } from './test/text'
 import { setMobileViewport, setViewportMatches } from './test/media'
 import { spyScrollIntoView } from './test/scrollIntoView'
 import { failOnce } from './test/mockFailures'
-import { MAX_RADIUS_M } from './shared/lib/geo'
+import { MAX_RADIUS_M, viewRadius } from './shared/lib/geo'
 import { postApiAuthProviderLogin, useSession } from './shared/api'
 import { MOCK_MEMBER } from './shared/api/mocks/handlers'
 import { saveLoginDraft } from './shared/lib/loginDraft'
@@ -2717,5 +2717,142 @@ describe('App [지도 넓게 보기] 넓힌 뒤 포커스·알림', () => {
       moveEnd(EMPTY_SPOT, MAX_RADIUS_M, true)
       await waitFor(() => expect(hint()).toHaveAttribute('role', 'status'))
     })
+  })
+})
+
+// ── F-3 보강(설계 v2 8.6, QA 빈칸 G-1·G-3) ──
+
+describe('App F-3 빈 결과 보강(G-1·G-3·경계값)', () => {
+  const EMPTY_SPOT = { lat: 35.1, lng: 129.04 }
+  const NEARBY_EMPTY = '이 근처에는 조건에 맞는 장소가 없어요.'
+  const categoryGroup = () => screen.getByRole('group', { name: '업종, 하나만 고를 수 있어요' })
+  const conditionGroup = () => screen.getByRole('group', { name: '동반 조건' })
+  const chip = (name: string) => within(categoryGroup()).getByRole('button', { name })
+  const condition = (name: string) => within(conditionGroup()).getByRole('button', { name })
+  const cards = () => within(screen.getByRole('list', { name: '장소 목록' })).getAllByRole('button')
+  const announcement = () => screen.getByTestId('filter-announcement')
+  const queryWiden = () => screen.queryByRole('button', { name: '지도 넓게 보기' })
+  const moveEnd = (center: { lat: number; lng: number }, radius: number, radiusClamped = false) =>
+    act(() => useMapStore.getState().setView({ center: { ...center }, radius, radiusClamped }))
+
+  const VIEWPORTS = [
+    { name: '데스크톱', mobile: false, line: '.sidebar__result' },
+    { name: '모바일', mobile: true, line: '.sheet-head__result' },
+  ]
+
+  it.each(VIEWPORTS)('G-1 $name: 필터를 켠 S-2는 "조건에 맞는 장소가 없어요."를 읽히고 필터를 유지한다', async ({ mobile, line }) => {
+    if (mobile) setMobileViewport()
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    moveEnd(EMPTY_SPOT, 3000)
+    await screen.findByRole('heading', { name: NEARBY_EMPTY })
+    // 지도 이동만으로는 읽히지 않는다
+    expect(announcement()).toHaveTextContent(/^$/)
+
+    await user.click(chip('카페'))
+
+    await waitFor(() => expect(announcement()).toHaveTextContent(/^조건에 맞는 장소가 없어요\.$/))
+    // 필터 전 목록이 0곳이라 S-3이 아니라 S-2 그대로이고 [끄기]는 없다
+    expect(screen.getByRole('heading', { name: NEARBY_EMPTY })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '하나만 끄면 볼 수 있어요' })).not.toBeInTheDocument()
+    expect(chip('카페')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '켜진 필터 1개, 필터 초기화' })).toBeEnabled()
+    expect(document.querySelector(`${line} .applied-tail`)).toHaveTextContent(/^카페$/)
+
+    // 다른 빈 곳으로 옮겨도 필터는 남는다
+    moveEnd({ lat: 35.2, lng: 129.2 }, 3000)
+    await act(async () => {})
+    expect(chip('카페')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '켜진 필터 1개, 필터 초기화' })).toBeInTheDocument()
+  })
+
+  // 애월 묶음에는 공원도 전용 장소도 없다. 필터 하나만 켜도 0곳이고, 그 [끄기]가 마지막 켠 필터를 끈다
+  const LAST_FILTERS = [
+    { label: '전용만 보기', button: () => condition('전용만 보기') },
+    { label: '공원', button: () => chip('공원') },
+  ]
+
+  describe.each(VIEWPORTS)('G-3 $name: 마지막 켠 필터를 [끄기]', ({ mobile, line }) => {
+    it.each(LAST_FILTERS)('$label: "장소 N곳"을 읽히고 수 배지·머리 [필터 초기화]·꼬리가 사라진다', async ({ label, button }) => {
+      if (mobile) setMobileViewport()
+      const user = userEvent.setup()
+      renderWithQuery(<App />)
+      await findList()
+      moveEnd(AEWOL, 3000)
+      await waitFor(() => expect(screen.getByText('테스트 장소 21')).toBeInTheDocument())
+      const total = cards().length
+
+      await user.click(button())
+      const relax = await screen.findByRole('button', { name: `${label} 끄기, ${total}곳` })
+      expect(announcement()).toHaveTextContent(/^조건에 맞는 장소가 없어요\.$/)
+      expect(screen.getByRole('button', { name: '켜진 필터 1개, 필터 초기화' })).toBeInTheDocument()
+      expect(document.querySelector(`${line} .applied-tail`)).toHaveTextContent(label)
+
+      await user.click(relax)
+
+      await waitFor(() => expect(announcement()).toHaveTextContent(new RegExp(`^장소 ${total}곳$`)))
+      expect(button()).toHaveAttribute('aria-pressed', 'false')
+      expect(screen.queryByRole('button', { name: /필터 초기화/ })).not.toBeInTheDocument()
+      expect(document.querySelector(`${line} .applied-tail`)).toBeNull()
+      expect(cards()).toHaveLength(total)
+      expect(cards()[0]).toHaveFocus()
+    })
+  })
+
+  async function toNearbyEmptyWithZoomer() {
+    renderWithQuery(<App />)
+    await findList()
+    act(() => useMapStore.getState().registerZoomer(vi.fn()))
+    moveEnd(EMPTY_SPOT, 3000)
+    await screen.findByRole('heading', { name: NEARBY_EMPTY })
+    expect(queryWiden()).toBeInTheDocument()
+  }
+
+  it.each([
+    { radius: 49_000, clamped: false, shown: true },
+    { radius: 49_000, clamped: true, shown: false },
+    { radius: 49_900, clamped: false, shown: true },
+    { radius: 49_900, clamped: true, shown: false },
+    { radius: 50_000, clamped: false, shown: false },
+    { radius: 50_000, clamped: true, shown: false },
+  ])('경계: 조회 반경 $radius m, radiusClamped $clamped 이면 넓히기 버튼 표시는 $shown', async ({ radius, clamped, shown }) => {
+    await toNearbyEmptyWithZoomer()
+    moveEnd(EMPTY_SPOT, radius, clamped)
+    expect(queryWiden() !== null).toBe(shown)
+  })
+
+  // 조회 반경은 1km 단위로 올려 정한다. 화면상 49km를 넘으면 조회 반경이 상한(50km)이 되어 radiusClamped가 거짓이어도 막힌다
+  it.each([
+    { screenM: 48_500, radius: 49_000, clamped: false, shown: true },
+    { screenM: 49_900, radius: 50_000, clamped: false, shown: false },
+    { screenM: 50_100, radius: 50_000, clamped: true, shown: false },
+  ])('경계: 지도 화면 거리 $screenM m(viewRadius)이면 넓히기 버튼 표시는 $shown', async ({ screenM, radius, clamped, shown }) => {
+    const northEast = { lat: EMPTY_SPOT.lat + (screenM / 6_371_000) * (180 / Math.PI), lng: EMPTY_SPOT.lng }
+    const view = viewRadius(EMPTY_SPOT, northEast)
+    expect(view).toEqual({ radius, clamped })
+    await toNearbyEmptyWithZoomer()
+    moveEnd(EMPTY_SPOT, view.radius, view.clamped)
+    expect(queryWiden() !== null).toBe(shown)
+  })
+
+  it('모바일 jsdom 회귀 가드(실제 화면 경로 없음): 상세가 열린 채 [끄기]하면 상세가 닫히고 첫 카드에 포커스한다', async () => {
+    setMobileViewport()
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    await user.click(chip('숙소'))
+    await user.click(condition('추가 요금 없음'))
+    await screen.findByRole('group', { name: '하나만 끄면 볼 수 있어요' })
+    await user.click(screen.getByRole('button', { name: '지도 마커 선택' }))
+    await screen.findByRole('region', { name: '장소 상세' })
+
+    await user.click(screen.getByRole('button', { name: '추가 요금 없음 끄기, 2곳' }))
+
+    expect(screen.queryByRole('region', { name: '장소 상세' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('map')).toHaveAttribute('data-selected', '')
+    expect(chip('숙소')).toHaveAttribute('aria-pressed', 'true')
+    expect(cards()).toHaveLength(2)
+    expect(cards()[0]).toHaveFocus()
   })
 })

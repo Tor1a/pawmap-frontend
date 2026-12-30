@@ -1,8 +1,11 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import type { RelaxOption } from './appliedFilters'
+import type { Place } from '../../shared/api'
+import { PLACE_DEFAULTS } from '../../test/fixtures/places'
+import { emptyCause, type RelaxOption } from './appliedFilters'
 import { EmptyResult } from './EmptyResult'
+import { EMPTY_PLACE_FILTERS } from './usePlaceFilters'
 
 type Props = Parameters<typeof EmptyResult>[0]
 const LARGE: RelaxOption = { key: 'largeDogOk', label: '대형견 가능', count: 5 }
@@ -112,5 +115,30 @@ describe('EmptyResult 공통', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '지도 넓게 보기' })).toHaveAttribute('data-widen')
+  })
+})
+
+describe('EmptyResult [끄기] 후보 수 경계(F-3, 설계 v2 8.6)', () => {
+  const filters = { ...EMPTY_PLACE_FILTERS, largeDogOk: true, noExtraFee: true, dedicatedOnly: true }
+  const place = (id: number, patch: Partial<Place>): Place => ({
+    id, name: `장소 ${id}`, category: 'CAFE', lat: 37.5, lng: 127.0, allowedPets: ['DOG'],
+    ...PLACE_DEFAULTS, sizeAllowance: 'LARGE_OK', extraFeeStatus: 'NONE', petDedicated: true, petPolicies: [], ...patch,
+  })
+  // 각각 조건 하나만 어긋나는 장소. NONE_FIT은 둘 이상 어긋나 어느 [끄기]로도 나오지 않는다
+  const ONLY_SIZE = place(1, { sizeAllowance: 'UP_TO_SMALL' })
+  const ONLY_FEE = place(2, { extraFeeStatus: 'CHARGED' })
+  const ONLY_DEDICATED = place(3, { petDedicated: false })
+  const NONE_FIT = place(4, { sizeAllowance: 'UNKNOWN', extraFeeStatus: 'UNKNOWN', petDedicated: false })
+
+  it.each([
+    { candidates: 0, all: [NONE_FIT], names: [] },
+    { candidates: 1, all: [NONE_FIT, ONLY_SIZE], names: ['대형견 가능 끄기, 1곳'] },
+    { candidates: 2, all: [ONLY_SIZE, ONLY_FEE], names: ['대형견 가능 끄기, 1곳', '추가 요금 없음 끄기, 1곳'] },
+    { candidates: 3, all: [ONLY_SIZE, ONLY_FEE, ONLY_DEDICATED], names: ['대형견 가능 끄기, 1곳', '추가 요금 없음 끄기, 1곳'] },
+  ])('후보 $candidates 개: [끄기]는 최대 2개, 후보가 없을 때만 머리 버튼이 있어도 안의 [필터 초기화]를 남긴다', ({ all, names }) => {
+    const { container } = renderEmpty({ ...emptyCause(all, filters), headResetUsable: true })
+    expect([...container.querySelectorAll('.relax-button')].map((b) => b.getAttribute('aria-label'))).toEqual(names)
+    expect(screen.queryByRole('group') !== null).toBe(names.length > 0)
+    expect(screen.queryByRole('button', { name: '필터 초기화' }) !== null).toBe(names.length === 0)
   })
 })
