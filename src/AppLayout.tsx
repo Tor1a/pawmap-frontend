@@ -33,6 +33,7 @@ import { MobileMenu } from './MobileMenu'
 import { SheetHead } from './SheetHead'
 import { SidebarDetail, type SidebarDetailHandle } from './SidebarDetail'
 import { SidebarHeader } from './SidebarHeader'
+import { useDetailHistory } from './useDetailHistory'
 import { useLanding } from './useLanding'
 import { useLoginDraft } from './useLoginDraft'
 import type { ReportRestore } from './useReportRestore'
@@ -258,6 +259,8 @@ export function AppLayout() {
 
   // 제보 중에는 상세를 그리지 않으므로(아래) 머리도 접지 않는다.
   const detailOpen = !submission.active && selectedPlaceId !== null
+  // 브라우저 뒤로 = [✕](명세 3.1 r4). 상세가 닫히는 모든 길(N1~N4)은 이 훅 한 곳에서 기록 칸을 지운다
+  useDetailHistory(detailOpen, closeDetail)
   // 상세가 열린 동안은 창 높이와 상관없이 브랜드 줄(데스크톱은 그 아래 상세 머리 줄)만 남기고 머리를 접는다(명세 3.2).
   const headCollapsed = detailOpen
   // 머리 [필터 초기화]가 같은 화면에 보이고 누를 수 있는지(dev-lead 3절 조건 1). 머리에 넘기는 값(켠 필터 수, 제보 중 비활성, 접힘)으로
