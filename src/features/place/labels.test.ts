@@ -127,6 +127,7 @@ describe('문구 ID 대조', () => {
     ['E-3', EMPTY_RESULT_LABEL.relaxHeading, '하나만 끄면 볼 수 있어요'],
     ['E-4', `${EMPTY_RESULT_LABEL.relax('대형견 가능')} · 5곳`, '‘대형견 가능’ 끄기 · 5곳'],
     ['E-4 읽는 이름', EMPTY_RESULT_LABEL.relaxName('대형견 가능', 5), '대형견 가능 끄기, 5곳'],
+    ['E-4 읽는 이름(조회 중)', EMPTY_RESULT_LABEL.relaxNamePending('대형견 가능'), '대형견 가능 끄기'],
     ['E-5', EMPTY_RESULT_LABEL.widen, '지도 넓게 보기'],
     ['W 앞말', WIDEN_ANNOUNCEMENT.lead, '지도를 넓혔어요.'],
     ['W-3 끝', WIDEN_ANNOUNCEMENT.limit, '더 넓게는 찾을 수 없어요.'],

@@ -748,7 +748,7 @@ export function AppLayout() {
                   filtersActive={activeCount > 0}
                   onResetFilters={resetFilters}
                   clampedKm={radiusClamped ? MAX_RADIUS_M / 1000 : undefined}
-                  emptyResult={cause ? { ...cause, onRelax: relaxFilter, onWiden: canWiden ? widen : undefined, headResetUsable } : undefined}
+                  emptyResult={cause ? { ...cause, onRelax: relaxFilter, onWiden: canWiden ? widen : undefined, headResetUsable, countPending: places.isPlaceholderData } : undefined}
                   emptyAction={
                     <SubmissionListEntry {...submission.header.entry} onStart={startFrom('empty')} showReason={isMobile} ref={emptyEntryRef} />
                   }

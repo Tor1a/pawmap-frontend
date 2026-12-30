@@ -33,6 +33,7 @@ type Props = {
     /** 넓힐 수 있을 때만(지도 준비됨 + 상한 아님) */
     onWiden?: () => void
     headResetUsable?: boolean
+    countPending?: boolean
   }
 }
 
@@ -86,6 +87,7 @@ export function PlaceList({
         onWiden={emptyResult?.onWiden}
         clampedKm={clampedKm}
         headResetUsable={emptyResult?.headResetUsable}
+        countPending={emptyResult?.countPending}
         emptyAction={emptyAction}
       />
     )

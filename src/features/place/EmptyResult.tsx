@@ -22,6 +22,11 @@ type Props = {
    * 원인 묶음이 있고 이 값이 참일 때만 안의 [필터 초기화]를 숨긴다. 없거나 거짓이면 그린다(dev-lead 3절 조건 2)
    */
   headResetUsable?: boolean
+  /**
+   * 조회 중(지도 이동 뒤 이전 결과를 보이는 동안)이면 참. [끄기]는 같은 자리·같은 요소로 누를 수 있게 두고
+   * "· N곳"과 읽는 이름의 곳 수만 뺀다(R-2, 디자인팀장 12-29). 흐림·비활성·알림 없음
+   */
+  countPending?: boolean
   /** 마지막 줄 슬롯(장소 제보 진입점). 로그인 확인·포커스 복귀는 그 부품이 맡는다 */
   emptyAction?: ReactNode
   /** 그림 슬롯. 그림 자산(PR-D) 전에는 비워 두면 자리 원만 그린다 */
@@ -42,6 +47,7 @@ export function EmptyResult({
   clampedKm,
   nearbyEmpty = false,
   headResetUsable = false,
+  countPending = false,
   emptyAction,
   art,
 }: Props) {
@@ -102,7 +108,7 @@ export function EmptyResult({
               key={o.key}
               type="button"
               className="relax-button"
-              aria-label={EMPTY_RESULT_LABEL.relaxName(o.label, o.count)}
+              aria-label={countPending ? EMPTY_RESULT_LABEL.relaxNamePending(o.label) : EMPTY_RESULT_LABEL.relaxName(o.label, o.count)}
               onClick={() => onRelax(o.key)}
             >
               <svg className="relax-button__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -110,7 +116,7 @@ export function EmptyResult({
                 <path d="M8 12h8" />
               </svg>
               <span className="relax-button__label">{EMPTY_RESULT_LABEL.relax(o.label)}</span>
-              <span className="relax-button__count">· {o.count}곳</span>
+              {!countPending && <span className="relax-button__count">· {o.count}곳</span>}
               <svg className="relax-button__chev" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="M9 6l6 6-6 6" />
               </svg>

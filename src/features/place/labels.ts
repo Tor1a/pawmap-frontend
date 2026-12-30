@@ -147,6 +147,8 @@ export const EMPTY_RESULT_LABEL = {
   relax: (name: string) => `‘${name}’ 끄기`,
   /** E-4 [끄기] 읽는 이름 */
   relaxName: (name: string, n: number) => `${name} 끄기, ${n}곳`,
+  /** 조회 중(이전 결과를 보이는 동안) 읽는 이름. 곳 수를 뺀다(R-2, 디자인팀장 12-29) */
+  relaxNamePending: (name: string) => `${name} 끄기`,
   /** E-5 */
   widen: '지도 넓게 보기',
 } as const

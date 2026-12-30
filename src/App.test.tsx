@@ -2981,3 +2981,55 @@ describe('App [지도 넓게 보기] 최소 반경 끝남·모바일 F-1 스크�
     expect(cards()[0]).toHaveFocus()
   })
 })
+
+// F-X R-2(디자인팀장 결정 12-29): 지도 이동 뒤 조회 중(이전 결과를 보이는 동안)에는 [끄기]를 같은 요소로 두고 곳 수만 뺀다
+describe('App [끄기] 조회 중 곳 수 감춤(F-X R-2)', () => {
+  const EMPTY_SPOT = { lat: 35.1, lng: 129.04 }
+  const relaxGroup = () => screen.getByRole('group', { name: '하나만 끄면 볼 수 있어요' })
+  const store = () => useMapStore.getState()
+
+  async function toZeroWithOptions() {
+    const user = userEvent.setup()
+    renderWithQuery(<App />)
+    await findList()
+    await user.click(within(screen.getByRole('group', { name: '업종, 하나만 고를 수 있어요' })).getByRole('button', { name: '숙소' }))
+    await user.click(within(screen.getByRole('group', { name: '동반 조건' })).getByRole('button', { name: '추가 요금 없음' }))
+    await screen.findByRole('group', { name: '하나만 끄면 볼 수 있어요' })
+    return user
+  }
+
+  it('응답을 붙잡은 동안 [끄기]는 같은 요소로 남아 누를 수 있고 "곳"과 읽는 이름의 곳 수가 없다. 새 지역이 0곳·후보 없음이면 묶음 없는 화면으로 바뀐다', async () => {
+    await toZeroWithOptions()
+    act(() => store().registerZoomer(vi.fn()))
+    const fee = within(relaxGroup()).getByRole('button', { name: '추가 요금 없음 끄기, 2곳' })
+    const widen = screen.getByRole('button', { name: '지도 넓게 보기' })
+    const announced = screen.getByTestId('filter-announcement').textContent
+    const held = holdPlacesResponse()
+    act(() => store().setView({ center: { ...EMPTY_SPOT }, radius: 3000, radiusClamped: false }))
+    await waitFor(() => expect(held.requested()).toBe(true))
+
+    expect(within(relaxGroup()).getByRole('button', { name: '추가 요금 없음 끄기' })).toBe(fee)
+    expect(within(relaxGroup()).getByRole('button', { name: '숙소 끄기' })).toBeEnabled()
+    expect(relaxGroup()).not.toHaveTextContent('곳')
+    expect(relaxGroup().querySelector('.relax-button__count')).toBeNull()
+    expect(fee).not.toHaveAttribute('aria-disabled')
+    expect(screen.getByRole('button', { name: '지도 넓게 보기' })).toBe(widen)
+    expect(screen.getByTestId('filter-announcement').textContent).toBe(announced)
+
+    held.release()
+    await screen.findByRole('heading', { name: '이 근처에는 조건에 맞는 장소가 없어요.' })
+    expect(screen.queryByRole('group', { name: '하나만 끄면 볼 수 있어요' })).not.toBeInTheDocument()
+  })
+
+  it('응답이 오면 새 결과로 다시 판정해 곳 수가 돌아온다', async () => {
+    await toZeroWithOptions()
+    const held = holdPlacesResponse()
+    act(() => store().setView({ center: { ...store().center }, radius: 4000, radiusClamped: false }))
+    await waitFor(() => expect(held.requested()).toBe(true))
+    expect(within(relaxGroup()).getByRole('button', { name: '추가 요금 없음 끄기' })).toBeInTheDocument()
+
+    held.release()
+    await waitFor(() => expect(within(relaxGroup()).getByRole('button', { name: /^추가 요금 없음 끄기, \d+곳$/ })).toBeInTheDocument())
+    expect(relaxGroup().querySelector('.relax-button__count')).toHaveTextContent(/^· \d+곳$/)
+  })
+})
