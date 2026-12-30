@@ -18,6 +18,7 @@ import {
 import { SELECTED_MARKER_IMAGE, SUBMISSION_PIN_IMAGE } from './markerImages'
 import { useClusterLayer } from './useClusterLayer'
 import { useMapStore, type MapMover, type MoveResult } from './useMapStore'
+import { useMapZoomer } from './useMapZoomer'
 import './map.css'
 
 /**
@@ -533,6 +534,7 @@ function MapCanvas({
   const lock = viewport?.lock
   // 막이 비울 로고 링크 상자는 잠글 때 실제 로고를 재서 정한다. 재지 못하면 고정값(QA BUG-1).
   const logoBox = useLogoLinkBox(frameRef, lock !== undefined)
+  useMapZoomer(map)
   const [everLocked, setEverLocked] = useState(false)
   if (lock && !everLocked) setEverLocked(true)
   const keyboardShortcuts = lock ? false : everLocked ? keyboardDefault : undefined

@@ -98,13 +98,13 @@ export function AppLayout() {
   const outerScroll = isMobile ? 'sheet' : 'list'
   const { sidebarRef, bodyRef, listRef, scrollOnSelect, scrollOnReset, revealAtTop } = useSelectionScroll(
     selectedPlaceId,
-    places.data,
+    places.data?.filtered,
     outerScroll,
   )
   const filterAnnouncement = useFilterAnnouncement({
     change: filterChange,
     filtersActive: activeCount > 0,
-    count: places.data?.length,
+    count: places.data?.filtered.length,
     settled: !places.isFetching && !places.isPlaceholderData,
     isError: places.isError,
   })
@@ -136,7 +136,7 @@ export function AppLayout() {
   }
 
   const submission = useSubmissionAssembly({
-    places: places.data,
+    places: places.data?.filtered,
     selectedPlaceId,
     // 제보 중 마커·근처 항목으로 닫고 연 상세도 카드·핀과 같은 열 때 포커스를 준다(C1b BUG-1·2, 설계 2.8 정정, C2-1 데스크톱 포함)
     openPlace: (id, from) => {
@@ -535,7 +535,7 @@ export function AppLayout() {
                   mode={sheetMode}
                   locationStatus={locationStatus}
                   located={located}
-                  count={places.isError || places.isPlaceholderData ? undefined : places.data?.length}
+                  count={places.isError || places.isPlaceholderData ? undefined : places.data?.filtered.length}
                   filterBar={{
                     filters,
                     activeCount,
@@ -555,7 +555,7 @@ export function AppLayout() {
                 <SidebarHeader
                   locationStatus={locationStatus}
                   located={isMobile && located}
-                  count={places.isError || places.isPlaceholderData ? undefined : places.data?.length}
+                  count={places.isError || places.isPlaceholderData ? undefined : places.data?.filtered.length}
                   resultRef={resultLineRef}
                   onSelectLocation={selectLocation}
                   filterBar={{
@@ -610,7 +610,7 @@ export function AppLayout() {
                 data-detail-open={detailOpen ? '' : undefined}
               >
                 <PlaceList
-                  places={places.data}
+                  places={places.data?.filtered}
                   isPending={places.isPending}
                   isError={places.isError}
                   onRetry={retryPlaces}
@@ -643,7 +643,7 @@ export function AppLayout() {
         <main className="map-area" {...mapSignals}>
           {/* 조회가 실패하면 남아 있는 이전 결과를 지금 결과처럼 그리지 않는다. */}
           <KakaoMap
-            places={places.isError ? [] : (places.data ?? [])}
+            places={places.isError ? [] : (places.data?.filtered ?? [])}
             selectedPlaceId={selectedPlaceId ?? previewPlaceId}
             onSelectPlace={selectPin}
             rangeCircle={radiusClamped ? { center, radius: MAX_RADIUS_M } : undefined}

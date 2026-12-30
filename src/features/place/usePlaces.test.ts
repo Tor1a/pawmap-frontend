@@ -116,14 +116,14 @@ describe('usePlaces', () => {
     const urls = recordRequests()
     const { result, rerender } = renderPlaces({ filters: EMPTY_PLACE_FILTERS })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(result.current.data).toHaveLength(9)
+    expect(result.current.data?.filtered).toHaveLength(9)
 
     rerender({ filters: f({ category: 'CAFE' }) })
-    await waitFor(() => expect(ids(result.current.data)).toEqual([1, 4]))
+    await waitFor(() => expect(ids(result.current.data?.filtered)).toEqual([1, 4]))
     rerender({ filters: f({ category: 'CAFE', noExtraFee: true }) })
-    await waitFor(() => expect(ids(result.current.data)).toEqual([1]))
+    await waitFor(() => expect(ids(result.current.data?.filtered)).toEqual([1]))
     rerender({ filters: f({ largeDogOk: true }) })
-    await waitFor(() => expect(result.current.data).toEqual([]))
+    await waitFor(() => expect(result.current.data?.filtered).toEqual([]))
 
     expect(urls).toHaveLength(1)
     expect(urls[0].searchParams.has('category')).toBe(false)
@@ -137,13 +137,13 @@ describe('usePlaces', () => {
     rerender({ filters: f({ petType: 'CAT' }) })
     await waitFor(() => expect(urls).toHaveLength(2))
     expect(urls[1].searchParams.get('petType')).toBe('CAT')
-    await waitFor(() => expect(ids(result.current.data)).toEqual([1, 4, 6, 7, 9]))
+    await waitFor(() => expect(ids(result.current.data?.filtered)).toEqual([1, 4, 6, 7, 9]))
   })
 
   it('지도를 옮기는 동안 보이는 이전 목록에도 지금 필터를 적용한다', async () => {
     let release = () => {}
     const { result, rerender } = renderPlaces({ filters: f({ category: 'CAFE' }) })
-    await waitFor(() => expect(ids(result.current.data)).toEqual([1, 4]))
+    await waitFor(() => expect(ids(result.current.data?.filtered)).toEqual([1, 4]))
 
     server.use(
       http.get('*/api/places', async () => {
@@ -157,8 +157,24 @@ describe('usePlaces', () => {
     await waitFor(() => expect(result.current.isPlaceholderData).toBe(true))
     rerender({ filters: f({ category: 'CAFE', dedicatedOnly: true }), center: { lat: 37.5797, lng: 126.9705 } })
 
-    await waitFor(() => expect(ids(result.current.data)).toEqual([4]))
+    await waitFor(() => expect(ids(result.current.data?.filtered)).toEqual([4]))
     expect(result.current.isPlaceholderData).toBe(true)
     release()
+  })
+  it('all은 화면 필터 전 응답 그대로이고 filtered만 거른다(설계 v2 1.2)', async () => {
+    const { result, rerender } = renderPlaces({ filters: EMPTY_PLACE_FILTERS })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    rerender({ filters: f({ largeDogOk: true }) })
+    await waitFor(() => expect(result.current.data?.filtered).toEqual([]))
+    expect(result.current.data?.all).toHaveLength(9)
+  })
+
+  it('H-5: 같은 응답·같은 필터로 다시 렌더하면 filtered는 같은 배열이다', async () => {
+    const { result, rerender } = renderPlaces({ filters: f({ category: 'CAFE' }) })
+    await waitFor(() => expect(ids(result.current.data?.filtered)).toEqual([1, 4]))
+    const filtered = result.current.data!.filtered
+    rerender({ filters: f({ category: 'CAFE' }) })
+    rerender({ filters: f({ category: 'CAFE' }) })
+    expect(result.current.data!.filtered).toBe(filtered)
   })
 })

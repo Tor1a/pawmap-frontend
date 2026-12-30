@@ -25,9 +25,16 @@ export function matchesPlaceFilters(place: Place, f: PlaceFilters): boolean {
 }
 
 /**
+ * 조회 결과. all은 서버가 준 목록(화면 필터 전) 그대로, filtered는 화면 필터로 거른 목록이다.
+ * 핀·목록은 filtered를 쓰고, 빈 결과의 원인 판정·[끄기] 곳 수만 all을 쓴다(설계 v2 1.2).
+ */
+export type PlacesData = { all: Place[]; filtered: Place[] }
+
+/**
  * 지도 중심 기준 반경 내 반려동물 동반 장소 목록 (GET /api/places).
- * 돌려주는 data는 화면 필터로 이미 거른 목록이라 핀·목록이 같은 결과를 쓴다.
+ * data.filtered는 화면 필터로 이미 거른 목록이라 핀·목록이 같은 결과를 쓴다.
  * 화면 필터는 쿼리 키에 넣지 않으므로 바꿔도 다시 조회하지 않는다(select만 다시 계산).
+ * 같은 응답·같은 필터로 다시 렌더하면 select를 다시 부르지 않아 filtered도 같은 배열이다(H-5).
  */
 export function usePlaces({ center, radius = DEFAULT_RADIUS_M, jumpId = 0, filters }: Params) {
   const { petType, category, largeDogOk, noExtraFee, dedicatedOnly } = filters
@@ -36,14 +43,15 @@ export function usePlaces({ center, radius = DEFAULT_RADIUS_M, jumpId = 0, filte
 
   const select = useCallback(
     // 2xx가 아니면 fetcher가 ApiError를 던지므로 여기에는 200만 온다. (타입을 좁히기 위한 분기)
-    (res: getApiPlacesResponse) =>
-      (res.status === 200 ? res.data : []).filter((place) =>
-        matchesPlaceFilters(place, { petType, category, largeDogOk, noExtraFee, dedicatedOnly }),
-      ),
+    (res: getApiPlacesResponse): PlacesData => {
+      const all = res.status === 200 ? res.data : []
+      const filtered = all.filter((place) => matchesPlaceFilters(place, { petType, category, largeDogOk, noExtraFee, dedicatedOnly }))
+      return { all, filtered }
+    },
     [petType, category, largeDogOk, noExtraFee, dedicatedOnly],
   )
 
-  const query = useGetApiPlaces<Place[], Error>(
+  const query = useGetApiPlaces<PlacesData, Error>(
     { lat: roundCoord(center.lat), lng: roundCoord(center.lng), radius, petType },
     {
       query: {

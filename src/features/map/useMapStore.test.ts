@@ -137,3 +137,35 @@ describe('useMapStore 이동 요청(처리기)', () => {
     expect(useMapStore.getState().focusCenter).toEqual({ lat: 37.49, lng: 127 })
   })
 })
+
+// [지도 넓게 보기] 처리기(D-1c ③④, T1·T2)
+describe('useMapStore zoomOut', () => {
+  it('T1: 처리기가 있으면 탐색 표시를 켜고 처리기를 한 번 부른다. 조회 중심·반경은 그대로다', () => {
+    const zoomer = vi.fn()
+    useMapStore.getState().registerZoomer(zoomer)
+    const { center, radius, radiusClamped, jumpId, searchLabel } = useMapStore.getState()
+
+    useMapStore.getState().zoomOut()
+
+    const s = useMapStore.getState()
+    expect(zoomer).toHaveBeenCalledTimes(1)
+    expect(s.explored).toBe(true)
+    expect(s.center).toBe(center)
+    expect(s.radius).toBe(radius)
+    expect(s.radiusClamped).toBe(radiusClamped)
+    expect(s.jumpId).toBe(jumpId)
+    expect(s.searchLabel).toBe(searchLabel)
+  })
+
+  it('T2: 처리기가 없으면 아무것도 하지 않고 탐색 표시도 켜지 않는다(해제 뒤 포함)', () => {
+    expect(() => useMapStore.getState().zoomOut()).not.toThrow()
+    expect(useMapStore.getState().explored).toBe(false)
+
+    const zoomer = vi.fn()
+    useMapStore.getState().registerZoomer(zoomer)
+    useMapStore.getState().registerZoomer(null)
+    useMapStore.getState().zoomOut()
+    expect(zoomer).not.toHaveBeenCalled()
+    expect(useMapStore.getState().explored).toBe(false)
+  })
+})
